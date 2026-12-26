@@ -139,7 +139,7 @@ export class Player {
         this.stop(); this.help(n);
     }
     stop() { this.waiting(false); this.due = null; this.cued = ""; this.send("stopVideo"); this.audio.pause(); this.audio.removeAttribute("src"); this.queue = []; this.pos = 0; this.open = false; this.paused = false; this.playing = false; this.time = this.length = 0; this.video(false); this.draw(); this.progress(); }
-    // Minimiert hält das iPhone Videos an. Wie Brave stößt Artemis das Lied dann sofort wieder an, einige Male kurz nacheinander.
+    // Minimiert hält das iPhone Videos an. Artemis stößt das Lied dann sofort wieder an, einige Male kurz nacheinander.
     away() {
         if (!this.now || this.now.art === "radio" || this.asked || this.hushed || !(this.playing || Date.now() - this.halted < 1500)) return;
         this.ran = true; for (const t of [0, 150, 400, 800, 1500, 3000]) setTimeout(() => { if (this.ran && document.hidden && !this.asked) this.send("playVideo"); }, t);

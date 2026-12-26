@@ -15,7 +15,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.11.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.11.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -250,7 +250,7 @@ async function settings() {
     $("homeHint").hidden = !ios || navigator.standalone === true || Boolean(local.apiKey);
     $("newHere").hidden = Boolean(local.apiKey);
     $("keyState").textContent = local.apiKey ? "Ein Schlüssel ist auf diesem Gerät gespeichert. Er wird hier nie angezeigt." : "Es ist noch kein Schlüssel gespeichert. Du kannst denselben wie beim Spiegel nehmen.";
-    $("toBrave").href = "brave://open-url?url=" + encodeURIComponent(HOME); $("homeAddr").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
+    $("homeAddr").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
     driveView(); worldView(); lookView();
     const sel = $("model"), chosen = local.model || DEFAULT_MODEL, fill = (list) => { sel.replaceChildren(...[...new Set([chosen, ...list])].map((m) => new Option(m, m))); sel.value = chosen; };
     fill([]);
