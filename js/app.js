@@ -17,7 +17,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.13.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.13.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -44,7 +44,7 @@ function applyLook() {
 const NATURAL = "gemini:Sulafat";
 let spokenTurn = false;
 const speech = () => ({ lesen: "sprache", stimme: NATURAL, tempo: 1, weiter: false, ...local.sprache, ...(local.sprache && !local.sprache.stimme ? { stimme: NATURAL } : {}) });
-const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
+const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("eyeTalk").textContent = voice.state === "hört zu" ? "Fertig" : voice.state ? "Stopp" : "Sprechen"; $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
 const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { place(); if (current() === "music") tunes.draw(); },
     started: () => { for (const v of ["home", "music"]) $(v).scrollTo({ top: 0, behavior: "smooth" }); },
     help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
@@ -64,7 +64,7 @@ chat.tools = {
     changed: () => { paint(); home.draw(); },
     loud: () => speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
     design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS)].join(", "),
-    after: (m) => { if (current() === "home") home.said(m.text); },
+    after: (m) => { $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
     look: async (kind, text, goal, when) => {
         if (kind === "suche") return search(local, text);
         if (kind === "sehen") { const was = eye.on; await eye.open(/vorn|selfie|mensch/i.test(text) ? "user" : eye.on ? eye.side : "environment"); const pic = eye.frame(); if (!was) setTimeout(() => eye.close(), 4000); return { text: "Das Bild der Kamera von jetzt.", pic }; }
@@ -326,10 +326,10 @@ $("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.
 function picView() { const box = $("pics"); box.hidden = !pics.length; box.replaceChildren(...pics.map((x) => { const b = el("button"); b.type = "button"; b.setAttribute("aria-label", "Foto entfernen"); b.append(x.canvas, el("span", "", "×")); b.onclick = () => { pics = pics.filter((y) => y !== x); picView(); }; return b; })); }
 $("photoBtn").onclick = () => $("photo").click();
 $("photo").onchange = (e) => { const files = [...e.target.files].slice(0, 3); e.target.value = ""; run($("photoBtn"), async () => { for (const f of files) pics = [...pics, await photo(f)].slice(-3); picView(); $("text").focus(); }); };
-$("eyeBtn").onclick = (e) => run(e.target, () => (eye.on ? eye.close() : eye.open("environment")));
+$("eyeBtn").onclick = (e) => run(e.target, () => { $("eyeSay").textContent = ""; return eye.on ? eye.close() : eye.open("environment"); });
 $("eyeFlip").onclick = (e) => run(e.target, () => eye.flip()); $("eyeOff").onclick = () => eye.close();
 $("eyeAsk").onclick = (e) => run(e.target, async () => { if (chat.busy) return; if (!local.apiKey) throw fail("Trag zuerst deinen Gemini-Schlüssel ein."); if (speech().lesen === "immer") voice.unlock(); await talk(chat.send("Was siehst du?", views())); await answered(false); });
-$("talk").onclick = $("mic").onclick = () => run(null, converse);
+$("talk").onclick = $("eyeTalk").onclick = $("mic").onclick = () => run(null, converse);
 $("homeClock").onclick = () => inner.open();
 function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
 $("text").oninput = grow;
