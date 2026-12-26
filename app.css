@@ -166,3 +166,4 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--line);bor
 .round.still{background:var(--card);color:var(--text)}#send{gap:8px;padding-left:12px;padding-right:12px}
 #homeMore{flex-wrap:wrap}#homePanel .ways li{align-items:flex-start}#homePanel .ways div{display:grid;gap:2px}#homePanel .ways div b{white-space:normal}#homePanel .ways .best>b,#homePanel .tag{color:var(--accent)}#homePanel .tag{font-size:14px}
 #eye .row{flex-wrap:wrap}#eyeVideo{height:min(38vh,320px)}#eyeSay{padding:8px 6px 0;max-height:22vh;overflow:auto;font-size:16px}#eyeSay:empty{display:none}
+#access .switch{padding:8px 0}#access .switch small{display:block;color:var(--dim);font-size:14px}#access .switch small.ja{color:#8fd9a8}#access .switch small.nein{color:#ff9b93}#accessForm>button{width:100%;margin-top:10px}#accessNo{background:#2a2a30}#accessHelp:empty{display:none}

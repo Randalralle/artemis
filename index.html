@@ -161,6 +161,10 @@
       <p class="hint">Deine Aufnahme geht zum Aufschreiben an Gemini. Das ist jedes Mal eine zusätzliche Anfrage. Aufgenommen wird nur, nachdem du getippt hast.</p>
     </form>
     </details>
+    <details class="sec"><summary>Zugriffe</summary>
+    <p class="hint">Kamera, Mikrofon und Standort auf einmal erlauben. Kamera und Mikrofon laufen danach nur, wenn du sie benutzt.</p>
+    <button id="accessOpen" type="button">Zugriffe einrichten</button>
+    </details>
     <details class="sec"><summary>Standort und Wetter</summary>
     <label class="switch">Standort beim Öffnen abfragen<input type="checkbox" id="geoAuto"></label>
     <p class="hint">Damit kennt Artemis deinen Ort, das Wetter dort und den Startpunkt für Wege.</p>
@@ -239,6 +243,16 @@
     <p class="hint" id="version"></p>
   </section>
 
+  <dialog id="access" aria-labelledby="accessTitle"><form id="accessForm">
+    <h2 id="accessTitle">Was darf Artemis nutzen?</h2>
+    <p class="hint">Das iPhone fragt danach selbst noch einmal nach. Tippe dort auf „Erlauben“.</p>
+    <label class="switch"><span>Kamera<small id="accessKamera">Damit es sehen kann, was du zeigst</small></span><input type="checkbox" name="kamera" checked></label>
+    <label class="switch"><span>Mikrofon<small id="accessMikro">Damit du mit ihm sprechen kannst</small></span><input type="checkbox" name="mikro" checked></label>
+    <label class="switch"><span>Standort<small id="accessOrt">Für Wetter, Wege und Haltestellen</small></span><input type="checkbox" name="ort" checked></label>
+    <p class="hint" id="accessHelp" role="status"></p>
+    <button class="main" type="submit" id="accessGo">Erlauben</button>
+    <button type="button" id="accessNo">Später</button>
+  </form></dialog>
   <dialog id="safe" aria-labelledby="safeTitle"><form id="safeForm">
     <h2 id="safeTitle"></h2><p class="hint" id="safeText"></p>
     <label>Passwort<input id="safeWord" type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>

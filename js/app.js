@@ -17,7 +17,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.13.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.14.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -319,6 +319,34 @@ async function arrive() {
     }
     home.draw(); if (current() === "settings") worldView();
 }
+// ---- Zugriffe: einmal beim ersten Öffnen alles zusammen fragen. Endet, wenn das Fenster zu ist.
+const ACCESS = { kamera: "accessKamera", mikro: "accessMikro", ort: "accessOrt" };
+async function media(want) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+    try { (await navigator.mediaDevices.getUserMedia(want)).getTracks().forEach((t) => t.stop()); return true; } catch (e) { return e.name === "NotFoundError" ? null : false; }
+}
+function access() {
+    const box = $("access"), f = $("accessForm").elements; if (box.open) return Promise.resolve();
+    f.ort.checked = local.ort !== false; $("accessHelp").textContent = ""; $("accessGo").textContent = "Erlauben"; $("accessGo").hidden = false; $("accessNo").textContent = "Später";
+    const mark = (k, ok) => { $(ACCESS[k]).textContent = ok ? "Erlaubt" : "Nicht erlaubt"; $(ACCESS[k]).className = ok ? "ja" : "nein"; return ok; };
+    $("accessForm").onsubmit = async (e) => {
+        e.preventDefault(); const want = Object.fromEntries(Object.keys(ACCESS).map((k) => [k, f[k].checked])), done = []; $("accessGo").disabled = true;
+        // Dieses Tippen gibt zugleich den Ton frei
+        voice.unlock(); player.unlock();
+        try {
+            // Kamera und Mikrofon in einer Frage. Fehlt eines davon ganz, wird einzeln gefragt.
+            const both = want.kamera && want.mikro ? await media({ audio: true, video: true }) : null;
+            for (const [k, ask] of [["kamera", { video: true }], ["mikro", { audio: true }]]) if (want[k]) done.push(mark(k, both === null ? Boolean(await media(ask)) : both));
+            await setLocal({ ort: want.ort, gefragt: true });
+            if (want.ort) { let ok = true; try { await world.here(); } catch (x) { ok = false; } done.push(mark("ort", ok)); await setLocal({ ortNein: !ok }); } else world.place = "";
+        } catch (x) { console.error(x); done.push(false); } finally { $("accessGo").disabled = false; }
+        if (done.every(Boolean)) { box.close(); if (done.length) toast("Alles eingerichtet"); return; }
+        $("accessHelp").textContent = "Nachträglich erlauben kannst du es in den iPhone-Einstellungen unter Apps, Safari. Öffne Artemis danach neu."; $("accessGo").textContent = "Noch einmal fragen"; $("accessNo").textContent = "Fertig";
+    };
+    $("accessNo").onclick = () => box.close(); box.showModal();
+    return new Promise((ok) => { box.onclose = async () => { await setLocal({ gefragt: true }); if (current() === "settings") worldView(); ok(); }; });
+}
+$("accessOpen").onclick = () => run(null, async () => { await access(); arrived = 0; if (world.allowed) await arrive(); });
 function redraw() { paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
 
 $("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if ((!text.trim() && !pics.length) || chat.busy) return; let seen = []; try { seen = views(); } catch (x) { toast(x.message); } t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text, seen)); await answered(false); }); };
@@ -352,7 +380,7 @@ $("keyForm").onsubmit = (e) => {
         await setLocal({ apiKey }); $("apiKey").value = "";
         // Bittet den Browser, das Gedächtnis nicht von selbst zu löschen
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-        await settings(); toast("Der Schlüssel funktioniert"); arrive(); mind.tick();
+        await settings(); toast("Der Schlüssel funktioniert"); if (!local.gefragt) access().then(() => world.allowed && arrive()); else arrive(); mind.tick();
     });
 };
 $("model").onchange = () => run(null, async () => { await setLocal({ model: $("model").value }); toast("Modell gespeichert"); });
@@ -437,7 +465,7 @@ $("file").onchange = (e) => {
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => show(b.dataset.view);
-document.addEventListener("visibilitychange", () => { if (document.hidden) { eye.close(); player.away(); if (voice.stop) voice.stop(true); return; } player.back(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); arrive(); await urge.greet(); await mind.tick(); }); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { eye.close(); player.away(); if (voice.stop) voice.stop(true); return; } player.back(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); if ($("access").open) return; arrive(); await urge.greet(); await mind.tick(); }); });
 addEventListener("online", autoSync);
 
 (async function start() {
@@ -456,7 +484,8 @@ addEventListener("online", autoSync);
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
     setInterval(() => { mind.tick(); inner.clock(); refresh(); }, 60000);
     refresh();
+    const later = local.apiKey && !local.gefragt && (await access(), !world.allowed);
     // Erst der Ort, dann meldet es sich: So weiß es, wo ihr seid
-    await Promise.race([arrive(), new Promise((ok) => setTimeout(ok, 8000))]);
+    if (!later) await Promise.race([arrive(), new Promise((ok) => setTimeout(ok, 8000))]);
     await urge.greet(); mind.tick();
 })();
