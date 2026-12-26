@@ -1,6 +1,6 @@
 # Artemis
 
-Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browser und spricht direkt mit Gemini. Es gibt keinen eigenen Server.
+Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browser und spricht direkt mit Gemini, auf Wunsch auch mit Claude und ChatGPT oder mit allen zusammen. Es gibt keinen eigenen Server.
 
 **App:** https://randalralle.github.io/artemis/
 
@@ -12,9 +12,10 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 
 ## Wo die Daten liegen
 
-- **Auf dem Gerät:** Seele, Gedächtnis, Gespräche, Innenleben und der Gemini-Schlüssel, im Speicher des Browsers.
+- **Auf dem Gerät:** Seele, Gedächtnis, Gespräche, Innenleben und die Schlüssel der KIs, im Speicher des Browsers.
 - **In Google Drive, nur wenn verbunden:** eine Datei „Artemis-Gedächtnis.json“, ohne den Schlüssel. Die App sieht nur diese Datei.
 - **Bei Gemini:** Mit jeder Nachricht gehen die Seele, passende Erinnerungen und der letzte Teil des Gesprächs mit. Denkt Artemis von selbst, gehen Auszüge aus Erinnerungen, Gesprächen und Innenleben mit. Das lässt sich abschalten.
+- **Bei Claude und ChatGPT:** dasselbe, aber nur, wenn du dort einen Schlüssel einträgst und die KI auswählst.
 - **In diesem Projekt:** nur der Programmcode.
 
 Andere Seiten unter `randalralle.github.io` könnten denselben Browserspeicher lesen. Dort also nur eigene, vertrauenswürdige Seiten veröffentlichen.

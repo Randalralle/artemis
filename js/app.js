@@ -11,25 +11,28 @@ import { Transit } from "./tools.js";
 import { Eye, photo } from "./eye.js";
 import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
-import { isSafe, lock, unlock, pack, unpack, validKey } from "./safe.js";
+import { isSafe, lock, unlock, pack, unpack } from "./safe.js";
 import { Player } from "./player.js";
 import { PATTERNS, PREVIEW } from "./patterns.js";
 import { BACKDROP, CHOICE, MOVE, stageCfg } from "./stage.js";
 import { FONTS, OLD, WIDE, PRESETS, Pictures, SIZES, SYMBOLS, symbol } from "./look.js";
-import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
+import { askJson, search, say, VOICES } from "./gemini.js";
+import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.16.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.17.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
 // Erst auf dem Gerät sichern, dann kurz danach nach Drive. Was während des Speicherns dazukommt, bleibt erhalten.
 async function save() { state.data = merge(state.data, await saveData(state.data)); clearTimeout(syncTimer); syncTimer = setTimeout(autoSync, 3000); }
 const setLocal = async (part) => { local = await changeLocal(part); };
-const ask = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f);
-const soul = new Soul(state), chat = new Chat(state, soul, ask, save);
+const brains = new Brains({ get: () => local, set: (x) => setLocal(x), changed: () => brainView() });
+// Aufnahmen aufschreiben kann hier nur Gemini
+const hear = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f);
+const soul = new Soul(state), chat = new Chat(state, soul, (s, c, f, x) => brains.ask(s, c, f, x), save);
 const pictures = new Pictures(() => look().motive, () => ({ weather: world.now, gut: soul.mood().score >= 70 }), () => home.draw());
-const mind = new Mind(state, soul, ask, save, () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state);
+const mind = new Mind(state, soul, (s, c, f) => brains.ask(s, c, f, { denkt: true }), save, () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !voice.state);
 const inner = new Inner(state, mind, { pictures, big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: () => look().seele, save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
@@ -66,7 +69,9 @@ async function news(about) {
 const tunes = new Music({ $, el, run, toast, player, cfg: player.cfg, keep: player.keep, search: (q) => search(local, q) });
 chat.tools = {
     changed: () => { paint(); home.draw(); },
-    loud: () => speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
+    others: (k) => (brains.together ? brains.have.filter((x) => x !== k) : []), askOne: (k, s, c, f) => brains.one(k, s, c, f), names: BRAINS,
+    label: (k, rat) => (rat ? `${rat.map((x) => x.ki).join(", ").replace(/, ([^,]+)$/, " und $1")} zusammen` : brains.have.length > 1 ? BRAINS[k] : ""),
+    loud: () => Boolean(local.apiKey) && speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
     design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`)].join(", "),
     after: (m) => { $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
     look: async (kind, text, goal, when) => {
@@ -93,7 +98,7 @@ chat.tools = {
     }
 };
 const home = new Home({ pictures, $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
-const idle = () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state && !$("text").value && !pics.length;
+const idle = () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !voice.state && !$("text").value && !pics.length;
 const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
 soul.world = () => world.lines(); mind.weather = () => world.weatherLine();
@@ -115,18 +120,20 @@ function paint(end) {
     $("orb").classList.toggle("think", busy || Boolean(mind.busy));
     $("send").querySelector("[type=submit]").disabled = busy;
     remind();
-    const now = JSON.stringify([shown, chat.pics.size, all.length, busy, chat.error, local.apiKey ? 1 : 0, name]);
+    const now = JSON.stringify([shown, chat.pics.size, all.length, busy, chat.error, brains.any, name]);
     if (now === sign) return down();
     sign = now;
     const parts = [];
     if (all.length > limit) { const b = el("button", "", "Ältere Nachrichten"); b.onclick = () => { const h = log.scrollHeight; limit += 100; paint(); log.scrollTop = log.scrollHeight - h; }; parts.push(b); }
-    if (!all.length) parts.push(el("p", "empty", local.apiKey ? `Sag ${name} etwas. Es lernt dich mit jedem Gespräch besser kennen.` : "Trag zuerst unter „Mehr“ deinen Gemini-Schlüssel ein."));
+    if (!all.length) parts.push(el("p", "empty", brains.any ? `Sag ${name} etwas. Es lernt dich mit jedem Gespräch besser kennen.` : "Trag zuerst unter „Mehr“ einen Schlüssel ein, am besten den kostenlosen von Gemini."));
     shown.forEach((m, i) => {
         // Fotos zeigt das Gespräch, bis die App neu startet, danach bleibt die Beschreibung
         const photos = chat.pics.get(m.id); if (photos) { const d = el("div", "photos"); d.append(...photos.map((x) => x.canvas)); parts.push(d); }
         if (m.selbst) parts.push(el("p", "note", "Von sich aus"));
         parts.push(el("div", "msg " + m.who, m.text));
         if (m.bild) parts.push(el("p", "note" + (m.who === "du" ? " mine" : ""), `Gesehen: ${m.bild}`));
+        if (m.rat) { const d = el("details", "rat"); d.append(el("summary", "", m.ki), ...m.rat.map((x) => { const q = el("p"); q.append(el("b", "", x.ki), el("span", "", x.text)); return q; })); parts.push(d); }
+        else if (m.ki) parts.push(el("p", "note ki", m.ki));
         if (m.quellen) parts.push(links(el, m.quellen));
         if (m.tat) parts.push(el("p", "note", m.tat));
         if (m.learned) parts.push(el("p", "note", "Gemerkt: " + m.learned.join(" · ")));
@@ -144,7 +151,7 @@ function talk(job) { paint(true); return run(null, async () => { try { await job
 async function converse() {
     if (voice.state) { if (voice.stop) voice.stop(); return; }
     if (chat.busy) return;
-    if (!local.apiKey) { show("settings"); throw fail("Trag zuerst deinen Gemini-Schlüssel ein."); }
+    if (!local.apiKey) { show("settings"); throw fail("Zum Sprechen braucht es den Gemini-Schlüssel, denn Gemini schreibt deine Worte auf."); }
     voice.unlock(); player.unlock(); player.hush(true); spokenTurn = true;
     try { await turns(); } finally { spokenTurn = false; player.hush(false); }
 }
@@ -153,7 +160,7 @@ async function turns() {
         const audio = await voice.listen();
         if (!audio) return;
         voice.set("schreibt mit");
-        let text; try { text = await transcribe(ask, audio); } finally { voice.set(""); }
+        let text; try { text = await transcribe(hear, audio); } finally { voice.set(""); }
         if (!text) throw fail("Ich habe nichts verstanden. Versuch es noch einmal.");
         home.said(text);
         const sent = talk(chat.send(text, views())); home.draw(); await sent; home.draw();
@@ -172,7 +179,7 @@ async function answered(spoken) {
 }
 let noted = 0;
 async function speakUp(text, acted) {
-    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7);
+    const s = speech(), v = local.apiKey && s.stimme.startsWith("gemini:") && s.stimme.slice(7);
     player.hush(true);
     try { return await voice.speak((v && acted) || text, s, v ? (t) => say(local, t, v) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
 }
@@ -185,7 +192,7 @@ function show(view) {
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== view;
     for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" || view === "memory" ? "inner" : view));
     place();
-    if (view === "chat") { sign = ""; paint(true); }
+    brainView(); if (view === "chat") { sign = ""; paint(true); }
     if (view === "home") home.draw();
     if (view === "music") { tunes.draw(); player.draw(); warm(); }
     if (view === "inner") { inner.draw(true); willView(); }
@@ -287,20 +294,17 @@ function driveView() {
 }
 async function settings() {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    $("homeHint").hidden = !ios || navigator.standalone === true || Boolean(local.apiKey);
-    $("newHere").hidden = Boolean(local.apiKey);
-    $("keyState").textContent = local.apiKey ? "Ein Schlüssel ist auf diesem Gerät gespeichert. Er wird hier nie angezeigt." : "Es ist noch kein Schlüssel gespeichert. Du kannst denselben wie beim Spiegel nehmen.";
+    $("homeHint").hidden = !ios || navigator.standalone === true || brains.any;
+    $("newHere").hidden = brains.any;
     $("homeAddr").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
     driveView(); worldView(); lookView();
-    const sel = $("model"), chosen = local.model || DEFAULT_MODEL, fill = (list) => { sel.replaceChildren(...[...new Set([chosen, ...list])].map((m) => new Option(m, m))); sel.value = chosen; };
-    fill([]);
-    if (local.apiKey) await run(null, async () => fill(await models(local)));
+   await brainLists();
 }
 function worldView() {
     const w = local.wetter, d = local.drive, k = d && d.kal; $("geoAuto").checked = local.ort !== false;
     $("weatherState").textContent = w ? `Das Wetter an deinem Ort${w.at ? `, Stand ${ago(w.at)}` : ""}. Artemis kennt es auch im Gespräch.${world.error ? " " + world.error : ""}` : "Zeigt das Wetter dort, wo du bist. Dein ungefährer Standort geht dafür an Open-Meteo, auf etwa einen Kilometer gerundet.";
     $("weatherOn").textContent = w ? "Standort erneuern" : "Standort benutzen"; $("weatherOff").hidden = !w;
-    $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an Gemini mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
+    $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an die KI mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
     if (k && local.kalFehlt) $("calState").textContent = "Es fehlt noch ein Schritt: Öffne unten den Link aus Punkt 1 und tippe dort auf „Aktivieren“. Nach etwa fünf Minuten öffnest du Artemis neu.";
     $("calSetup").hidden = Boolean(k) && !local.kalFehlt; if (k && local.kalFehlt) $("calSetup").open = true; $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k;
     $("stopState").textContent = local.halt ? `Deine Haltestelle: ${local.halt.name}.` : "Ohne eigene Haltestelle nimmt Artemis die nächste an deinem Standort."; $("stopOff").hidden = !local.halt;
@@ -370,7 +374,7 @@ $("geoAuto").onchange = (e) => run(e.target, async () => { await setLocal({ ort:
 // Fragt beim Öffnen nach dem Standort. Ein Nein wird nur einmal erwähnt.
 let arrived = 0;
 async function arrive() {
-    if (!local.apiKey || Date.now() - arrived < 600000 && world.place) return; arrived = Date.now();
+    if (!brains.any || Date.now() - arrived < 600000 && world.place) return; arrived = Date.now();
     try { await world.arrive(); if (local.ortNein) await setLocal({ ortNein: false }); } catch (e) {
         if (!e.friendly) console.error(e);
         // Eine andere Meldung nicht überdecken, dann eben beim nächsten Mal
@@ -415,7 +419,7 @@ $("photoBtn").onclick = () => $("photo").click();
 $("photo").onchange = (e) => { const files = [...e.target.files].slice(0, 3); e.target.value = ""; run($("photoBtn"), async () => { for (const f of files) pics = [...pics, await photo(f)].slice(-3); picView(); $("text").focus(); }); };
 $("eyeBtn").onclick = (e) => run(e.target, () => { $("eyeSay").textContent = ""; return eye.on ? eye.close() : eye.open("environment"); });
 $("eyeFlip").onclick = (e) => run(e.target, () => eye.flip()); $("eyeOff").onclick = () => eye.close();
-$("eyeAsk").onclick = (e) => run(e.target, async () => { if (chat.busy) return; if (!local.apiKey) throw fail("Trag zuerst deinen Gemini-Schlüssel ein."); if (speech().lesen === "immer") voice.unlock(); await talk(chat.send("Was siehst du?", views())); await answered(false); });
+$("eyeAsk").onclick = (e) => run(e.target, async () => { if (chat.busy) return; if (!brains.any) throw fail("Trag zuerst unter „Mehr“ einen Schlüssel ein."); if (speech().lesen === "immer") voice.unlock(); await talk(chat.send("Was siehst du?", views())); await answered(false); });
 $("talk").onclick = $("eyeTalk").onclick = $("mic").onclick = () => run(null, converse);
 $("homeClock").onclick = () => inner.open();
 function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
@@ -430,19 +434,52 @@ $("soulForm").onsubmit = (e) => {
     for (const k of ["fixedCharacterTraits", "characterTraits"]) d[k] = d[k].split(",");
     run(e.submitter, async () => { soul.update(d); await save(); fillSoul(soul.soul); applyLook(); paint(); toast("Gespeichert"); });
 };
-$("keyForm").onsubmit = (e) => {
-    e.preventDefault();
-    run(e.submitter, async () => {
-        const apiKey = $("apiKey").value.trim();
-        if (!validKey(apiKey)) throw fail("Das sieht nicht wie ein Gemini-Schlüssel aus.");
-        await models({ apiKey });
-        await setLocal({ apiKey }); $("apiKey").value = "";
-        // Bittet den Browser, das Gedächtnis nicht von selbst zu löschen
-        if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-        await settings(); toast("Der Schlüssel funktioniert"); if (!local.gefragt) access().then(() => world.allowed && arrive()); else arrive(); mind.tick();
-    });
-};
-$("model").onchange = () => run(null, async () => { await setLocal({ model: $("model").value }); toast("Modell gespeichert"); });
+// ---- Welche KI denkt
+const brainForms = [...document.querySelectorAll("form[data-ki]")];
+function brainView() {
+    const have = brains.have, c = brains.cfg, ready = have.filter((k) => brains.state(k).art === "gut");
+    $("brainSum").textContent = have.length ? (ready.length ? `${ready.map((k) => BRAINS[k]).join(", ")} bereit` : "Bitte prüfen") : "Noch nicht eingerichtet";
+    for (const f of brainForms) {
+        const k = f.dataset.ki, s = brains.state(k), head = f.parentElement.querySelector("summary"), on = have.includes(k);
+        head.querySelector("i").className = "dot " + LIGHT[s.art]; head.querySelector("small").textContent = WORDS[s.art] + (s.at ? `, ${ago(s.at)}` : "");
+        f.querySelector("[data-rest]").hidden = !on; f.querySelector("[data-key]").placeholder = on ? "Gespeichert, wird nie angezeigt" : "";
+    }
+    // Schnell umschalten, direkt über dem Textfeld
+    const list = [...have, ...(have.length > 1 ? ["alle"] : [])], now = c.wer === "alle" && have.length > 1 ? "alle" : brains.lead; $("who").hidden = have.length < 2;
+    $("who").replaceChildren(...list.map((k) => { const b = el("button"), n = k === "alle" ? "Alle zusammen" : BRAINS[k]; b.type = "button"; if (k !== "alle") b.append(el("i", "dot " + LIGHT[brains.state(k).art])); b.append(k === "alle" ? "Alle" : n); b.setAttribute("aria-pressed", k === now); b.setAttribute("aria-label", k === "alle" ? n : `${n}, ${WORDS[brains.state(k).art]}`); b.onclick = () => saveBrain({ wer: k }); return b; }));
+    const f = $("brainForm"), g = f.elements, fill = (sel, l, v) => { sel.replaceChildren(...l.map((k) => new Option(k === "alle" ? "Alle zusammen" : BRAINS[k], k))); sel.value = v; };
+    f.hidden = have.length < 2; fill(g.wer, list, now); fill(g.denkt, have, brains.thinker); g.ersatz.checked = c.ersatz;
+}
+const saveBrain = (part) => run(null, async () => { await setLocal({ ki: { ...brains.cfg, ...part } }); brainView(); });
+async function brainLists() {
+    brainView();
+    await Promise.all(brainForms.map(async (f) => {
+        const k = f.dataset.ki, z = brains.login(k), sel = f.querySelector("select"); if (!z) return;
+        const fill = (l) => { const v = (brains.login(k) || z).model; sel.replaceChildren(...[...new Set([v, ...l])].map((m) => new Option(m, m))); sel.value = v; };
+        fill([]); if (!navigator.onLine) return;
+        try { fill(await brains.models(k)); } catch (e) { if (e.status === 403) await brains.note(k, "schluessel"); }
+        // Was noch nie geprüft wurde, wird es jetzt einmal
+        if (brains.state(k).art === "neu") await brains.check(k).catch((e) => { if (!e.friendly) console.error(e); });
+    }));
+}
+$("brainForm").onsubmit = (e) => e.preventDefault();
+$("brainForm").onchange = (e) => saveBrain({ [e.target.name]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+for (const f of brainForms) {
+    const k = f.dataset.ki, key = f.querySelector("[data-key]");
+    f.onsubmit = (e) => {
+        e.preventDefault();
+        run(e.submitter, async () => {
+            const fresh = !brains.any; await brains.join(k, key.value.trim()); key.value = "";
+            // Bittet den Browser, das Gedächtnis nicht von selbst zu löschen
+            if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+            await settings(); const s = brains.state(k).art; toast(s === "gut" ? `${BRAINS[k]} ist richtig eingerichtet` : `Der Schlüssel ist gespeichert. ${BRAINS[k]}: ${WORDS[s]}.`);
+            if (!fresh) return; if (!local.gefragt) access().then(() => world.allowed && arrive()); else arrive(); mind.tick();
+        });
+    };
+    f.querySelector("select").onchange = (e) => run(null, async () => { await brains.use(k, e.target.value); brainView(); await brains.check(k); toast(`${BRAINS[k]} nimmt jetzt dieses Modell`); });
+    f.querySelector("[data-check]").onclick = (e) => run(e.target, async () => { await brains.check(k); toast(`${BRAINS[k]} antwortet`); });
+    f.querySelector("[data-leave]").onclick = (e) => { if (confirm(`Schlüssel für ${BRAINS[k]} von diesem Gerät löschen?`)) run(e.target, async () => { await brains.leave(k); await settings(); }); };
+}
 $("copyHome").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(HOME); toast("Kopiert"); } catch (e) { throw fail("Halte den Finger auf die Adresse und kopiere sie von Hand."); } });
 for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], k));
 for (const k in CLOCKS) $("lookForm").elements.uhr.append(new Option(CLOCKS[k], k));
@@ -546,7 +583,8 @@ addEventListener("online", autoSync);
     applyLook(); $("app").hidden = false;
     const page = new URLSearchParams(location.search).get("seite");
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
-    show(!local.apiKey ? "settings" : ["chat", "inner", "music"].includes(page) ? page : "home");
+    $("keyForm").parentElement.open = !local.apiKey;
+    show(!brains.any ? "settings" : ["chat", "inner", "music"].includes(page) ? page : "home");
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();
@@ -554,7 +592,7 @@ addEventListener("online", autoSync);
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
     setInterval(() => { mind.tick(); inner.clock(); refresh(); }, 60000);
     refresh();
-    const later = local.apiKey && !local.gefragt && (await access(), !world.allowed);
+    const later = brains.any && !local.gefragt && (await access(), !world.allowed);
     // Erst der Ort, dann meldet es sich: So weiß es, wo ihr seid
     if (!later) await Promise.race([arrive(), new Promise((ok) => setTimeout(ok, 8000))]);
     await urge.greet(); mind.tick();

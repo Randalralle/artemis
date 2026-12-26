@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://api.audius.co https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://api.anthropic.com https://api.openai.com wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://api.audius.co https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Artemis</title>
 <link rel="manifest" href="app.webmanifest">
@@ -36,6 +36,7 @@
   <section id="chat" class="view">
     <div id="log" role="log" aria-live="polite"></div>
     <div id="remind" hidden><span></span><button type="button"></button></div>
+    <div id="who" role="group" aria-label="Wer antwortet" hidden></div>
     <div id="pics" hidden></div>
     <form id="send">
       <input id="photo" type="file" accept="image/*" multiple hidden>
@@ -82,7 +83,7 @@
         <label class="switch">Von selbst handeln<input type="checkbox" name="an"></label>
         <div id="willList"></div>
         <label>Höchstens am Tag<select name="proTag"><option value="3">3-mal</option><option value="8">8-mal</option><option value="15">15-mal</option><option value="30">30-mal</option></select><small id="willToday"></small></label>
-        <p class="hint">Artemis handelt nur, solange es offen ist, mit mindestens 20 Minuten Abstand. Jedes Mal braucht es ein bis vier Anfragen bei Gemini. Diese Schalter gelten für dieses Gerät.</p>
+        <p class="hint">Artemis handelt nur, solange es offen ist, mit mindestens 20 Minuten Abstand. Jedes Mal braucht es ein bis vier Anfragen an die KI. Diese Schalter gelten für dieses Gerät.</p>
       </form>
     </details>
     <details><summary>Wie es denkt</summary>
@@ -128,13 +129,36 @@
     <h2>Einstellungen</h2>
     <p id="homeHint" class="card" hidden>Leg Artemis zuerst auf deinen Home-Bildschirm: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Öffne es danach von dort und trag erst dann den Schlüssel ein. Die App dort hat ein eigenes Gedächtnis.</p>
     <div id="newHere" class="card" hidden><p>Hast du eine Umzugsdatei? Dann sind Schlüssel, Drive und Einstellungen gleich wieder da.</p><button id="moveIn2" type="button">Umzugsdatei laden</button></div>
-    <details class="sec"><summary>Gemini</summary>
-    <form id="keyForm">
-      <p class="hint" id="keyState"></p>
-      <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Schlüssel bei Google holen</a>. Dort anmelden, „API-Schlüssel erstellen“ antippen und den Schlüssel kopieren.</p>
-      <label>Gemini-Schlüssel<input id="apiKey" type="password" autocomplete="off" maxlength="200"></label>
+    <details class="sec"><summary>Künstliche Intelligenz<small id="brainSum"></small></summary>
+    <details class="brain" open><summary><i class="dot"></i><b>Gemini</b><small></small></summary>
+    <form data-ki="gemini" id="keyForm">
+      <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Schlüssel bei Google holen</a>. Dort anmelden, „API-Schlüssel erstellen“ antippen und den Schlüssel kopieren. Gemini hört dir auch zu, sucht im Internet und spricht mit der natürlichen Stimme.</p>
+      <label>Schlüssel für Gemini<input id="apiKey" data-key type="password" autocomplete="off" maxlength="320"></label>
       <button type="submit">Schlüssel speichern</button>
-      <label>Modell<select id="model"></select></label>
+      <div data-rest hidden><label>Modell<select id="model"></select></label><div class="row"><button type="button" data-check>Prüfen</button><button type="button" data-leave>Schlüssel löschen</button></div></div>
+    </form>
+    </details>
+    <details class="brain"><summary><i class="dot"></i><b>Claude</b><small></small></summary>
+    <form data-ki="claude">
+      <p class="hint"><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Schlüssel bei Anthropic holen</a>. Claude braucht dort eigenes Guthaben, ein Claude-Abo gilt hier nicht. Setz dir am besten gleich ein Ausgabenlimit.</p>
+      <label>Schlüssel für Claude<input data-key type="password" autocomplete="off" maxlength="320"></label>
+      <button type="submit">Schlüssel speichern</button>
+      <div data-rest hidden><label>Modell<select></select></label><div class="row"><button type="button" data-check>Prüfen</button><button type="button" data-leave>Schlüssel löschen</button></div></div>
+    </form>
+    </details>
+    <details class="brain"><summary><i class="dot"></i><b>ChatGPT</b><small></small></summary>
+    <form data-ki="gpt">
+      <p class="hint"><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Schlüssel bei OpenAI holen</a>. ChatGPT braucht dort eigenes Guthaben, ein ChatGPT-Abo gilt hier nicht. Setz dir am besten gleich ein Ausgabenlimit.</p>
+      <label>Schlüssel für ChatGPT<input data-key type="password" autocomplete="off" maxlength="320"></label>
+      <button type="submit">Schlüssel speichern</button>
+      <div data-rest hidden><label>Modell<select></select></label><div class="row"><button type="button" data-check>Prüfen</button><button type="button" data-leave>Schlüssel löschen</button></div></div>
+    </form>
+    </details>
+    <form id="brainForm" hidden>
+      <label>Wer antwortet im Gespräch<select name="wer"></select><small>Bei „Alle zusammen“ antwortet jede KI für sich, dann entsteht daraus eine Antwort. Das dauert länger und kostet bei jeder KI.</small></label>
+      <label>Wer von selbst denkt und handelt<select name="denkt"></select></label>
+      <label class="switch">Fällt eine aus, übernimmt eine andere<input type="checkbox" name="ersatz"></label>
+      <p class="hint">Gedächtnis, Seele und die letzten Nachrichten gehen an jede KI, die antwortet.</p>
     </form>
     </details>
     <details class="sec"><summary>Design</summary>
@@ -253,14 +277,14 @@
     <button id="driveOff" type="button">Verbindung trennen</button>
     </details>
     <details class="sec"><summary>Umzug und Sicherung</summary>
-    <p class="hint">Die Umzugsdatei enthält alles: Gemini-Schlüssel, Drive-Verbindung, Einstellungen, Lieblingsmusik und Gedächtnis. Sie ist mit deinem Passwort verschlüsselt.</p>
+    <p class="hint">Die Umzugsdatei enthält alles: die Schlüssel der KIs, Drive-Verbindung, Einstellungen, Lieblingsmusik und Gedächtnis. Sie ist mit deinem Passwort verschlüsselt.</p>
     <button id="moveOut" type="button">Umzugsdatei speichern</button>
     <button id="moveIn" type="button">Umzugsdatei laden</button>
     <h3>Nur das Gedächtnis</h3>
     <button id="backup" type="button">Sicherung speichern</button>
     <button id="restore" type="button">Sicherung einspielen</button>
     <input id="file" type="file" accept=".json,application/json" hidden>
-    <p class="hint">Enthält Seele, Gedächtnis und Gespräche, aber nicht den Gemini-Schlüssel. Heb sie privat auf. Eine Sicherung vom Raspberry Pi passt auch.</p>
+    <p class="hint">Enthält Seele, Gedächtnis und Gespräche, aber keine Schlüssel. Heb sie privat auf. Eine Sicherung vom Raspberry Pi passt auch.</p>
     </details>
     <details class="sec"><summary>Gespräch</summary>
     <button id="clear" type="button">Gespräch löschen</button>

@@ -1,4 +1,4 @@
-// Artemis sieht: Fotos aus der Mediathek und die Kamera dieses Geräts. Bilder werden verkleinert, gehen nur an Gemini und werden nicht gespeichert.
+// Artemis sieht: Fotos aus der Mediathek und die Kamera dieses Geräts. Bilder werden verkleinert, gehen nur an die gewählte KI und werden nicht gespeichert.
 const fail = (m) => Object.assign(new Error(m), { friendly: true }), EDGE = 1024;
 export const fit = (w, h, edge = EDGE) => { const k = Math.min(1, edge / Math.max(w, h)); return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))]; };
 function shrink(source, w, h) {

@@ -52,6 +52,9 @@ export function normalize(raw) {
             if (Number.isInteger(o.foto) && o.foto > 0 && o.foto < 10) e.foto = o.foto;
             if (clean(o.bild, 400)) e.bild = clean(o.bild, 400);
             if (o.selbst === true) e.selbst = true;
+            if (clean(o.ki, 60)) e.ki = clean(o.ki, 60);
+            const rat = (Array.isArray(o.rat) ? o.rat : []).filter((x) => x && clean(x.ki, 20) && typeof x.text === "string" && x.text.trim()).slice(0, 3).map((x) => ({ ki: clean(x.ki, 20), text: x.text.trim().slice(0, 2500) }));
+            if (rat.length > 1) e.rat = rat;
             return e;
         })
     };

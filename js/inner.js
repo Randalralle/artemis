@@ -58,7 +58,7 @@ export class Inner {
             if (![...f.proTag.options].some((o) => Number(o.value) === c.proTag)) f.proTag.append(new Option(c.proTag, c.proTag));
             for (const k of ["proTag", "von", "bis", "denkart", "gestalt"]) if (f[k].value !== String(c[k])) f[k].value = c[k];
             for (const k of ["an", "traeume", "lernen", "meinungen", "vorhaben"]) f[k].checked = c[k];
-            $("cost").textContent = `Höchstens ${c.proTag + (c.traeume ? 1 : 0)} Anfragen an Gemini am Tag, wenn alles beim ersten Mal klappt.`;
+            $("cost").textContent = `Höchstens ${c.proTag + (c.traeume ? 1 : 0)} Anfragen an die KI am Tag, wenn alles beim ersten Mal klappt.`;
             for (const b of $("shapes").children) b.setAttribute("aria-pressed", b.dataset.form === c.gestalt);
         });
         const m = mind.soul.mood();
