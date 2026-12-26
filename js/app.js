@@ -5,7 +5,7 @@ import { Chat } from "./chat.js";
 import { askJson, models, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.3.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.3.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -139,7 +139,7 @@ async function settings() {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     $("homeHint").hidden = !ios || navigator.standalone === true || Boolean(local.apiKey);
     $("keyState").textContent = local.apiKey ? "Ein Schlüssel ist auf diesem Gerät gespeichert. Er wird hier nie angezeigt." : "Es ist noch kein Schlüssel gespeichert. Du kannst denselben wie beim Spiegel nehmen.";
-    $("home").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
+    $("home").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
     driveView();
     const sel = $("model"), chosen = local.model || DEFAULT_MODEL, fill = (list) => { sel.replaceChildren(...[...new Set([chosen, ...list])].map((m) => new Option(m, m))); sel.value = chosen; };
     fill([]);
