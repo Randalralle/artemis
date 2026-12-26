@@ -1,18 +1,24 @@
-import { normalize, merge } from "./data.js";
+import { normalize, merge, changedAt, innerAt, LISTS } from "./data.js";
 import { saveData, loadData, changeLocal } from "./store.js";
 import { Soul } from "./soul.js";
 import { Chat } from "./chat.js";
+import { Mind } from "./mind.js";
+import { Inner } from "./inner.js";
 import { askJson, models, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.3.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.4.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
 // Erst auf dem Gerät sichern, dann kurz danach nach Drive. Was während des Speicherns dazukommt, bleibt erhalten.
 async function save() { state.data = merge(state.data, await saveData(state.data)); clearTimeout(syncTimer); syncTimer = setTimeout(autoSync, 3000); }
 const setLocal = async (part) => { local = await changeLocal(part); };
-const soul = new Soul(state), chat = new Chat(state, soul, (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f), save);
+const ask = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f);
+const soul = new Soul(state), chat = new Chat(state, soul, ask, save);
+const mind = new Mind(state, soul, ask, save, () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy);
+const inner = new Inner(state, mind, { save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
+mind.changed = () => { paint(); inner.draw(); };
 
 function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(t.timer); t.timer = setTimeout(() => t.classList.remove("on"), 5000); }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -25,8 +31,8 @@ function paint(end) {
     const log = $("log"), low = end || log.scrollHeight - log.scrollTop - log.clientHeight < 80, down = () => { if (low) log.scrollTop = log.scrollHeight; };
     const name = soul.soul.name, all = chat.log, busy = chat.busy, shown = all.slice(-limit);
     document.title = name; $("name").textContent = name;
-    $("mood").textContent = busy ? "denkt nach …" : "Laune: " + soul.mood().label;
-    $("orb").classList.toggle("think", busy);
+    $("mood").textContent = busy ? "denkt nach …" : mind.busy ? mind.busy + " …" : "Laune: " + soul.mood().label;
+    $("orb").classList.toggle("think", busy || Boolean(mind.busy));
     $("send").querySelector("button").disabled = busy;
     remind();
     const now = JSON.stringify([shown, all.length, busy, chat.error, local.apiKey ? 1 : 0, name]);
@@ -53,6 +59,7 @@ function show(view) {
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== view;
     for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === view);
     if (view === "chat") { sign = ""; paint(true); }
+    if (view === "inner") inner.draw(true);
     if (view === "memory") memories();
     if (view === "soul" && !soulDirty) fillSoul(soul.soul);
     if (view === "settings") settings();
@@ -81,7 +88,7 @@ async function sync() {
     let sent;
     syncing = (async () => {
         try {
-            await drive.sync(d, async (remote) => { if (remote) state.data = merge(state.data, remote); state.data = merge(state.data, await saveData(state.data)); sent = newest(state.data); return structuredClone(state.data); });
+            await drive.sync(d, async (remote) => { if (remote) state.data = merge(state.data, remote); state.data = merge(state.data, await saveData(state.data)); sent = Math.max(changedAt(state.data), innerAt(state.data)); return structuredClone(state.data); });
             driveError = "";
             // Nicht wieder verbinden, falls inzwischen getrennt wurde
             if (local.drive && local.drive.token === d.token) await setLocal({ drive: { ...d, at: Date.now(), stand: sent }, sicherung: Date.now(), stand: sent });
@@ -93,7 +100,7 @@ async function sync() {
     })();
     try { await syncing; } finally { redraw(); if (again) { again = false; clearTimeout(syncTimer); syncTimer = setTimeout(autoSync, 500); } }
 }
-function autoSync() { if (drive.linked(local.drive) && navigator.onLine) sync().catch(() => {}); else redraw(); }
+function autoSync() { if (drive.linked(local.drive) && navigator.onLine) return sync().catch(() => {}); redraw(); }
 // Führt kurz zu Google und wieder zurück
 async function login(client, silent) {
     const same = local.drive && local.drive.client === client, d = { ...(same ? local.drive : {}), client }, key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -114,10 +121,8 @@ async function returned() {
     if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false);
     toast(r.error === "scope" ? "Artemis braucht das Häkchen für Google Drive. Verbinde bitte noch einmal." : r.error === "access_denied" ? "Google hat die Verbindung nicht erlaubt." : "Die Verbindung zu Google hat nicht geklappt. Versuch es noch einmal.");
 }
-// Zeitpunkt der letzten Änderung, auch von gelöschten Einträgen
-const newest = (d) => Math.max(0, ...[d.seele.at, d.geleert, ...d.gespraech.map((m) => m.at), ...d.erinnerungen.map((m) => m.at), ...Object.values(d.weg)].map((x) => Date.parse(x) || 0));
 function remind() {
-    const d = local.drive, changed = newest(state.data) > ((d && d.mail ? d.stand : local.stand) || 0), box = $("remind"), days = (Date.now() - (local.sicherung || 0)) / 86400000;
+    const d = local.drive, known = (d && d.mail ? d.stand : local.stand) || 0, changed = changedAt(state.data) > known || innerAt(state.data) > known + 86400000, box = $("remind"), days = (Date.now() - (local.sicherung || 0)) / 86400000;
     const on = !chat.busy && !syncing && changed && (d && d.mail ? !drive.linked(d) || driveError : chat.log.length >= 10 && days > 7);
     box.hidden = !on;
     if (!on) return;
@@ -145,7 +150,7 @@ async function settings() {
     fill([]);
     if (local.apiKey) await run(null, async () => fill(await models(local)));
 }
-function redraw() { paint(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") driveView(); }
+function redraw() { paint(); inner.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") driveView(); }
 
 $("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if (!text.trim() || chat.busy) return; t.value = ""; grow(); talk(chat.send(text)); };
 function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
@@ -169,7 +174,7 @@ $("keyForm").onsubmit = (e) => {
         await setLocal({ apiKey }); $("apiKey").value = "";
         // Bittet den Browser, das Gedächtnis nicht von selbst zu löschen
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-        await settings(); toast("Der Schlüssel funktioniert");
+        await settings(); toast("Der Schlüssel funktioniert"); mind.tick();
     });
 };
 $("model").onchange = () => run(null, async () => { await setLocal({ model: $("model").value }); toast("Modell gespeichert"); });
@@ -178,7 +183,7 @@ $("driveForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async ()
 $("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(local.drive)) return login(local.drive.client, true); await sync(); toast("Mit Google Drive abgeglichen"); });
 $("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client } }); driveError = ""; driveView(); await drive.revoke(d); }); };
 $("backup").onclick = (e) => run(e.target, async () => {
-    const stand = newest(state.data), day = new Date().toLocaleDateString("sv-SE"), file = new File([JSON.stringify(state.data)], `Artemis-Sicherung-${day}.json`, { type: "application/json" });
+    const stand = Math.max(changedAt(state.data), innerAt(state.data)), day = new Date().toLocaleDateString("sv-SE"), file = new File([JSON.stringify(state.data)], `Artemis-Sicherung-${day}.json`, { type: "application/json" });
     if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (x) { if (x.name === "AbortError") return; throw x; } }
     else { const a = el("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
     await setLocal({ sicherung: Date.now(), stand });
@@ -192,7 +197,7 @@ $("file").onchange = (e) => {
         const b = normalize(raw);
         if (!confirm(`Sicherung einspielen? Sie enthält ${b.erinnerungen.length} Erinnerungen und ${b.gespraech.length} Nachrichten. Dein Gedächtnis hier bleibt erhalten, die Seele kommt aus der Sicherung.`)) return;
         // Bewusst zurückgeholt: Was die Sicherung enthält, gilt nicht mehr als gelöscht
-        for (const m of [...b.erinnerungen, ...b.gespraech]) while (state.data.weg[m.id]) m.id = (m.id.slice(0, 30) + Math.random().toString(36).slice(2, 8));
+        for (const m of LISTS.flatMap((k) => b[k])) while (state.data.weg[m.id]) m.id = (m.id.slice(0, 30) + Math.random().toString(36).slice(2, 8));
         const cut = Date.parse(state.data.geleert); if (cut > 0) b.gespraech.forEach((m, i) => { if (Date.parse(m.at) <= cut) m.at = new Date(cut + 1 + i).toISOString(); });
         b.weg = {}; b.geleert = normalize(null).geleert; b.seele.at = new Date().toISOString();
         state.data = merge(state.data, b); soulDirty = false; await save(); redraw(); toast("Sicherung eingespielt");
@@ -200,7 +205,7 @@ $("file").onchange = (e) => {
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
 for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.view);
-document.addEventListener("visibilitychange", () => { if (document.hidden) return; run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); if (!chat.busy) autoSync(); }); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) return; run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); await mind.tick(); }); });
 addEventListener("online", autoSync);
 
 (async function start() {
@@ -208,6 +213,9 @@ addEventListener("online", autoSync);
     catch (e) { console.error(e); toast("Artemis kann auf diesem Gerät nichts speichern. Ist der private Modus an?"); }
     $("app").hidden = false;
     show(local.apiKey ? "chat" : "settings");
-    if (location.hash) await returned(); else autoSync();
+    if (location.hash) await returned(); else await autoSync();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+    // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
+    setInterval(() => { mind.tick(); inner.clock(); }, 60000);
+    mind.tick();
 })();

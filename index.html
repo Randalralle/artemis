@@ -17,7 +17,7 @@
 </head>
 <body>
 <div id="app" hidden>
-  <header><div class="orb" id="orb" aria-hidden="true"></div><div><h1 id="name"></h1><p id="mood"></p></div></header>
+  <header><button id="orb" class="orb" type="button" aria-label="Seelenbild zeigen"></button><div><h1 id="name"></h1><p id="mood"></p></div></header>
 
   <section id="chat" class="view">
     <div id="log" role="log" aria-live="polite"></div>
@@ -26,6 +26,34 @@
       <textarea id="text" rows="1" maxlength="8000" placeholder="Nachricht" aria-label="Nachricht"></textarea>
       <button class="round" type="submit" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
+  </section>
+
+  <section id="inner" class="view" hidden>
+    <h2>Innenleben</h2>
+    <button id="growBox" type="button" aria-label="Seelenbild im Vollbild zeigen"></button>
+    <p class="hint center" id="growText"></p>
+    <p class="hint center" id="mindState" role="status"></p>
+    <form id="seedForm" class="row"><input id="seed" maxlength="300" placeholder="Einen Gedanken mitgeben" aria-label="Einen Gedanken mitgeben"><button type="submit">Denken</button></form>
+    <details open><summary>Gedanken</summary><div id="listThoughts"></div></details>
+    <details><summary>Träume</summary><div id="listDreams"></div></details>
+    <details><summary>Gelernt</summary><div id="listLearned"></div></details>
+    <details><summary>Meinungen</summary><div id="listOpinions"></div></details>
+    <details><summary>Vorhaben</summary><div id="listGoals"></div></details>
+    <details><summary>Wie es denkt</summary>
+      <form id="mindForm">
+        <label class="switch">Von selbst denken<input type="checkbox" name="an"></label>
+        <label>Gedanken am Tag<select name="proTag"></select><small id="cost"></small></label>
+        <div class="row"><label>Frühestens ab<input type="time" name="von" required></label><label>Spätestens bis<input type="time" name="bis" required></label></div>
+        <label>Denkart<select name="denkart"></select></label>
+        <label class="switch">Nachts träumen<input type="checkbox" name="traeume"></label>
+        <label class="switch">Lernen und wachsen<input type="checkbox" name="lernen"></label>
+        <label class="switch">Eigene Meinungen<input type="checkbox" name="meinungen"></label>
+        <label class="switch">Eigene Vorhaben<input type="checkbox" name="vorhaben"></label>
+        <label>Gestalt des Seelenbilds<select name="gestalt"></select></label>
+        <div id="shapes"></div>
+        <p class="hint">Das iPhone hält Apps im Hintergrund an. Artemis denkt deshalb, solange es offen ist, und holt beim Öffnen höchstens drei Gedanken und den Traum der Nacht nach.</p>
+      </form>
+    </details>
   </section>
 
   <section id="memory" class="view" hidden>
@@ -96,10 +124,16 @@
 
   <nav>
     <button data-view="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Gespräch</button>
+    <button data-view="inner"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7M12 12c0-4 2-7 7-7 0 5-3 7-7 7"/></svg>Innenleben</button>
     <button data-view="memory"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Gedächtnis</button>
     <button data-view="soul"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>Seele</button>
     <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg>Mehr</button>
   </nav>
+</div>
+<div id="stage" role="dialog" aria-label="Seelenbild" tabindex="-1" hidden>
+  <p id="stageTime"></p>
+  <div id="stageGrow"></div>
+  <div id="stageText"><p></p><small></small></div>
 </div>
 <div id="toast" role="status"></div>
 </body>

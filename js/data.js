@@ -38,8 +38,9 @@ export function normalize(raw) {
     const items = (x, f) => (Array.isArray(x) ? x : []).map((e) => { const o = obj(e), i = String(o.id || ""); return /^[\w-]{1,40}$/.test(i) && typeof o.text === "string" && o.text.trim() ? f(o, i) : null; }).filter(Boolean);
     const gone = {};
     for (const [k, v] of Object.entries(obj(r.weg)).slice(-5000)) if (/^[\w-]{1,40}$/.test(k)) gone[k] = time(v);
+    const inner = Object.fromEntries(Object.entries(INNER).map(([k, f]) => [k, items(r[k], (o, i) => { const e = { id: i, at: time(o.at) }; if (o.neu) e.neu = time(o.neu); f(o, e); return e; }).slice(-CAP[k])]));
     return {
-        version: 2, seele: soul, weg: gone, geleert: time(r.geleert),
+        version: 3, seele: soul, ...inner, denken: thinking(r.denken), gestalt: form(r.gestalt), stand: time(r.stand), weg: gone, geleert: time(r.geleert),
         erinnerungen: items(r.erinnerungen, (o, i) => ({ id: i, at: time(o.at), text: clean(o.text, 300) })),
         gespraech: items(r.gespraech, (o, i) => {
             const e = { id: i, at: time(o.at), who: o.who === "du" ? "du" : "es", text: o.text.slice(0, 12000) };
@@ -49,6 +50,24 @@ export function normalize(raw) {
         })
     };
 }
+
+// ---- Innenleben: Gedanken, Träume, Gelerntes, Meinungen, Vorhaben
+const CAP = { gedanken: 200, traeume: 100, gelernt: 150, meinungen: 40, vorhaben: 40 };
+const INNER = {
+    gedanken: (o, e) => { e.text = clean(o.text, 900); if (o.zu) e.zu = clean(o.zu, 300); },
+    traeume: (o, e) => { e.text = clean(o.text, 1800); e.titel = clean(o.titel, 80); if (o.deutung) e.deutung = clean(o.deutung, 1500); if (o.sicht) e.sicht = clean(o.sicht, 600); },
+    gelernt: (o, e) => { e.text = clean(o.text, 500); e.thema = clean(o.thema, 60) || "Ohne Namen"; e.tiefe = Math.max(1, Math.min(20, Math.round(o.tiefe) || 1)); },
+    meinungen: (o, e) => { e.text = clean(o.text, 300); e.thema = clean(o.thema, 60) || "Ohne Namen"; },
+    vorhaben: (o, e) => { e.text = clean(o.text, 200); e.stand = ["offen", "geschafft", "verworfen"].includes(o.stand) ? o.stand : "offen"; if (o.notiz) e.notiz = clean(o.notiz, 300); }
+};
+export const LISTS = ["erinnerungen", "gespraech", ...Object.keys(INNER)];
+export const STYLES = ["normal", "laune", "zufall", "verrueckt", "witzig", "philosophisch", "poetisch", "staunend", "mystisch"], SHAPES = ["selbst", "zufall", "wechsel", "baum", "sternbild", "blume", "galaxie", "kristall", "ringe"];
+const clock = (x, or) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : or), yes = (x) => x !== false;
+function thinking(raw) {
+    const o = obj(raw);
+    return { an: yes(o.an), proTag: Math.max(1, Math.min(48, Math.round(o.proTag) || 4)), von: clock(o.von, "09:00"), bis: clock(o.bis, "21:00"), traeume: yes(o.traeume), lernen: yes(o.lernen), meinungen: yes(o.meinungen), vorhaben: yes(o.vorhaben), denkart: STYLES.includes(o.denkart) ? o.denkart : "normal", gestalt: SHAPES.includes(o.gestalt) ? o.gestalt : "selbst", at: time(o.at) };
+}
+const form = (raw) => { const o = obj(raw); return { name: SHAPES.indexOf(o.name) > 2 ? o.name : "baum", warum: clean(o.warum, 200), at: time(o.at) }; };
 
 const order = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const later = (a, b) => (b > a ? b : a);
@@ -60,8 +79,9 @@ export function merge(a, b) {
     const geleert = later(a.geleert, b.geleert), join = (x, y, better) => { const m = new Map(); for (const e of [...x, ...y]) { const o = m.get(e.id); if (!o || better(e, o)) m.set(e.id, e); } return [...m.values()].filter((e) => !weg[e.id]).sort(order); };
     const pick = (x, y) => (x.at === y.at ? (JSON.stringify(x) >= JSON.stringify(y) ? x : y) : x.at > y.at ? x : y);
     const rest = ({ mood, ...s }) => s;
+    const inner = Object.fromEntries(Object.keys(INNER).map((k) => [k, join(a[k], b[k], (n, o) => { const x = n.neu || n.at, y = o.neu || o.at; return x > y || (x === y && JSON.stringify(n) > JSON.stringify(o)); }).slice(-CAP[k])]));
     return {
-        version: 2, seele: { ...pick(rest(a.seele), rest(b.seele)), mood: pick(a.seele.mood, b.seele.mood) },
+        version: 3, ...inner, denken: pick(a.denken, b.denken), gestalt: pick(a.gestalt, b.gestalt), stand: later(a.stand, b.stand), seele: { ...pick(rest(a.seele), rest(b.seele)), mood: pick(a.seele.mood, b.seele.mood) },
         weg: Object.fromEntries(Object.entries(weg).sort((x, y) => (x[0] < y[0] ? -1 : 1))), geleert,
         erinnerungen: join(a.erinnerungen, b.erinnerungen, (n, o) => n.at > o.at || (n.at === o.at && n.text > o.text)),
         gespraech: join(a.gespraech, b.gespraech, (n, o) => JSON.stringify(n) > JSON.stringify(o)).filter((e) => e.at > geleert).slice(-KEEP)
@@ -70,3 +90,9 @@ export function merge(a, b) {
 
 const fixed = (x) => (Array.isArray(x) ? x.map(fixed) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, fixed(x[k])])) : x);
 export const same = (a, b) => JSON.stringify(fixed(a)) === JSON.stringify(fixed(b));
+
+// Zeitpunkt der letzten Änderung, auch von gelöschten Einträgen
+const last = (x) => Math.max(0, ...x.map((t) => Date.parse(t) || 0));
+export const changedAt = (d) => last([d.seele.at, d.geleert, ...d.gespraech.map((m) => m.at), ...d.erinnerungen.map((m) => m.at), ...Object.values(d.weg)]);
+export const innerAt = (d) => last([d.denken.at, d.gestalt.at, ...Object.keys(INNER).flatMap((k) => d[k].map((e) => e.neu || e.at))]);
+export function remove(d, list, i) { d.weg[i] = new Date().toISOString(); d[list] = d[list].filter((e) => e.id !== i); }
