@@ -42,10 +42,6 @@
   </section>
 
   <section id="music" class="view" hidden>
-    <button id="musicRing" type="button" aria-label="Im Lied springen"><svg viewBox="0 0 248 248" aria-hidden="true"><circle cx="124" cy="124" r="120" fill="none" stroke="#26262b" stroke-width="3"/><circle id="musicArc" cx="124" cy="124" r="120" fill="none" class="arc" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 124 124)"/></svg><span id="musicTime">0:00</span><small id="musicTotal"></small></button>
-    <h2 id="musicTitle"></h2><p id="musicWho" class="hint center"></p>
-    <div id="musicKeys"></div>
-    <button id="queueToggle" type="button" hidden></button><ul id="queueList" class="songs" hidden></ul>
     <form id="musicForm" class="row"><input id="musicText" type="search" maxlength="300" autocomplete="off" enterkeyhint="search" aria-label="Musik suchen"><button type="submit">Suchen</button></form>
     <div id="musicKind" class="tabs" role="group" aria-label="Wonach suchen?"><button type="button" value="lied">Lieder</button><button type="button" value="liste">Playlists</button><button type="button" value="radio">Radio</button></div>
     <div id="musicFoundBox" hidden><ul id="musicFound" class="songs"></ul></div>
@@ -226,7 +222,7 @@
     <div class="row"><button id="safeNo" type="button">Abbrechen</button><button class="main" id="safeGo" type="submit"></button></div>
   </form></dialog>
 
-  <div id="player" hidden><div id="video"></div><button id="playerInfo" type="button" data-view="music"><b id="playerTitle"></b><small id="playerWho"></small></button><div id="playerKeys"></div></div>
+  <div id="player" hidden><button id="playerInfo" type="button" aria-haspopup="dialog"><b id="playerTitle"></b><small id="playerWho"></small></button><div id="playerKeys"></div></div>
 
   <nav>
     <button data-view="home"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Start</button>
@@ -241,6 +237,16 @@
   <div id="stageGrow"></div>
   <div id="stageText"><p></p><small></small></div>
 </div>
+<div id="musicStage" role="dialog" aria-label="Musik" tabindex="-1" hidden>
+  <svg id="musicWave" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div id="musicTop"><button id="musicClose" type="button" aria-label="Musikansicht verkleinern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button><button id="videoShow" type="button" aria-pressed="false">Video zeigen</button></div>
+  <div id="musicDisc"><div id="musicBars" aria-hidden="true"></div><button id="musicRing" type="button" aria-label="Im Lied springen"><svg viewBox="0 0 248 248" aria-hidden="true"><circle cx="124" cy="124" r="120" fill="none" stroke="#26262b" stroke-width="3"/><circle id="musicArc" cx="124" cy="124" r="120" fill="none" class="arc" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 124 124)"/></svg><span id="musicTime">0:00</span><small id="musicTotal"></small></button></div>
+    <h2 id="musicTitle"></h2><p id="musicWho" class="hint center"></p>
+    <div id="musicKeys"></div>
+    <button id="queueToggle" type="button" hidden></button><ul id="queueList" class="songs" hidden></ul>
+  <button id="musicTalk" type="button"><i class="orb"></i><span><b></b><span role="status"></span></span></button>
+</div>
+<div id="video"></div>
 <div id="toast" role="status"></div>
 </body>
 </html>

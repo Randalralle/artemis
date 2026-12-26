@@ -17,7 +17,7 @@ export class Music {
     async find(text) {
         this.player.unlock(); this.$("musicFound").replaceChildren(this.el("li", "hint", "Artemis sucht …")); this.$("musicFoundBox").hidden = false;
         try { this.found = await this.look(this.kind, text); } catch (e) { this.found = null; this.draw(); throw e; }
-        this.draw();
+        this.draw(); this.player.warm(this.found[0]);
         // Ein eingefügter Link spielt sofort
         if (this.found.length === 1 && link(text)) this.player.start(this.found);
     }

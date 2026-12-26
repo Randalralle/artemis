@@ -15,7 +15,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.8.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.9.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -42,7 +42,7 @@ function applyLook() {
 const NATURAL = "gemini:Sulafat";
 let spokenTurn = false;
 const speech = () => ({ lesen: "sprache", stimme: NATURAL, tempo: 1, weiter: false, ...local.sprache, ...(local.sprache && !local.sprache.stimme ? { stimme: NATURAL } : {}) });
-const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
+const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); talkView(); $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
 const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { if (current() === "music") tunes.draw(); },
     help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
 const transit = new Transit((quiet) => world.here(quiet), () => local.halt || null);
@@ -81,6 +81,7 @@ function paint(end) {
     const log = $("log"), low = end || log.scrollHeight - log.scrollTop - log.clientHeight < 80, down = () => { if (low) log.scrollTop = log.scrollHeight; };
     const name = soul.soul.name, all = chat.log, busy = chat.busy, shown = all.slice(-limit);
     document.title = name; $("name").textContent = name;
+    talkView();
     $("mood").textContent = voice.state ? voice.state + " …" : busy ? (chat.doing || "denkt nach") + " …" : mind.busy ? mind.busy + " …" : `Laune: ${soul.mood().label}, ${soul.mood().score} von 100`;
     $("orb").classList.toggle("think", busy || Boolean(mind.busy));
     $("send").querySelector("[type=submit]").disabled = busy;
@@ -150,7 +151,7 @@ function show(view) {
     for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" || view === "memory" ? "inner" : view));
     if (view === "chat") { sign = ""; paint(true); }
     if (view === "home") home.draw();
-    if (view === "music") { tunes.draw(); player.draw(); }
+    if (view === "music") { tunes.draw(); player.draw(); const m = stored(local.musik); player.warm([...m.zuletzt, ...m.herz, ...m.listen].find((x) => x.art !== "radio")); }
     if (view === "inner") inner.draw(true);
     if (view === "memory") memories();
     if (view === "soul" && !soulDirty) fillSoul(soul.soul);
@@ -225,6 +226,12 @@ function remind() {
     box.lastChild.onclick = () => (d && d.mail ? run(box.lastChild, () => (drive.linked(d) ? sync() : login(d.client, true))) : show("settings"));
 }
 
+// Artemis im Musikmodus: antippen und sprechen
+function talkView() {
+    const b = $("musicTalk"); symbol(b.firstElementChild, look().zeichen, soul.soul.name); b.querySelector("b").textContent = soul.soul.name;
+    b.querySelector("span span").textContent = voice.state || (chat.busy ? chat.doing || "denkt nach" : "bereit");
+}
+
 // ---- Einstellungen
 const ago = (t) => new Date(t).toLocaleString("de-DE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 function driveView() {
@@ -268,7 +275,7 @@ function lookView() {
 function redraw() { paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
 
 $("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if (!text.trim() || chat.busy) return; t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text)); await answered(false); }); };
-$("talk").onclick = $("mic").onclick = () => run(null, converse);
+$("talk").onclick = $("musicTalk").onclick = $("mic").onclick = () => run(null, converse);
 $("homeClock").onclick = () => inner.open();
 function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
 $("text").oninput = grow;
