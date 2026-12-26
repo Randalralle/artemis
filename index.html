@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Artemis</title>
 <link rel="manifest" href="app.webmanifest">
@@ -19,11 +19,23 @@
 <div id="app" hidden>
   <header><button id="orb" class="orb" type="button" aria-label="Seelenbild zeigen"></button><div><h1 id="name"></h1><p id="mood"></p></div></header>
 
+  <section id="home" class="view" hidden>
+    <div id="homeBack" aria-hidden="true"></div>
+    <button id="homeClock" type="button" aria-label="Seelenbild zeigen"><svg id="dayRing" viewBox="0 0 300 300" aria-hidden="true"></svg><span id="homeTime"></span><span id="homeDate"></span></button>
+    <button id="talk" type="button"><i class="orb"></i><span><b id="homeName"></b><span id="homeState" role="status"></span></span></button>
+    <div id="homeInfo"><button id="homeWeather" type="button" hidden></button><button id="homeEvents" type="button" hidden></button></div>
+    <ul id="homePanel" hidden></ul>
+    <p id="homeCredit" class="hint center" hidden>Wetterdaten von <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></p>
+    <button id="homeThought" type="button" hidden><p></p></button>
+    <svg id="voiceWave" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"></svg>
+  </section>
+
   <section id="chat" class="view">
     <div id="log" role="log" aria-live="polite"></div>
     <div id="remind" hidden><span></span><button type="button"></button></div>
     <form id="send">
       <textarea id="text" rows="1" maxlength="8000" placeholder="Nachricht" aria-label="Nachricht"></textarea>
+      <button id="mic" class="round" type="button" aria-label="Sprechen"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
       <button class="round" type="submit" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
   </section>
@@ -34,6 +46,7 @@
     <p class="hint center" id="growText"></p>
     <p class="hint center" id="mindState" role="status"></p>
     <form id="seedForm" class="row"><input id="seed" maxlength="300" placeholder="Einen Gedanken mitgeben" aria-label="Einen Gedanken mitgeben"><button type="submit">Denken</button></form>
+    <button data-view="soul" type="button">Seele bearbeiten</button>
     <details open><summary>Gedanken</summary><div id="listThoughts"></div></details>
     <details><summary>Träume</summary><div id="listDreams"></div></details>
     <details><summary>Gelernt</summary><div id="listLearned"></div></details>
@@ -90,6 +103,56 @@
       <label>Modell<select id="model"></select></label>
     </form>
 
+    <h3>Startseite</h3>
+    <form id="lookForm">
+      <label>Hintergrund<select name="grund"></select></label>
+      <label>Uhr<select name="uhr"></select></label>
+      <div id="colors" role="group" aria-label="Farbe"></div>
+    </form>
+
+    <h3>Sprache</h3>
+    <form id="voiceForm">
+      <label>Antworten vorlesen<select name="lesen"><option value="sprache">Wenn ich gesprochen habe</option><option value="immer">Immer</option><option value="nie">Nie</option></select></label>
+      <label>Stimme<select name="stimme"></select></label>
+      <label>Sprechtempo<input type="range" name="tempo" min="0.7" max="1.4" step="0.1"></label>
+      <label class="switch">Danach wieder zuhören<input type="checkbox" name="weiter"></label>
+      <button id="voiceTest" type="button">Stimme anhören</button>
+      <p class="hint">Deine Aufnahme geht zum Aufschreiben an Gemini. Das ist jedes Mal eine zusätzliche Anfrage. Aufgenommen wird nur, nachdem du getippt hast.</p>
+    </form>
+
+    <h3>Wetter</h3>
+    <p class="hint" id="weatherState"></p>
+    <button id="weatherOn" type="button">Standort benutzen</button>
+    <button id="weatherOff" type="button">Wetter ausschalten</button>
+
+    <h3>Google Kalender</h3>
+    <p class="hint" id="calState"></p>
+    <details id="calSetup">
+      <summary>Einmalig einrichten</summary>
+      <ol>
+        <li>Öffne die <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener noreferrer">Google Calendar API</a>, wähle oben dein Artemis-Projekt und tippe auf „Aktivieren“.</li>
+        <li>Komm zurück und tippe hier auf „Kalender verbinden“.</li>
+        <li>Google warnt, dass die App nicht überprüft ist. Das stimmt, denn es ist deine eigene. Tippe auf „Erweitert“ und dann auf „Artemis öffnen“.</li>
+        <li>Setz das Häkchen beim Kalender. Artemis kann Termine nur lesen.</li>
+      </ol>
+    </details>
+    <button id="calOn" type="button">Kalender verbinden</button>
+    <button id="calOff" type="button">Kalender trennen</button>
+
+    <h3>Widget für den Home-Bildschirm</h3>
+    <details id="widgetHelp">
+      <summary>Einrichten</summary>
+      <ol>
+        <li>Lade die kostenlose App <a href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener noreferrer">Scriptable</a>. Web-Apps wie Artemis dürfen auf dem iPhone kein eigenes Widget anlegen.</li>
+        <li><button id="copyWidget" type="button">Widget-Code kopieren</button></li>
+        <li>Tippe in Scriptable auf das Plus, füge den Code ein und nenn das Skript genau <code>Artemis</code>.</li>
+        <li>Starte es dort einmal mit dem Dreieck und erlaube Standort und Kalender.</li>
+        <li>Halte auf dem Home-Bildschirm eine freie Stelle gedrückt, füge ein Scriptable-Widget hinzu, halte es gedrückt, tippe auf „Widget bearbeiten“ und wähle Artemis.</li>
+      </ol>
+      <p class="hint">Es zeigt Uhr, Wetter, die Termine aus dem iPhone-Kalender und Gedanken. Ein Tipp darauf öffnet Artemis in Safari, nicht die App vom Home-Bildschirm.</p>
+    </details>
+    <button id="sendWidget" type="button">Gedanken ans Widget schicken</button>
+
     <h3>Google Drive</h3>
     <p class="hint" id="driveState"></p>
     <form id="driveForm">
@@ -100,7 +163,7 @@
           <li>Öffne die <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">Google Auth Platform</a> und tippe auf „Erste Schritte“. Name: Artemis, Zielgruppe: Extern, dazu deine E-Mail-Adresse.</li>
           <li>Trag unter „Branding“ als Startseite <code id="home2"></code> ein, als Datenschutzerklärung dieselbe Adresse mit <code>datenschutz.html</code> am Ende, und speichere.</li>
           <li>Tippe unter „Zielgruppe“ auf „App veröffentlichen“. Geht das nicht, trag dich dort als Testnutzer ein.</li>
-          <li>Lege unter „Clients“ einen Client an. Typ: Webanwendung. Füge bei „Autorisierte Weiterleitungs-URIs“ diese Adresse ein:<br><code id="home"></code> <button id="copyHome" type="button">Kopieren</button></li>
+          <li>Lege unter „Clients“ einen Client an. Typ: Webanwendung. Füge bei „Autorisierte Weiterleitungs-URIs“ diese Adresse ein:<br><code id="homeAddr"></code> <button id="copyHome" type="button">Kopieren</button></li>
           <li>Kopiere die Client-ID und füge sie hier ein. Den „Clientschlüssel“ brauchst du nicht.</li>
         </ol>
       </details>
@@ -123,10 +186,10 @@
   </section>
 
   <nav>
+    <button data-view="home"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Start</button>
     <button data-view="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Gespräch</button>
     <button data-view="inner"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7M12 12c0-4 2-7 7-7 0 5-3 7-7 7"/></svg>Innenleben</button>
     <button data-view="memory"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Gedächtnis</button>
-    <button data-view="soul"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>Seele</button>
     <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg>Mehr</button>
   </nav>
 </div>

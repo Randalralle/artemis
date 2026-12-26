@@ -1,13 +1,16 @@
 import { normalize, merge, changedAt, innerAt, LISTS } from "./data.js";
 import { saveData, loadData, changeLocal } from "./store.js";
 import { Soul } from "./soul.js";
-import { Chat } from "./chat.js";
+import { Chat, transcribe } from "./chat.js";
 import { Mind } from "./mind.js";
 import { Inner } from "./inner.js";
+import { World } from "./world.js";
+import { Voice } from "./voice.js";
+import { Home, BACKS, CLOCKS, COLORS } from "./home.js";
 import { askJson, models, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.4.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.5.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -16,9 +19,15 @@ async function save() { state.data = merge(state.data, await saveData(state.data
 const setLocal = async (part) => { local = await changeLocal(part); };
 const ask = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f);
 const soul = new Soul(state), chat = new Chat(state, soul, ask, save);
-const mind = new Mind(state, soul, ask, save, () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy);
+const mind = new Mind(state, soul, ask, save, () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state);
 const inner = new Inner(state, mind, { save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
-mind.changed = () => { paint(); inner.draw(); };
+// Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
+const look = () => { const o = local.optik || {}; return { grund: BACKS[o.grund] ? o.grund : "wechsel", uhr: CLOCKS[o.uhr] ? o.uhr : "ring", farbe: COLORS[o.farbe] ? o.farbe : "rosa" }; }, speech = () => ({ lesen: "sprache", stimme: "", tempo: 1, weiter: false, ...local.sprache });
+const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
+const home = new Home({ $, el, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, show });
+soul.world = () => world.lines(); mind.weather = () => world.weatherLine();
+mind.changed = () => { paint(); inner.draw(); home.draw(); };
+const refresh = () => (document.hidden || !navigator.onLine ? undefined : world.refresh().then(() => { home.draw(); if (current() === "settings") worldView(); }));
 
 function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(t.timer); t.timer = setTimeout(() => t.classList.remove("on"), 5000); }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -33,7 +42,7 @@ function paint(end) {
     document.title = name; $("name").textContent = name;
     $("mood").textContent = busy ? "denkt nach …" : mind.busy ? mind.busy + " …" : "Laune: " + soul.mood().label;
     $("orb").classList.toggle("think", busy || Boolean(mind.busy));
-    $("send").querySelector("button").disabled = busy;
+    $("send").querySelector("[type=submit]").disabled = busy;
     remind();
     const now = JSON.stringify([shown, all.length, busy, chat.error, local.apiKey ? 1 : 0, name]);
     if (now === sign) return down();
@@ -54,11 +63,41 @@ function paint(end) {
 }
 function talk(job) { paint(true); return run(null, async () => { try { await job; } finally { paint(true); } }); }
 
+// ---- Sprechen: zuhören, aufschreiben, antworten, vorlesen
+async function converse() {
+    if (voice.state) { if (voice.stop) voice.stop(); return; }
+    if (chat.busy) return;
+    if (!local.apiKey) { show("settings"); throw fail("Trag zuerst deinen Gemini-Schlüssel ein."); }
+    voice.unlock();
+    for (;;) {
+        const audio = await voice.listen();
+        if (!audio) return;
+        voice.set("schreibt mit");
+        let text; try { text = await transcribe(ask, audio); } finally { voice.set(""); }
+        if (!text) throw fail("Ich habe nichts verstanden. Versuch es noch einmal.");
+        home.said(text);
+        const sent = talk(chat.send(text)); home.draw(); await sent; home.draw();
+        const go = await answered(true);
+        if (!go || !speech().weiter || document.hidden) return;
+    }
+}
+// Zeigt und liest die letzte Antwort. false heißt: nicht weiter zuhören
+async function answered(spoken) {
+    const last = chat.log.at(-1);
+    if (chat.error || !last || last.who !== "es") { home.said(""); if (current() === "home" && chat.error) toast(chat.error.text); return false; }
+    if (spoken) home.said(last.text);
+    const s = speech();
+    if (s.lesen === "immer" || (s.lesen === "sprache" && spoken)) return voice.speak(last.text, s);
+    return true;
+}
+
 function show(view) {
+    $("app").classList.toggle("start", view === "home");
     $("toast").classList.remove("on");
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== view;
-    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === view);
+    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" ? "inner" : view));
     if (view === "chat") { sign = ""; paint(true); }
+    if (view === "home") home.draw();
     if (view === "inner") inner.draw(true);
     if (view === "memory") memories();
     if (view === "soul" && !soulDirty) fillSoul(soul.soul);
@@ -102,10 +141,11 @@ async function sync() {
 }
 function autoSync() { if (drive.linked(local.drive) && navigator.onLine) return sync().catch(() => {}); redraw(); }
 // Führt kurz zu Google und wieder zurück
-async function login(client, silent) {
+async function login(client, silent, cal) {
     const same = local.drive && local.drive.client === client, d = { ...(same ? local.drive : {}), client }, key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    await setLocal({ drive: d, anmeldung: { key, silent: Boolean(silent && d.mail) } });
-    location.assign(drive.loginUrl(d, HOME, key, silent && d.mail));
+    cal = Boolean(cal || d.kal);
+    await setLocal({ drive: d, anmeldung: { key, silent: Boolean(silent && d.mail), cal } });
+    location.assign(drive.loginUrl(d, HOME, key, silent && d.mail, cal));
 }
 async function returned() {
     const wait = local.anmeldung, r = drive.readReturn(location.hash, wait && wait.key);
@@ -113,12 +153,12 @@ async function returned() {
     history.replaceState(null, "", HOME);
     await setLocal({ anmeldung: null });
     if (r.token) {
-        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until } });
+        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(wait.cal) } });
         if (!local.drive.mail) await setLocal({ drive: { ...local.drive, mail: await drive.mail(local.drive).catch(() => "") } });
-        return run(null, async () => { await sync(); toast("Mit Google Drive abgeglichen"); });
+        return run(null, async () => { await sync(); if (wait.cal && !r.kal) throw fail("Für die Termine fehlt noch das Häkchen beim Kalender. Verbinde ihn bitte noch einmal."); await world.calendar(true); home.draw(); toast(wait.cal ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
     }
     // Ohne Rückfrage ging es nicht, also einmal mit
-    if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false);
+    if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false, wait.cal);
     toast(r.error === "scope" ? "Artemis braucht das Häkchen für Google Drive. Verbinde bitte noch einmal." : r.error === "access_denied" ? "Google hat die Verbindung nicht erlaubt." : "Die Verbindung zu Google hat nicht geklappt. Versuch es noch einmal.");
 }
 function remind() {
@@ -144,15 +184,31 @@ async function settings() {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     $("homeHint").hidden = !ios || navigator.standalone === true || Boolean(local.apiKey);
     $("keyState").textContent = local.apiKey ? "Ein Schlüssel ist auf diesem Gerät gespeichert. Er wird hier nie angezeigt." : "Es ist noch kein Schlüssel gespeichert. Du kannst denselben wie beim Spiegel nehmen.";
-    $("home").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
-    driveView();
+    $("homeAddr").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
+    driveView(); worldView(); lookView();
     const sel = $("model"), chosen = local.model || DEFAULT_MODEL, fill = (list) => { sel.replaceChildren(...[...new Set([chosen, ...list])].map((m) => new Option(m, m))); sel.value = chosen; };
     fill([]);
     if (local.apiKey) await run(null, async () => fill(await models(local)));
 }
-function redraw() { paint(); inner.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") driveView(); }
+function worldView() {
+    const w = local.wetter, d = local.drive, k = d && d.kal;
+    $("weatherState").textContent = w ? `Das Wetter an deinem Ort${w.at ? `, Stand ${ago(w.at)}` : ""}. Artemis kennt es auch im Gespräch.${world.error ? " " + world.error : ""}` : "Zeigt das Wetter dort, wo du bist. Dein ungefährer Standort geht dafür an Open-Meteo, auf etwa einen Kilometer gerundet.";
+    $("weatherOn").textContent = w ? "Standort erneuern" : "Standort benutzen"; $("weatherOff").hidden = !w;
+    $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an Gemini mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
+    $("calSetup").hidden = $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k;
+}
+function lookView() {
+    const o = look(), s = speech(), f = $("lookForm").elements, v = $("voiceForm").elements;
+    f.grund.value = o.grund; f.uhr.value = o.uhr;
+    for (const b of $("colors").children) b.setAttribute("aria-pressed", b.dataset.color === o.farbe);
+    v.stimme.replaceChildren(new Option("Automatisch", ""), ...voice.voices.map((x) => new Option(x.name, x.voiceURI))); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "";
+    v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
+}
+function redraw() { paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
 
-$("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if (!text.trim() || chat.busy) return; t.value = ""; grow(); talk(chat.send(text)); };
+$("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if (!text.trim() || chat.busy) return; t.value = ""; grow(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text)); await answered(false); }); };
+$("talk").onclick = $("mic").onclick = () => run(null, converse);
+$("homeClock").onclick = () => inner.open();
 function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
 $("text").oninput = grow;
 // Am Computer sendet Enter, am Handy macht es eine neue Zeile
@@ -179,9 +235,30 @@ $("keyForm").onsubmit = (e) => {
 };
 $("model").onchange = () => run(null, async () => { await setLocal({ model: $("model").value }); toast("Modell gespeichert"); });
 $("copyHome").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(HOME); toast("Kopiert"); } catch (e) { throw fail("Halte den Finger auf die Adresse und kopiere sie von Hand."); } });
+for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], k));
+for (const k in CLOCKS) $("lookForm").elements.uhr.append(new Option(CLOCKS[k], k));
+const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), ...o } }); lookView(); home.draw(); });
+for (const k in COLORS) { const b = el("button"); b.type = "button"; b.dataset.color = k; b.style.background = COLORS[k]; b.setAttribute("aria-label", "Farbe " + ({ tuerkis: "Türkis" }[k] || k)); b.onclick = () => saveLook({ farbe: k }); $("colors").append(b); }
+$("lookForm").onchange = (e) => saveLook({ [e.target.name]: e.target.value });
+$("voiceForm").onchange = () => run(null, async () => { const f = $("voiceForm").elements; await setLocal({ sprache: { lesen: f.lesen.value, stimme: f.stimme.value, tempo: Number(f.tempo.value) || 1, weiter: f.weiter.checked } }); });
+$("lookForm").onsubmit = $("voiceForm").onsubmit = (e) => e.preventDefault();
+$("voiceTest").onclick = () => run(null, () => voice.speak(`Hallo, ich bin ${soul.soul.name}. So klinge ich.`, speech()));
+if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", () => { if (current() === "settings") lookView(); });
+$("weatherOn").onclick = (e) => run(e.target, async () => { await world.startWeather(); worldView(); toast("Das Wetter ist da"); });
+$("weatherOff").onclick = (e) => run(e.target, async () => { await setLocal({ wetter: null }); worldView(); });
+$("calOn").onclick = (e) => run(e.target, () => login(local.drive.client, false, true));
+$("calOff").onclick = (e) => run(e.target, async () => { await setLocal({ kalender: null, drive: { ...local.drive, kal: false } }); worldView(); });
+// Der Code wird beim Aufklappen geladen, denn kopieren darf das iPhone nur direkt beim Tippen
+let widgetCode = "";
+$("widgetHelp").ontoggle = () => { if ($("widgetHelp").open && !widgetCode) run(null, async () => { const r = await fetch("widget/Artemis.js"); if (!r.ok) throw fail("Der Widget-Code war nicht zu laden."); widgetCode = await r.text(); }); };
+$("copyWidget").onclick = () => run(null, async () => { if (!widgetCode) throw fail("Einen Moment, der Code lädt noch."); try { await navigator.clipboard.writeText(widgetCode); } catch (e) { throw fail("Das Kopieren hat nicht geklappt."); } toast("Kopiert. Jetzt in Scriptable einfügen."); });
+$("sendWidget").onclick = () => run(null, async () => {
+    const g = state.data.gedanken.slice(-8).reverse().map((x) => (x.text.length > 220 ? x.text.slice(0, 219) + "…" : x.text)); if (!g.length) throw fail("Es gibt noch keine Gedanken.");
+    location.href = "scriptable:///run/Artemis?" + ["gedanken=" + encodeURIComponent(JSON.stringify(g)), "name=" + encodeURIComponent(soul.soul.name)].join("&");
+});
 $("driveForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { const c = $("client").value.trim(); if (!drive.validClient(c)) throw fail("Eine Client-ID endet auf „.apps.googleusercontent.com“."); await login(c, false); }); };
-$("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(local.drive)) return login(local.drive.client, true); await sync(); toast("Mit Google Drive abgeglichen"); });
-$("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client } }); driveError = ""; driveView(); await drive.revoke(d); }); };
+$("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(local.drive)) return login(local.drive.client, true); await sync(); await world.calendar(true); worldView(); toast("Mit Google Drive abgeglichen"); });
+$("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client }, kalender: null }); driveError = ""; driveView(); worldView(); await drive.revoke(d); }); };
 $("backup").onclick = (e) => run(e.target, async () => {
     const stand = Math.max(changedAt(state.data), innerAt(state.data)), day = new Date().toLocaleDateString("sv-SE"), file = new File([JSON.stringify(state.data)], `Artemis-Sicherung-${day}.json`, { type: "application/json" });
     if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (x) { if (x.name === "AbortError") return; throw x; } }
@@ -204,18 +281,22 @@ $("file").onchange = (e) => {
     });
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
-for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.view);
-document.addEventListener("visibilitychange", () => { if (document.hidden) return; run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); await mind.tick(); }); });
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => show(b.dataset.view);
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (voice.stop) voice.stop(true); return; } run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); await mind.tick(); }); });
 addEventListener("online", autoSync);
 
 (async function start() {
     try { state.data = await loadData(); local = await changeLocal({}); }
     catch (e) { console.error(e); toast("Artemis kann auf diesem Gerät nichts speichern. Ist der private Modus an?"); }
     $("app").hidden = false;
-    show(local.apiKey ? "chat" : "settings");
+    const page = new URLSearchParams(location.search).get("seite");
+    if (location.search && !location.hash) history.replaceState(null, "", HOME);
+    show(!local.apiKey ? "settings" : ["chat", "inner"].includes(page) ? page : "home");
+    setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     if (location.hash) await returned(); else await autoSync();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
-    setInterval(() => { mind.tick(); inner.clock(); }, 60000);
+    setInterval(() => { mind.tick(); inner.clock(); refresh(); }, 60000);
+    refresh();
     mind.tick();
 })();

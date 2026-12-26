@@ -36,7 +36,7 @@ export function innerLines(d) {
 
 export class Mind {
     // may() sagt, ob gerade gedacht werden darf (App sichtbar, Schlüssel da, Netz da)
-    constructor(state, soul, ask, save, may) { Object.assign(this, { state, soul, ask, save, may, busy: "", error: "", quiet: 0 }); }
+    constructor(state, soul, ask, save, may) { Object.assign(this, { state, soul, ask, save, may, busy: "", error: "", quiet: 0, weather: () => "" }); }
     get d() { return this.state.data; }
 
     form() {
@@ -96,6 +96,7 @@ export class Mind {
         if (dream && Date.now() - Date.parse(dream.at) < 86400000) pool.push(`Dein Traum der letzten Nacht: ${quote(dream.text, 500)}${dream.sicht ? ` Dein Gegenüber sieht darin: ${quote(dream.sicht, 300)}` : ""}`);
         if (d.gedanken.length > 8) pool.push(`Ein älterer Gedanke von dir: ${quote(any(d.gedanken.slice(0, -8)).text, 300)}`);
         if (open.length) pool.push(`Dein Vorhaben: ${any(open).text}`);
+        if (this.weather()) pool.push(this.weather());
         pool.push(`Tatsachen über dich: Du hast ${d.erinnerungen.length} Erinnerungen, ${d.gedanken.length} Gedanken, ${d.traeume.length} Träume und ${d.gelernt.length} gelernte Themen.`);
         return [...pool.sort(() => Math.random() - 0.5).slice(0, 2), `Ein Gebiet, wenn dich sonst nichts lockt: ${any(FIELDS)}`];
     }
