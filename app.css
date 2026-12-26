@@ -160,3 +160,4 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--line);bor
 #newHere button,#safeNo{background:#2a2a30}#safeError{text-align:left}
 #toast{z-index:9}
 .musik #voiceWave{bottom:calc(34px + env(safe-area-inset-bottom));height:96px;z-index:0}
+#playLogText{white-space:pre-line;font-variant-numeric:tabular-nums}
