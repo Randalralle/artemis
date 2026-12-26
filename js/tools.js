@@ -43,6 +43,14 @@ export class Transit {
 }
 export const departed = (x) => { const m = Math.max(0, Math.round((Date.parse(x.ab) - Date.now()) / 60000)); return x.aus ? "fällt aus" : m < 1 ? "jetzt" : m < 60 ? `${m} Min.` : hm(x.ab); };
 
+// Freie Musik von Audius: reiner Ton ohne Anmeldung. Ohne Suchwort kommt, was dort gerade beliebt ist.
+const FREI = "https://api.audius.co/v1/tracks/";
+export async function frei(text) {
+    const t = clean(text, 60), x = await json(FREI + (t ? "search?" : "trending?") + new URLSearchParams({ ...(t ? { query: t } : {}), limit: "30", app_name: "Artemis" }), "Die freie Musik");
+    const list = (Array.isArray(x.data) ? x.data : []).filter((s) => s && /^\w{3,20}$/.test(s.id) && s.title && s.is_streamable !== false && !s.is_stream_gated && !(s.access && s.access.stream === false) && s.duration > 45).slice(0, 25).map((s) => ({ art: "frei", titel: clean(s.title, 100), wer: clean(s.user && s.user.name, 80), url: `${FREI}${s.id}/stream?app_name=Artemis` }));
+    if (list.length) return list;
+    throw fail(`Freie Musik zu „${t}“ habe ich nicht gefunden. Versuch eine Richtung wie Rock oder Lofi.`);
+}
 export async function radio(text) {
     const t = clean(text, 60), base = { hidebroken: "true", is_https: "true", order: "clickcount", reverse: "true", limit: "12" }, tries = [{ name: t, countrycode: "DE" }, { name: t }, { tag: t.toLowerCase(), countrycode: "DE" }, { tag: t.toLowerCase() }];
     for (const q of t ? tries : [{ countrycode: "DE" }]) {

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://*.ts.net wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://api.audius.co https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Artemis</title>
 <link rel="manifest" href="app.webmanifest">
@@ -51,7 +51,8 @@
     <ul id="queueList" class="songs" hidden></ul>
     </div>
     <form id="musicForm" class="row"><input id="musicText" type="search" maxlength="300" autocomplete="off" enterkeyhint="search" aria-label="Musik suchen"><button type="submit">Suchen</button></form>
-    <div id="musicKind" class="tabs" role="group" aria-label="Wonach suchen?"><button type="button" value="lied">Lieder</button><button type="button" value="liste">Playlists</button><button type="button" value="radio">Radio</button></div>
+    <div id="musicKind" class="tabs" role="group" aria-label="Wonach suchen?"><button type="button" value="lied">Lieder</button><button type="button" value="liste">Playlists</button><button type="button" value="radio">Radio</button><button type="button" value="frei">Frei</button></div>
+    <p class="hint" id="musicHint"></p>
     <div id="musicFoundBox" hidden><ul id="musicFound" class="songs"></ul></div>
     <div id="musicTabs" class="tabs" role="group" aria-label="Gemerkte Musik"></div>
     <ul id="musicList" class="songs"></ul>
@@ -146,20 +147,6 @@
       <button id="voiceTest" type="button">Stimme anhören</button>
       <p class="hint">Deine Aufnahme geht zum Aufschreiben an Gemini. Das ist jedes Mal eine zusätzliche Anfrage. Aufgenommen wird nur, nachdem du getippt hast.</p>
     </form>
-    </details>
-    <details class="sec"><summary>Musik vom Raspberry Pi</summary>
-    <p class="hint" id="piState" role="status"></p>
-    <details>
-      <summary>Einmalig einrichten</summary>
-      <ol class="hint">
-        <li>Kopiere den Befehl und führe ihn im Terminal deines Raspberry Pi aus:<br><code id="piCmd"></code></li>
-        <li>Das Terminal sagt dir jeweils den nächsten Schritt. Starte denselben Befehl danach wieder, bis dort „Fertig“ steht.</li>
-        <li>Kopiere den Code aus dem Terminal und füge ihn unten ein.</li>
-      </ol>
-      <button id="piCopy" type="button">Befehl kopieren</button>
-    </details>
-    <form id="piForm" class="row"><input id="piCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Code vom Raspberry Pi" aria-label="Code vom Raspberry Pi"><button type="submit">Verbinden</button></form>
-    <button id="piOff" type="button" hidden>Pi trennen</button>
     </details>
     <details class="sec"><summary>Wetter</summary>
     <p class="hint" id="weatherState"></p>

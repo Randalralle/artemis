@@ -11,12 +11,11 @@ import { Transit } from "./tools.js";
 import { Music, stored } from "./music.js";
 import { isSafe, lock, unlock, pack, unpack, validKey } from "./safe.js";
 import { Player } from "./player.js";
-import { Pi, parsePi } from "./pi.js";
 import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.12.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.12.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -44,8 +43,7 @@ const NATURAL = "gemini:Sulafat";
 let spokenTurn = false;
 const speech = () => ({ lesen: "sprache", stimme: NATURAL, tempo: 1, weiter: false, ...local.sprache, ...(local.sprache && !local.sprache.stimme ? { stimme: NATURAL } : {}) });
 const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
-const pi = new Pi(() => local.pi);
-const player = new Player({ $, pi, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { place(); if (current() === "music") tunes.draw(); },
+const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { place(); if (current() === "music") tunes.draw(); },
     started: () => { for (const v of ["home", "music"]) $(v).scrollTo({ top: 0, behavior: "smooth" }); },
     help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
 const transit = new Transit((quiet) => world.here(quiet), () => local.halt || null);
@@ -307,16 +305,6 @@ $("keyForm").onsubmit = (e) => {
         await settings(); toast("Der Schlüssel funktioniert"); mind.tick();
     });
 };
-// ---- Musik vom Raspberry Pi
-const PI_CMD = "curl -fsSL https://randalralle.github.io/artemis/pi/start.sh | bash";
-async function piState() {
-    const on = Boolean(local.pi); $("piOff").hidden = !on; if (on) $("piState").textContent = "Artemis fragt den Pi …"; await pi.check();
-    $("piState").textContent = pi.ok ? "Verbunden. Lieder kommen als reiner Ton vom Pi und laufen auch weiter, wenn du Artemis minimierst." : on ? pi.why : "Noch nicht verbunden. Lieder spielt YouTube, und das iPhone hält sie beim Minimieren an.";
-}
-$("piCmd").textContent = PI_CMD;
-$("piCopy").onclick = (e) => run(e.target, async () => { await navigator.clipboard.writeText(PI_CMD); toast("Befehl kopiert"); });
-$("piForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { const x = parsePi($("piCode").value); if (!x) return toast("Das ist nicht der ganze Code. Er sieht so aus: artemis-musik.….ts.net#…"); local.pi = x; await setLocal({ pi: x }); $("piCode").value = ""; await piState(); toast(pi.ok ? "Der Pi ist verbunden" : pi.why); }); };
-$("piOff").onclick = (e) => run(e.target, async () => { if (!confirm("Den Raspberry Pi in Artemis trennen? Am Pi selbst ändert sich nichts.")) return; if (player.ton) player.stop(); local.pi = null; await setLocal({ pi: null }); await piState(); });
 $("model").onchange = () => run(null, async () => { await setLocal({ model: $("model").value }); toast("Modell gespeichert"); });
 $("copyHome").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(HOME); toast("Kopiert"); } catch (e) { throw fail("Halte den Finger auf die Adresse und kopiere sie von Hand."); } });
 for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], k));
@@ -399,7 +387,7 @@ $("file").onchange = (e) => {
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => show(b.dataset.view);
-document.addEventListener("visibilitychange", () => { if (document.hidden) { player.away(); if (voice.stop) voice.stop(true); return; } player.back(); piState(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); await mind.tick(); }); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { player.away(); if (voice.stop) voice.stop(true); return; } player.back(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); await mind.tick(); }); });
 addEventListener("online", autoSync);
 
 (async function start() {
@@ -412,7 +400,7 @@ addEventListener("online", autoSync);
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
     show(!local.apiKey ? "settings" : ["chat", "inner", "music"].includes(page) ? page : "home");
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
-    piState().then(() => setTimeout(warm, 1500));
+    setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
