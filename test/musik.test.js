@@ -46,3 +46,10 @@ test("Stimme: Gemini bekommt nur den deutschen Text", async (t) => {
     await s({ apiKey: "k" }, "[warmly] Hallo, ich bin Artemis.", "Leda"); assert.equal(sent.length, 2); assert.equal(sent[0].generationConfig.speechConfig.languageCode, "de-DE"); for (const b of sent) assert.deepEqual(b.contents, [{ role: "user", parts: [{ text: "Hallo, ich bin Artemis." }] }]);
     await s({ apiKey: "k" }, "Noch mal.", "Leda"); assert.equal(sent.length, 3);
 });
+test("Minimiert: Lied wird wieder angestoßen, nach eigener Pause nicht", async (t) => {
+    const { Player } = await import("../js/player.js"); t.mock.timers.enable({ apis: ["setTimeout"] }); globalThis.document = { hidden: true };
+    const make = (o) => { const sent = []; return Object.assign(Object.create(Player.prototype), { queue: [{ art: "lied" }], pos: 0, halted: 0, playing: true, send: (x) => sent.push(x), sent }, o); };
+    const a = make({}); a.away(); t.mock.timers.tick(4000); assert.equal(a.sent.length, 6);
+    for (const o of [{ asked: true }, { playing: false }, { hushed: 1 }, { queue: [{ art: "radio" }] }]) { const b = make(o); b.away(); t.mock.timers.tick(4000); assert.equal(b.sent.length, 0); }
+    const c = make({ playing: false, halted: Date.now() }); c.away(); t.mock.timers.tick(200); document.hidden = false; c.back(); t.mock.timers.tick(5000); assert.equal(c.sent.length, 3); delete globalThis.document;
+});
