@@ -61,15 +61,32 @@ export function normalize(raw) {
 }
 
 // ---- Innenleben: Gedanken, Träume, Gelerntes, Meinungen, Vorhaben
-const CAP = { gedanken: 200, traeume: 100, gelernt: 150, meinungen: 40, vorhaben: 40, launen: 60 };
+const CAP = { gedanken: 200, traeume: 100, gelernt: 150, meinungen: 40, vorhaben: 40, launen: 60, todos: 300, einkauf: 200, vorrat: 200, belege: 200, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10 };
+const num = (x, max) => { const n = Number(x); return Number.isFinite(n) ? Math.max(-max, Math.min(max, Math.round(n * 100) / 100)) : 0; }, day = (x) => (typeof x === "string" && /^20\d\d-\d\d-\d\d$/.test(x) && Number.isFinite(Date.parse(x)) ? x : ""), web = (x) => (typeof x === "string" && /^https:\/\/[^\s]{4,900}$/.test(x) ? x : ""), long = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
+export const JOBSTAND = ["gemerkt", "beworben", "gespräch", "zusage", "absage"], AREAS = ["alltag", "freizeit", "job", "gesund", "seele"];
 const INNER = {
     gedanken: (o, e) => { e.text = clean(o.text, 900); if (o.zu) e.zu = clean(o.zu, 300); },
     traeume: (o, e) => { e.text = clean(o.text, 1800); e.titel = clean(o.titel, 80); if (o.deutung) e.deutung = clean(o.deutung, 1500); if (o.sicht) e.sicht = clean(o.sicht, 600); },
     gelernt: (o, e) => { e.text = clean(o.text, 500); e.thema = clean(o.thema, 60) || "Ohne Namen"; e.tiefe = Math.max(1, Math.min(20, Math.round(o.tiefe) || 1)); },
     meinungen: (o, e) => { e.text = clean(o.text, 300); e.thema = clean(o.thema, 60) || "Ohne Namen"; },
     vorhaben: (o, e) => { e.text = clean(o.text, 200); e.stand = ["offen", "geschafft", "verworfen"].includes(o.stand) ? o.stand : "offen"; if (o.notiz) e.notiz = clean(o.notiz, 300); },
-    launen: (o, e) => { e.text = clean(o.text, 120); e.wert = Math.max(0, Math.min(100, Math.round(o.wert) || 0)); }
+    launen: (o, e) => { e.text = clean(o.text, 120); e.wert = Math.max(0, Math.min(100, Math.round(o.wert) || 0)); },
+    // Die Helfer
+    todos: (o, e) => { e.text = clean(o.text, 200); e.am = day(o.am); e.fertig = o.fertig === true; },
+    einkauf: (o, e) => { e.text = clean(o.text, 80); e.menge = clean(o.menge, 40); e.ab = o.ab === true; },
+    vorrat: (o, e) => { e.text = clean(o.text, 80); e.menge = clean(o.menge, 40); e.bis = day(o.bis); },
+    belege: (o, e) => { e.text = clean(o.text, 80); e.am = day(o.am); e.summe = num(o.summe, 99999); e.posten = (Array.isArray(o.posten) ? o.posten : []).filter((x) => x && clean(x.n, 80)).slice(0, 100).map((x) => ({ n: clean(x.n, 80), preis: num(x.preis, 9999), menge: clean(x.menge, 30) })); },
+    stellen: (o, e) => { e.text = clean(o.text, 160); for (const [k, n] of [["firma", 120], ["ort", 120], ["passt", 600], ["fehlt", 600], ["notiz", 600]]) e[k] = clean(o[k], n); e.stand = JOBSTAND.includes(o.stand) ? o.stand : "gemerkt"; e.anzeige = long(o.anzeige, 6000); e.brief = long(o.brief, 6000); e.am = day(o.am); },
+    ausfluege: (o, e) => { e.text = clean(o.text, 160); for (const [k, n] of [["was", 400], ["wann", 120], ["ort", 160], ["preis", 80]]) e[k] = clean(o[k], n); e.url = web(o.url); },
+    werte: (o, e) => { e.text = clean(o.text, 40); e.wert = num(o.wert, 999999); e.einheit = clean(o.einheit, 20); e.am = day(o.am) || e.at.slice(0, 10); if (clean(o.notiz, 200)) e.notiz = clean(o.notiz, 200); },
+    tagebuch: (o, e) => { e.text = long(o.text, 3000); e.wert = Math.max(1, Math.min(5, Math.round(o.wert) || 3)); if (long(o.antwort, 1500)) e.antwort = long(o.antwort, 1500); },
+    sitzung: (o, e) => { e.text = long(o.text, 4000); e.who = o.who === "du" ? "du" : "es"; },
+    plaene: (o, e) => { e.text = long(o.text, 8000); e.titel = clean(o.titel, 120) || "Ohne Titel"; e.art = clean(o.art, 20); },
+    // Je Bereich genau ein Profil, die Kennung ist der Name des Bereichs
+    profile: (o, e) => { e.text = clean(o.text, 20); e.felder = Object.fromEntries(Object.entries(obj(o.felder)).filter(([k, v]) => /^[a-z]{1,20}$/.test(k) && typeof v === "string" && v.trim()).slice(0, 30).map(([k, v]) => [k, v.trim().slice(0, 4000)])); }
 };
+// Bringt einen neuen oder geänderten Eintrag gleich in seine geprüfte Form
+export const entry = (list, o) => { const e = { id: o.id, at: o.at }; if (o.neu) e.neu = o.neu; INNER[list](o, e); return e; };
 export const LISTS = ["erinnerungen", "gespraech", ...Object.keys(INNER)];
 export const STYLES = ["normal", "laune", "zufall", "verrueckt", "witzig", "philosophisch", "poetisch", "staunend", "mystisch"], SHAPES = ["selbst", "zufall", "wechsel", "baum", "sternbild", "blume", "galaxie", "kristall", "ringe"];
 const clock = (x, or) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : or), yes = (x) => x !== false;

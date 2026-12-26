@@ -3,7 +3,7 @@ import { clean, id } from "./data.js";
 const CONTEXT = 24, CONTEXT_CHARS = 14000;
 const SCHEMA = { type: "OBJECT", properties: { antwort: { type: "STRING" }, merken: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, statt: { type: "STRING" } }, required: ["text"] } }, vergessen: { type: "ARRAY", items: { type: "STRING" } }, laune: { type: "INTEGER" }, laune_grund: { type: "STRING" } }, required: ["antwort"] };
 const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Drück Gefühl nur mit Worten und Satzzeichen aus, ohne Regieangaben oder Klammern. Nimm deutsche Wörter statt englischer, wo es geht.";
-const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen"], DO = ["musik", "radio", "musik_aus", "design", "zeigen"], ROUNDS = 4;
+const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen"], DO = ["musik", "radio", "musik_aus", "design", "zeigen", "liste", "helfer"], ROUNDS = 4;
 const withDeeds = (may) => ({ ...SCHEMA, properties: { ...SCHEMA.properties, aktion: { type: "STRING", enum: ["keine", ...may] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" }, aktion_zeit: { type: "STRING" }, weiter: { type: "BOOLEAN" } } });
 const SKILL = {
     suche: "im Internet nachsehen. aktion_text = Suchfrage. Für alles Aktuelle oder was du nicht sicher weißt. Ohne persönliche Angaben über Menschen.",
@@ -11,7 +11,9 @@ const SKILL = {
     verbindung: "der schnellste Weg irgendwohin, mit Bahn, Auto, Rad und zu Fuß. aktion_text = Start oder „hier“, aktion_ziel = Ziel, so genau wie genannt. Nur wenn eine Zeit gewünscht ist: aktion_zeit = „ab 2026-01-31T08:00“ oder „an 2026-01-31T08:00“ für die Ankunft.",
     sehen: "durch die Kamera dieses Handys schauen, wenn du etwas ansehen sollst und noch kein Bild dabei ist. aktion_text = „vorne“ für den Menschen selbst, sonst leer.",
     musik: "Lieder abspielen. aktion_text = Interpret, Titel oder Richtung. Auch wenn jemand etwas Musik möchte oder es zu still ist.", radio: "Radiosender abspielen. aktion_text = Sender oder Richtung.", musik_aus: "Musik beenden.",
-    zeigen: "auf der Startseite etwas einblenden. aktion_text = wetter, termine, laune, nachrichten, abfahrten, uhr (alles andere ausblenden) oder „symbol NAME“ für ein großes gezeichnetes Bild, etwa symbol Eule, Mandala, Yggdrasil, Rakete, Katze, Leuchtturm, Lotusblüte, Galaxie."
+    zeigen: "auf der Startseite etwas einblenden. aktion_text = wetter, termine, laune, nachrichten, abfahrten, uhr (alles andere ausblenden) oder „symbol NAME“ für ein großes gezeichnetes Bild, etwa symbol Eule, Mandala, Yggdrasil, Rakete, Katze, Leuchtturm, Lotusblüte, Galaxie.",
+    liste: "für deinen Menschen etwas eintragen, nur wenn er es möchte. aktion_text = „einkauf: 2 Brot, 1 l Milch“, „aufgabe: Zahnarzt anrufen | 2026-01-31“ (Datum nur, wenn genannt), „vorrat: 6 Eier“, „erledigt: Zahnarzt anrufen“ oder „wert: Gewicht 81,5“ (auch Schlaf, Schritte, Puls, Training, Wasser). Mehreres vom selben in einem.",
+    helfer: "die Seite eines Helfers öffnen. aktion_text = alltag (Aufgaben, Einkauf, Kochen, Kassenzettel), freizeit (Ausflüge mit Kosten), job (Stellen, Bewerbung, Lebenslauf), gesund (Werte, Training, Essen) oder seele (Tagebuch, Atmen, Meditation)."
 };
 export const ALL = [...LOOK, ...DO];
 const SKILLS = (design, may) => ["", "DEINE FÄHIGKEITEN (eine je Antwort, in aktion; ohne Bedarf „keine“)", ...may.map((k) => `- ${k}: ${k === "design" ? `dein Aussehen ändern. aktion_text = gewünschte Wörter aus: ${design}.` : SKILL[k]}`),
@@ -114,7 +116,7 @@ export class Chat {
             full = got.length ? [...talk.slice(0, -1), { role: "user", parts: [...talk.at(-1).parts, ...got] }] : talk;
             a = await this.ask(ask(end ? [] : SKILLS(t.design, may)) + (look ? "\n" + SEEN : ""), full, aloud(shape), ctx);
             first = first || a; if (end || !a) break;
-            const want = String(a.aktion), what = clean(a.aktion_text, 200), goal = clean(a.aktion_ziel, 200), key = [want, what, goal].join("|").toLowerCase(), next = "Antworte jetzt auf die letzte Nachricht oder nutze noch eine andere Fähigkeit, wenn sie wirklich nötig ist.";
+            const want = String(a.aktion), what = clean(a.aktion_text, want === "liste" ? 600 : 200), goal = clean(a.aktion_ziel, 200), key = [want, what, goal].join("|").toLowerCase(), next = "Antworte jetzt auf die letzte Nachricht oder nutze noch eine andere Fähigkeit, wenn sie wirklich nötig ist.";
             if (!may.includes(want)) break;
             // Zweimal dasselbe bringt nichts, dann wird geantwortet
             if (did.has(key)) { end = true; continue; } did.add(key);

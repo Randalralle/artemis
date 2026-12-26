@@ -10,9 +10,17 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 2. Artemis vom Home-Bildschirm öffnen und unter „Mehr“ den Gemini-Schlüssel eintragen.
 3. Wer möchte, verbindet dort Google Drive. Die Schritte stehen in der App.
 
+## Helfer
+
+- **Alltag:** Aufgaben, Einkaufszettel mit Fotoabgleich, Vorrat aus dem Kühlschrankfoto, Rezepte, Kassenzettel und was man immer kauft
+- **Freizeit:** was in der Umgebung los ist, mit Kosten und Weg
+- **Job:** Profil, Stellensuche, Anschreiben und Lebenslauf als PDF, Übersicht der Bewerbungen
+- **Gesundheit:** Werte mit Verlauf, Trainings- und Essensplan
+- **Seele:** Tagebuch, Gespräch, Atemübungen und Meditation. Kein Ersatz für eine Therapie.
+
 ## Wo die Daten liegen
 
-- **Auf dem Gerät:** Seele, Gedächtnis, Gespräche, Innenleben und die Schlüssel der KIs, im Speicher des Browsers.
+- **Auf dem Gerät:** Seele, Gedächtnis, Gespräche, Innenleben, Profile und Einträge der Helfer und die Schlüssel der KIs, im Speicher des Browsers.
 - **In Google Drive, nur wenn verbunden:** eine Datei „Artemis-Gedächtnis.json“, ohne den Schlüssel. Die App sieht nur diese Datei.
 - **Bei Gemini:** Mit jeder Nachricht gehen die Seele, passende Erinnerungen und der letzte Teil des Gesprächs mit. Denkt Artemis von selbst, gehen Auszüge aus Erinnerungen, Gesprächen und Innenleben mit. Das lässt sich abschalten.
 - **Bei Claude und ChatGPT:** dasselbe, aber nur, wenn du dort einen Schlüssel einträgst und die KI auswählst.
@@ -32,7 +40,8 @@ python3 -m http.server      # lokal ansehen
 1. Seele, Gedächtnis, Chat und Google Drive (fertig)
 2. Denken, Träume, Lernen und Seelenbild
 3. Sprache, Standort, Wetter, Kalender, Musik, Wege, Sehen, eigenes Handeln und bewegtes Seelenbild
-4. Umzug vom Spiegel
+4. Helfer für Alltag, Freizeit, Job, Gesundheit und Seele
+5. Umzug vom Spiegel
 
 ## Dienste
 Gemini (Gespräch, Google-Suche, Stimme), Google Drive und Kalender (eigene Client-ID), YouTube-Player (ohne Anmeldung), Musiksuche über einen öffentlichen [Piped](https://github.com/TeamPiped/Piped)-Server, ersatzweise Gemini mit Google-Suche, [Open-Meteo](https://open-meteo.com/) (Wetter), [Transitous](https://transitous.org/) (Bus und Bahn), [Radio Browser](https://www.radio-browser.info/) (Radio), [Audius](https://audius.co/) (freie Musik). Schriften unter der SIL Open Font License, siehe `font/LICENSE.txt`.

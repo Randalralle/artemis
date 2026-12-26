@@ -9,6 +9,8 @@ import { Voice } from "./voice.js";
 import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
 import { Transit } from "./tools.js";
 import { Eye, photo } from "./eye.js";
+import { Helpers } from "./helpers.js";
+import { settings as helpSettings, lines, tell } from "./areas.js";
 import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
 import { isSafe, lock, unlock, pack, unpack } from "./safe.js";
@@ -20,7 +22,7 @@ import { askJson, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.17.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.18.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -89,6 +91,8 @@ chat.tools = {
             if ((p === "wetter" && !world.now) || (p === "termine" && !world.events.length)) throw fail(p === "wetter" ? "Das Wetter ist noch nicht da." : "Es stehen keine Termine an.");
             home.open(p); return `${PARTS[p]} eingeblendet`;
         }
+        if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
+        if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
         const w = text.toLowerCase().split(/[^a-zäöüß-]+/), o = {}; for (const [k, list] of [["farbe", COLORS], ["grund", BACKS], ["uhr", CLOCKS], ["schrift", FONTS]]) { const hit = Object.keys(list).find((x) => w.includes(x)); if (hit) o[k] = hit; }
         const sign = (/zeichen[\s:„"]+([a-z]+)/i.exec(text) || [])[1] || Object.keys(SYMBOLS).find((x) => !["uhr", "musik", "ohne", "regler", "gespraech", "spiegel"].includes(x) && w.includes(x)), style = Object.keys(PRESETS).find((x) => w.includes(x));
@@ -101,7 +105,17 @@ const home = new Home({ pictures, $, el, run, toast, cfg: look, state, soul, min
 const idle = () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !voice.state && !$("text").value && !pics.length;
 const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
-soul.world = () => world.lines(); mind.weather = () => world.weatherLine();
+const helpCfg = () => helpSettings(local.helfer, brains.have);
+const helpers = new Helpers({
+    state, box: $("helpers"), el, run, toast, save, brains, names: BRAINS, cfg: helpCfg, name: () => soul.soul.name, photo, share: give, search: (q) => search(local, q),
+    keep: async (k, part) => { const o = local.helfer || {}; await setLocal({ helfer: { ...o, [k]: { ...o[k], ...part } } }); },
+    camera: () => eye.shoot(), place: () => world.place || "", weather: () => world.weatherLine() || "", events: () => world.events.filter((x) => world.day(x) === "Heute").map((x) => `- ${world.time(x)}: ${x.titel}`).join("\n"),
+    speak: (t, natural) => { voice.unlock(); player.unlock(); return speakUp(t, "", !natural); }, hush: () => { if (voice.state === "spricht" && voice.stop) voice.stop(); },
+    way: (to) => { show("home"); home.open("verbindung"); const f = home.wayForm(); f.elements.nach.value = to; f.requestSubmit(); },
+    // Der Bildschirm bleibt bei Übungen an, wenn das Gerät es erlaubt
+    wake: async (on) => { helpers.on = on; if (!on) { if (helpers.lock) helpers.lock.release().catch(() => {}); helpers.lock = null; return; } try { const l = await navigator.wakeLock.request("screen"); if (helpers.on) helpers.lock = l; else l.release(); } catch (e) { /* dann geht der Bildschirm irgendwann aus */ } }
+});
+soul.world = () => [...world.lines(), ...lines(state.data, helpCfg())]; mind.weather = () => world.weatherLine();
 mind.changed = () => { paint(); inner.draw(); home.draw(); };
 const refresh = () => (document.hidden || !navigator.onLine ? undefined : world.refresh().then(() => { home.draw(); if (current() === "settings") worldView(); }));
 
@@ -178,8 +192,8 @@ async function answered(spoken) {
     return true;
 }
 let noted = 0;
-async function speakUp(text, acted) {
-    const s = speech(), v = local.apiKey && s.stimme.startsWith("gemini:") && s.stimme.slice(7);
+async function speakUp(text, acted, plain) {
+    const s = speech(), v = !plain && local.apiKey && s.stimme.startsWith("gemini:") && s.stimme.slice(7);
     player.hush(true);
     try { return await voice.speak((v && acted) || text, s, v ? (t) => say(local, t, v) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
 }
@@ -194,6 +208,7 @@ function show(view) {
     place();
     brainView(); if (view === "chat") { sign = ""; paint(true); }
     if (view === "home") home.draw();
+    if (view === "helpers") helpers.draw(true); else helpers.halt();
     if (view === "music") { tunes.draw(); player.draw(); warm(); }
     if (view === "inner") { inner.draw(true); willView(); }
     if (view === "memory") memories();
@@ -410,7 +425,7 @@ function access() {
     return new Promise((ok) => { box.onclose = async () => { await setLocal({ gefragt: true }); if (current() === "settings") worldView(); ok(); }; });
 }
 $("accessOpen").onclick = () => run(null, async () => { await access(); arrived = 0; if (world.allowed) await arrive(); });
-function redraw() { paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
+function redraw() { helpers.draw(); paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
 
 $("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if ((!text.trim() && !pics.length) || chat.busy) return; let seen = []; try { seen = views(); } catch (x) { toast(x.message); } t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text, seen)); await answered(false); }); };
 // ---- Sehen: Fotos und Kamera
@@ -419,6 +434,7 @@ $("photoBtn").onclick = () => $("photo").click();
 $("photo").onchange = (e) => { const files = [...e.target.files].slice(0, 3); e.target.value = ""; run($("photoBtn"), async () => { for (const f of files) pics = [...pics, await photo(f)].slice(-3); picView(); $("text").focus(); }); };
 $("eyeBtn").onclick = (e) => run(e.target, () => { $("eyeSay").textContent = ""; return eye.on ? eye.close() : eye.open("environment"); });
 $("eyeFlip").onclick = (e) => run(e.target, () => eye.flip()); $("eyeOff").onclick = () => eye.close();
+$("eyeTake").onclick = (e) => run(e.target, () => { if (eye.taken) eye.taken(eye.frame()); });
 $("eyeAsk").onclick = (e) => run(e.target, async () => { if (chat.busy) return; if (!brains.any) throw fail("Trag zuerst unter „Mehr“ einen Schlüssel ein."); if (speech().lesen === "immer") voice.unlock(); await talk(chat.send("Was siehst du?", views())); await answered(false); });
 $("talk").onclick = $("eyeTalk").onclick = $("mic").onclick = () => run(null, converse);
 $("homeClock").onclick = () => inner.open();
@@ -527,7 +543,9 @@ $("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(loc
 $("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client }, kalender: null }); driveError = ""; driveView(); worldView(); await drive.revoke(d); }); };
 // Gibt eine Datei heraus: auf dem Handy über „Teilen“, sonst als Download. Falsch, wenn abgebrochen wurde.
 async function hand(name, inhalt) {
-    const file = new File([JSON.stringify(inhalt)], `${name}-${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" });
+    return give(new File([JSON.stringify(inhalt)], `${name}-${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" }));
+}
+async function give(file) {
     if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (x) { if (x.name === "AbortError") return false; if (x.name !== "NotAllowedError") throw x; } }
     const a = el("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }
@@ -571,7 +589,7 @@ $("file").onchange = (e) => {
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => show(b.dataset.view);
-document.addEventListener("visibilitychange", () => { if (document.hidden) { eye.close(); player.away(); if (voice.stop) voice.stop(true); return; } player.back(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); if ($("access").open) return; arrive(); await urge.greet(); await mind.tick(); }); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { eye.close(); helpers.halt(); helpers.draw(true); player.away(); if (voice.stop) voice.stop(true); return; } player.back(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); if ($("access").open) return; arrive(); await urge.greet(); await mind.tick(); }); });
 addEventListener("online", autoSync);
 
 (async function start() {
@@ -584,7 +602,7 @@ addEventListener("online", autoSync);
     const page = new URLSearchParams(location.search).get("seite");
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
     $("keyForm").parentElement.open = !local.apiKey;
-    show(!brains.any ? "settings" : ["chat", "inner", "music"].includes(page) ? page : "home");
+    show(!brains.any ? "settings" : ["chat", "helpers", "inner", "music"].includes(page) ? page : "home");
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();

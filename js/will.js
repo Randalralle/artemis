@@ -18,7 +18,7 @@ export class Will {
     // Beim Öffnen, aber nicht, wenn ihr gerade erst gesprochen habt
     greet() {
         const m = this.chat.log.at(-1), ago = m ? Date.now() - Date.parse(m.at) : 0; if (!this.cfg.melden || (m && ago < 3 * HOUR)) return null;
-        return this.act(`Dein Mensch hat dich gerade geöffnet. ${m ? `Zuletzt habt ihr vor ${ago < 48 * HOUR ? Math.round(ago / HOUR) + " Stunden" : Math.round(ago / HOUR / 24) + " Tagen"} gesprochen.` : "Ihr habt noch nie gesprochen."} Sieh auf Uhrzeit, Ort, Wetter, Termine und eure letzten Themen: Was hilft jetzt oder macht Freude? Steht bald ein Termin mit Ort an, sieh den Weg dorthin nach.`);
+        return this.act(`Dein Mensch hat dich gerade geöffnet. ${m ? `Zuletzt habt ihr vor ${ago < 48 * HOUR ? Math.round(ago / HOUR) + " Stunden" : Math.round(ago / HOUR / 24) + " Tagen"} gesprochen.` : "Ihr habt noch nie gesprochen."} Sieh auf Uhrzeit, Ort, Wetter, Termine, fällige Aufgaben und eure letzten Themen: Was hilft jetzt oder macht Freude? Steht bald ein Termin mit Ort an, sieh den Weg dorthin nach.`);
     }
     follow(thought, wish) { return this.act(`Du hast gerade gedacht: „${thought}“ Danach wolltest du: „${wish}“ Setz das jetzt um, wenn es zu Uhrzeit und Lage passt.`); }
 }
