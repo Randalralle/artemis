@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Artemis</title>
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main id="gate" hidden>
+  <div class="orb big" aria-hidden="true"></div>
+  <h1 id="gateTitle"></h1>
+  <p id="gateText"></p>
+  <form id="gateForm">
+    <label id="codeRow">Einrichtungscode<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label>
+    <label>Passwort<input id="pass" type="password" required maxlength="200"></label>
+    <button class="main" type="submit">Weiter</button>
+    <p class="error" id="gateError" role="alert"></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header><div class="orb" id="orb" aria-hidden="true"></div><div><h1 id="name"></h1><p id="mood"></p></div></header>
+
+  <section id="chat" class="view">
+    <div id="log" role="log" aria-live="polite"></div>
+    <form id="send">
+      <textarea id="text" rows="1" maxlength="8000" placeholder="Nachricht" aria-label="Nachricht"></textarea>
+      <button class="round" type="submit" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </form>
+  </section>
+
+  <section id="memory" class="view" hidden>
+    <h2>Gedächtnis</h2>
+    <p class="hint">Das hat es sich aus euren Gesprächen gemerkt. Du kannst alles löschen und selbst etwas hinzufügen.</p>
+    <form id="addMemory" class="row"><input id="newMemory" maxlength="300" placeholder="Etwas zum Merken" aria-label="Etwas zum Merken"><button type="submit">Merken</button></form>
+    <ul id="memories"></ul>
+  </section>
+
+  <section id="soul" class="view" hidden>
+    <h2>Seele</h2>
+    <form id="soulForm">
+      <label>Name<input name="name" maxlength="40" required></label>
+      <label>Wer es ist<textarea name="whoAmI" rows="4" maxlength="1500"></textarea></label>
+      <label>Was es ist<textarea name="whatAmI" rows="3" maxlength="800"></textarea></label>
+      <label>Seine Aufgabe<textarea name="myTask" rows="3" maxlength="800"></textarea></label>
+      <label>Seine Welt<textarea name="environment" rows="3" maxlength="800"></textarea></label>
+      <label>Beziehung zu Menschen<textarea name="relationshipToHumans" rows="3" maxlength="800"></textarea></label>
+      <label>Bleibt immer so<input name="fixedCharacterTraits"><small>Mit Komma trennen</small></label>
+      <label>So ist es außerdem<input name="characterTraits"><small>Mit Komma trennen</small></label>
+      <button class="main" type="submit">Speichern</button>
+    </form>
+  </section>
+
+  <section id="settings" class="view" hidden>
+    <h2>Einstellungen</h2>
+    <form id="keyForm">
+      <h3>Gemini</h3>
+      <p class="hint" id="keyState"></p>
+      <label>Gemini-Schlüssel<input id="apiKey" type="password" autocomplete="off" maxlength="200"></label>
+      <button type="submit">Schlüssel speichern</button>
+      <label>Modell<select id="model"></select></label>
+    </form>
+    <form id="passForm">
+      <h3>Passwort ändern</h3>
+      <label>Bisheriges Passwort<input id="oldPass" type="password" autocomplete="current-password" required></label>
+      <label>Neues Passwort<input id="newPass" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
+      <button type="submit">Passwort ändern</button>
+      <p class="hint">Alle anderen Geräte werden dabei abgemeldet.</p>
+    </form>
+    <h3>Deine Daten</h3>
+    <a class="button" href="/api/backup" download>Sicherung herunterladen</a>
+    <p class="hint">Enthält Seele, Gedächtnis und Gespräche, aber weder Schlüssel noch Passwort. Heb sie privat auf.</p>
+    <button id="clear" type="button">Gespräch löschen</button>
+    <button id="logout" type="button">Abmelden</button>
+  </section>
+
+  <nav>
+    <button data-view="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Gespräch</button>
+    <button data-view="memory"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Gedächtnis</button>
+    <button data-view="soul"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg>Seele</button>
+    <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg>Mehr</button>
+  </nav>
+</div>
+<div id="toast" role="status"></div>
+</body>
+</html>
