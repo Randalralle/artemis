@@ -34,4 +34,4 @@ python3 -m http.server      # lokal ansehen
 4. Umzug vom Spiegel
 
 ## Dienste
-Gemini (Gespräch, Google-Suche, Stimme), Google Drive und Kalender (eigene Client-ID), YouTube-Player (ohne Anmeldung; Lieder findet Gemini über die Google-Suche), [Open-Meteo](https://open-meteo.com/) (Wetter), [Transitous](https://transitous.org/) (Bus und Bahn), [Radio Browser](https://www.radio-browser.info/) (Radio). Schriften unter der SIL Open Font License, siehe `font/LICENSE.txt`.
+Gemini (Gespräch, Google-Suche, Stimme), Google Drive und Kalender (eigene Client-ID), YouTube-Player (ohne Anmeldung), Musiksuche über einen öffentlichen [Piped](https://github.com/TeamPiped/Piped)-Server, ersatzweise Gemini mit Google-Suche, [Open-Meteo](https://open-meteo.com/) (Wetter), [Transitous](https://transitous.org/) (Bus und Bahn), [Radio Browser](https://www.radio-browser.info/) (Radio). Schriften unter der SIL Open Font License, siehe `font/LICENSE.txt`.

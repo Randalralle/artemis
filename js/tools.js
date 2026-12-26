@@ -57,14 +57,33 @@ export function link(text) {
     if (l && /youtu/.test(text)) return { art: "liste", list: l[1], id: v && v[1], titel: "Playlist", wer: "" };
     return v && /youtu/.test(text) ? { art: "lied", id: v[1], titel: "Lied", wer: "" } : null;
 }
-// Sucht Lieder oder Playlists mit Gemini und der Google-Suche. Ob es ein Lied wirklich gibt, merkt danach der Player.
+// Freie YouTube-Suche ohne Schlüssel und Anmeldung, betrieben von Freiwilligen
+async function free(text, many) {
+    const r = await fetch(`https://api.piped.private.coffee/search?${new URLSearchParams({ q: text, filter: many ? "playlists" : "videos" })}`, { signal: AbortSignal.timeout(12000), referrerPolicy: "no-referrer" });
+    if (!r.ok) throw fail("Die Musiksuche antwortet nicht.");
+    const all = ((await r.json()).items || []).filter((x) => x && !x.isShort).map((x) => ({ ...link("https://www.youtube.com" + x.url), titel: clean(x.name || x.title, 100), wer: clean(x.uploaderName, 80).replace(/ - Topic$/, ""), lang: x.duration > 1200 || x.duration < 0 })).filter((x) => x.titel && x.art === (many ? "liste" : "lied"));
+    // Stundenlange Zusammenschnitte nur vorn, wenn danach gefragt ist
+    const long = /\b(mix|stunden?|hours?|live|konzert|concert|album|set)\b/i.test(text);
+    return [...all.filter((x) => long || !x.lang), ...all.filter((x) => !long && x.lang)].slice(0, 20).map(({ lang, ...x }) => x);
+}
+// Reserve: Gemini mit der Google-Suche. YouTube bestätigt danach, dass es die Lieder gibt.
+async function asked(search, t, many) {
+    const r = await search(`Finde auf YouTube ${many ? "Musik-Playlists" : "Musikvideos oder Audio-Uploads"} zu: „${t}“. Suche dafür mit site:youtube.com. Ein genau genanntes Lied steht zuerst, danach passende weitere. Nenne bis zu 10. Je Zeile genau: Titel | Interpret | vollständige YouTube-Adresse. Nimm nur Adressen aus den Suchergebnissen, denk dir keine aus. Sonst nichts schreiben.`);
+    const seen = new Set(), list = [];
+    for (const z of r.text.split("\n")) {
+        const u = /https?:\/\/\S+|youtu\.be\/\S+/.exec(z), x = u && link(u[0]), k = x && (many ? x.list : x.id);
+        if (!k || seen.has(k)) continue; seen.add(k);
+        const [a, b] = z.replace(/^[-•*\d.\s]+/, "").replace(u[0], "").split("|").map((y) => y.replace(/[*[\]()]/g, "").trim());
+        list.push({ ...x, art: many ? "liste" : "lied", titel: clean(a, 100) || x.titel, wer: clean(b, 80) });
+    }
+    const real = await Promise.all(list.map((x) => fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent(many ? `https://www.youtube.com/playlist?list=${x.list}` : `https://www.youtube.com/watch?v=${x.id}`), { signal: AbortSignal.timeout(8000) }).then((q) => q.ok, () => true)));
+    return list.filter((x, i) => real[i]);
+}
 export async function songs(search, text, kind = "lied") {
     const own = link(text); if (own) return [own];
-    const t = clean(text, 120), many = kind === "liste", r = await search(`Finde auf YouTube ${many ? "Musik-Playlists" : "Musikvideos oder Audio-Uploads"} zu: „${t}“. Suche dafür mit site:youtube.com ${many ? "playlist" : "watch"}. ${many ? "Nenne bis zu 6 Playlists." : "Ist ein bestimmtes Lied gemeint, steht es zuerst, danach passende weitere Lieder. Bei Interpret oder Stil: seine bekanntesten Lieder. Nenne 10 verschiedene Lieder."} Je Zeile genau: Titel | Interpret | vollständige YouTube-Adresse. Nimm nur Adressen, die in den Suchergebnissen stehen, denk dir keine aus. Sonst nichts schreiben.`);
-    const seen = new Set(), list = [];
-    const add = (url, titel, wer) => { const x = link(url); if (!x || (many && x.art !== "liste")) return; const y = many ? x : { ...x, art: "lied" }, k = many ? y.list : y.id; if (!k || seen.has(k)) return; seen.add(k); list.push({ ...y, titel: clean(titel, 100) || y.titel, wer: clean(wer, 80) }); };
-    for (const z of r.text.split("\n")) { const u = /https?:\/\/\S+|youtu\.be\/\S+/.exec(z); if (u) { const [a, b] = z.replace(/^[-•*\d.\s]+/, "").replace(u[0], "").split("|").map((x) => x.replace(/[*[\]()]/g, "").trim()); add(u[0], a, b); } }
-    for (const q of r.quellen) if (/youtube\.com|youtu\.be/.test(q.u)) add(q.u, q.t.replace(/ - YouTube$/, ""), "");
+    const t = clean(text, 120), many = kind === "liste"; let list = [], down = false;
+    try { list = await free(t, many); } catch (e) { down = true; }
+    if (!list.length) try { list = await asked(search, t, many); } catch (e) { if (down) throw fail("Die Musiksuche ist gerade nicht erreichbar. Versuch es gleich noch einmal, füge einen YouTube-Link ein oder nimm Radio."); }
     if (!list.length) throw fail(`Zu „${t.slice(0, 60)}“ habe ich nichts gefunden, das sich abspielen lässt.`);
     return list;
 }

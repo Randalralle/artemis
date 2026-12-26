@@ -142,3 +142,6 @@ input[type=color]{width:60px;height:44px;padding:4px;flex:none}
 .b-flecken::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 60% 44% at 50% 45%,#000 45%,transparent)}
 /* Auf der Musikseite stehen Titel und Tasten schon oben */
 #app[data-view=music] :is(#playerInfo,#playerKeys button:not([data-do=close])){display:none}#app[data-view=music] #player{display:flex;justify-content:center;padding:4px 12px}
+/* Vom Home-Bildschirm geöffnet reicht die Seite bis unter die Dynamic Island */
+@media(display-mode:standalone){html,body{height:100vh}#app{height:100vh}}
+body:has(#app.start){background:#000}

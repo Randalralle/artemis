@@ -14,7 +14,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.7.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.7.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -80,7 +80,7 @@ function paint(end) {
     const log = $("log"), low = end || log.scrollHeight - log.scrollTop - log.clientHeight < 80, down = () => { if (low) log.scrollTop = log.scrollHeight; };
     const name = soul.soul.name, all = chat.log, busy = chat.busy, shown = all.slice(-limit);
     document.title = name; $("name").textContent = name;
-    $("mood").textContent = busy ? (chat.doing || "denkt nach") + " …" : mind.busy ? mind.busy + " …" : `Laune: ${soul.mood().label}, ${soul.mood().score} von 100`;
+    $("mood").textContent = voice.state ? voice.state + " …" : busy ? (chat.doing || "denkt nach") + " …" : mind.busy ? mind.busy + " …" : `Laune: ${soul.mood().label}, ${soul.mood().score} von 100`;
     $("orb").classList.toggle("think", busy || Boolean(mind.busy));
     $("send").querySelector("[type=submit]").disabled = busy;
     remind();
@@ -137,7 +137,7 @@ async function answered(spoken) {
 }
 let noted = 0;
 async function speakUp(text, acted) {
-    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7), manner = { "bedrückt": "leise, langsamer und ein wenig bedrückt", "nachdenklich": "nachdenklich und langsam", "ruhig": "ruhig und warm", "ausgeglichen": "warm, zugewandt und entspannt", "fröhlich": "fröhlich, mit einem hörbaren Lächeln" }[soul.mood().label];
+    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7), manner = { "bedrückt": "quiet, slow, slightly sad", "nachdenklich": "thoughtful, slow", "ruhig": "calm, warm", "ausgeglichen": "warm, relaxed, natural", "fröhlich": "cheerful, smiling, natural" }[soul.mood().label];
     player.hush(true);
     try { return await voice.speak((v && acted) || text, s, v ? (t) => say(local, t, v, manner) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
 }
@@ -311,7 +311,7 @@ $("stopForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () 
 $("stopOff").onclick = (e) => run(e.target, async () => { await setLocal({ halt: null }); home.data = {}; worldView(); });
 $("voiceForm").onchange = () => run(null, async () => { const f = $("voiceForm").elements; await setLocal({ sprache: { lesen: f.lesen.value, stimme: f.stimme.value, tempo: Number(f.tempo.value) || 1, weiter: f.weiter.checked } }); });
 $("lookForm").onsubmit = $("voiceForm").onsubmit = (e) => e.preventDefault();
-$("voiceTest").onclick = () => run(null, () => { voice.unlock(); return speakUp(`Hallo, ich bin ${soul.soul.name}. So klinge ich.`); });
+$("voiceTest").onclick = () => run(null, () => { if (voice.state === "spricht") { if (voice.stop) voice.stop(); return; } voice.unlock(); return speakUp(`Hallo, ich bin ${soul.soul.name}. So klinge ich.`); });
 if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", () => { if (current() === "settings") lookView(); });
 $("weatherOn").onclick = (e) => run(e.target, async () => { await world.startWeather(); worldView(); toast("Das Wetter ist da"); });
 $("weatherOff").onclick = (e) => run(e.target, async () => { await setLocal({ wetter: null }); worldView(); });

@@ -74,6 +74,8 @@ export class Player {
                 box.replaceChildren(f);
             }
         }
+        // Das iPhone verlangt beim ersten Lied manchmal ein Tippen direkt auf das Bild
+        if (n.art !== "radio") this.wait = setTimeout(() => { if (this.now === n && !this.playing && !this.hushed) this.toast("Tippe einmal auf das kleine Videobild, dann startet die Musik."); }, 5000);
         this.meta(); this.draw(); this.progress();
     }
     send(func, args = []) { if (this.frame) this.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), YT); }
@@ -103,7 +105,7 @@ export class Player {
         else { this.queue.splice(this.pos, 1); if (this.queue.length) { this.pos %= this.queue.length; return this.load(); } }
         this.stop(); this.help(n);
     }
-    stop() { clearInterval(this.knock); this.audio.pause(); this.audio.removeAttribute("src"); this.queue = []; this.pos = 0; this.frame = null; this.open = false; this.paused = false; this.$("video").replaceChildren(); this.playing = false; this.time = this.length = 0; this.draw(); this.progress(); }
+    stop() { clearInterval(this.knock); clearTimeout(this.wait); this.audio.pause(); this.audio.removeAttribute("src"); this.queue = []; this.pos = 0; this.frame = null; this.open = false; this.paused = false; this.$("video").replaceChildren(); this.playing = false; this.time = this.length = 0; this.draw(); this.progress(); }
     // Pause, solange gesprochen wird
     hush(on) {
         this.hushed = Math.max(0, (this.hushed || 0) + (on ? 1 : -1));

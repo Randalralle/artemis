@@ -21,6 +21,27 @@ export function pieces(text) {
     return out;
 }
 
+// Macht aus der Antwort saubere Töne: Dateikopf weg, Rauschen nach dem letzten Wort weg, weiche Ränder
+export function sound(raw, rate) {
+    if (raw.startsWith("RIFF")) {
+        const u = (o, n) => { let x = 0; while (n--) x = x * 256 + raw.charCodeAt(o + n); return x; };
+        let o = 12, data = "";
+        while (o + 8 <= raw.length) { const id = raw.slice(o, o + 4), n = u(o + 4, 4); if (id === "fmt ") rate = u(o + 12, 4) || rate; if (id === "data") { data = raw.slice(o + 8, o + 8 + n); break; } o += 8 + n + (n % 2); }
+        raw = data;
+    }
+    const n = raw.length >> 1, f = new Float32Array(n);
+    for (let i = 0; i < n; i++) f[i] = (((raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8)) << 16) >> 16) / 32768;
+    // Stücke zu 20 ms: still, Rauschen (sehr viele Nulldurchgänge) oder Stimme
+    const w = Math.round(rate / 50), kind = (k) => { let e = 0, z = 0; for (let i = k * w; i < (k + 1) * w; i++) { e += f[i] * f[i]; if (i && f[i] < 0 !== f[i - 1] < 0) z++; } return Math.sqrt(e / w) < 0.006 ? 0 : z / w > 0.28 ? 1 : 2; };
+    let k = Math.floor(n / w), last = k, noise = 0, gap = 0;
+    while (last > 0 && kind(last - 1) !== 2) last--;
+    // Zischlaute wie in „selbst“ gehören zum Wort. Rauschen ist lang oder kommt erst nach einer Pause.
+    let end = last; for (let i = last; i < k; i++) { if (kind(i) === 1) { if (gap > 6) break; noise++; end = i + 1; } else gap++; if (noise > 20) { end = last; break; } }
+    const cut = last ? Math.min(n, (end + 6) * w) : n, g = f.slice(0, cut), m = Math.min(cut, Math.round(rate / 40));
+    for (let i = 0; i < m; i++) { g[cut - 1 - i] *= i / m; if (i < m / 4) g[i] *= i / (m / 4); }
+    return { f: g, rate };
+}
+
 export class Voice {
     // changed() meldet: "" bereit, "hört zu", "schreibt mit", "spricht"
     constructor(changed) { this.changed = changed; this.state = ""; this.level = 0; }
@@ -33,11 +54,11 @@ export class Voice {
     }
 
     // Spielt die Aufnahme von Gemini: rohe 16-Bit-Töne
-    async play({ raw, rate }) {
-        const n = raw.length >> 1, ctx = this.out; if (!n) return;
+    async play(got) {
+        const { f, rate } = sound(got.raw, got.rate), n = f.length, ctx = this.out; if (!n) return;
         await Promise.race([ctx.resume(), new Promise((ok) => setTimeout(ok, 1500))]); if (ctx.state !== "running") throw fail("Der Ton ist gesperrt.");
-        const b = ctx.createBuffer(1, n, rate), f = b.getChannelData(0), an = ctx.createAnalyser(), v = new Float32Array(an.fftSize = 512), s = ctx.createBufferSource();
-        for (let i = 0; i < n; i++) f[i] = (((raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8)) << 16) >> 16) / 32768;
+        const b = ctx.createBuffer(1, n, rate), an = ctx.createAnalyser(), v = new Float32Array(an.fftSize = 512), s = ctx.createBufferSource();
+        b.copyToChannel(f, 0);
         s.buffer = b; s.connect(an); an.connect(ctx.destination);
         const timer = setInterval(() => { an.getFloatTimeDomainData(v); this.level = Math.min(1, Math.sqrt(v.reduce((x, y) => x + y * y, 0) / v.length) * 5); }, 80);
         await new Promise((ok) => { this.halt = () => { try { s.stop(); } catch (e) {} ok(); }; s.onended = ok; setTimeout(ok, (n / rate) * 1000 + 3000); s.start(); }); clearInterval(timer); this.halt = null;
@@ -79,7 +100,15 @@ export class Voice {
     }
 
     // natural(stück) holt eine Aufnahme mit natürlicher Stimme. Klappt das nicht, liest das Gerät weiter.
-    async speak(text, { stimme, tempo } = {}, natural, note) {
+    // Es spricht immer nur eine Ansage. Eine neue beendet die alte.
+    async speak(...all) {
+        const mine = this.turn = {}; if (this.state === "spricht" && this.stop) this.stop();
+        while (this.busy) await this.busy;
+        if (this.turn !== mine) return false;
+        const job = this.say(...all); this.busy = job.catch(() => {}).then(() => { this.busy = null; });
+        return job;
+    }
+    async say(text, { stimme, tempo } = {}, natural, note) {
         if (!window.speechSynthesis && !natural) return;
         const voice = this.voices.find((v) => v.voiceURI === stimme) || this.voices[0];
         if (window.speechSynthesis) speechSynthesis.cancel(); this.set("spricht");
