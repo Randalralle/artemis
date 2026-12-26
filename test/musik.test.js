@@ -46,11 +46,8 @@ test("Stimme: Gemini bekommt nur den deutschen Text", async (t) => {
     await s({ apiKey: "k" }, "[warmly] Hallo, ich bin Artemis.", "Leda"); assert.equal(sent.length, 2); assert.equal(sent[0].generationConfig.speechConfig.languageCode, "de-DE"); for (const b of sent) assert.deepEqual(b.contents, [{ role: "user", parts: [{ text: "Hallo, ich bin Artemis." }] }]);
     await s({ apiKey: "k" }, "Noch mal.", "Leda"); assert.equal(sent.length, 3);
 });
-test("Minimiert: Lied wird wieder angestoßen und wach gehalten, nach eigener Pause nicht", async (t) => {
-    const { Player } = await import("../js/player.js"); t.mock.timers.enable({ apis: ["setTimeout"] }); globalThis.document = { hidden: true };
-    const make = (o) => { const sent = []; return Object.assign(Object.create(Player.prototype), { queue: [{ art: "lied" }], pos: 0, halted: 0, log: [], playing: false, send: (x) => sent.push(x), sent, still: { paused: true, async play() { this.paused = false; }, pause() { this.paused = true; } } }, o); };
-    const a = make({ halted: Date.now() }); a.away(); assert.equal(a.still.paused, false); t.mock.timers.tick(16000); assert.equal(a.sent.length, 10); assert.equal(a.still.paused, true); assert.match(a.log[0], /stand schon/);
-    const l = make({ playing: true }); l.away(); t.mock.timers.tick(16000); assert.equal(l.sent.length, 0); assert.equal(l.still.paused, true);
-    for (const o of [{ asked: true }, { halted: 0 }, { hushed: 1 }, { queue: [{ art: "radio" }] }]) { const b = make({ halted: Date.now(), ...o }); b.away(); t.mock.timers.tick(16000); assert.equal(b.sent.length, 0); }
-    const c = make({ halted: Date.now() }); c.away(); t.mock.timers.tick(200); document.hidden = false; c.back(); t.mock.timers.tick(16000); assert.equal(c.sent.length, 3); delete globalThis.document;
+test("Zurück aus dem Hintergrund: Lied geht weiter, nach eigener Pause nicht", async (t) => {
+    const { Player } = await import("../js/player.js"); t.mock.timers.enable({ apis: ["setTimeout"] });
+    const run = (o) => { const sent = [], p = Object.assign(Object.create(Player.prototype), { queue: [{ art: "lied" }], pos: 0, halted: Date.now(), playing: false, send: (x) => sent.push(x) }, o); p.away(); p.playing = false; p.back(); t.mock.timers.tick(400); return sent.join(); };
+    assert.equal(run({}), "playVideo"); assert.equal(run({ playing: true, halted: 0 }), "playVideo"); for (const o of [{ asked: true }, { halted: 0 }, { hushed: 1 }, { queue: [{ art: "radio" }] }, { queue: [] }]) assert.equal(run(o), "");
 });

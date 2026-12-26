@@ -15,7 +15,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.11.2", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.11.3", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -305,7 +305,6 @@ $("keyForm").onsubmit = (e) => {
         await settings(); toast("Der Schlüssel funktioniert"); mind.tick();
     });
 };
-$("playLog").ontoggle = () => { $("playLogText").textContent = player.log.join("\n") || "Noch nichts. Starte ein Lied, minimiere Artemis für 20 Sekunden und komm dann hierher zurück."; };
 $("model").onchange = () => run(null, async () => { await setLocal({ model: $("model").value }); toast("Modell gespeichert"); });
 $("copyHome").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(HOME); toast("Kopiert"); } catch (e) { throw fail("Halte den Finger auf die Adresse und kopiere sie von Hand."); } });
 for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], k));

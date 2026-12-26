@@ -139,7 +139,7 @@ body:not(.spielt) :is(#musicBars b,#musicBars u){animation-play-state:paused}bod
 /* Startseite mit Musik: kleine Uhr, darunter der Player */
 #homeDeck{width:100%;max-width:560px}#homeDeck:empty{display:none}.musik #homeClock{width:auto;aspect-ratio:auto;padding:4px 14px;margin:0}.musik #dayRing,.musik #homeDate{display:none}#home.musik #homeTime{font-size:calc(34px*var(--gross))}.musik #homeDeck{margin-top:auto}.musik #homeMoreBtn{margin-bottom:auto}.musik #homeThought:not(.antwort){display:none}
 /* Der YouTube-Player bleibt geladen, sichtbar wird er nur auf Wunsch */
-#video{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));translate:-50% 0;z-index:-1;opacity:.01;pointer-events:none}#video iframe{display:block;width:256px;height:200px;border:0;border-radius:14px}
+#video{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));translate:-50% 0;z-index:-1;opacity:.001;pointer-events:none}#video iframe{display:block;width:256px;height:200px;border:0;border-radius:14px}
 .mitvideo #video{z-index:6;opacity:1;pointer-events:auto;bottom:auto;top:calc(12px + env(safe-area-inset-top))}
 @media(orientation:landscape) and (max-height:500px){#homeDeck{grid-row:1/8;width:auto}.musik #homeClock{grid-row:auto;grid-column:2}#musicDisc{width:36vh;margin:13vh 40px 12vh}#musicBars b{bottom:19.4vh;height:7vh}}
 .tabs{display:flex;gap:18px;align-self:flex-start}.tabs button{background:none;padding:8px 0;color:var(--dim);border-radius:0;border-bottom:2px solid transparent}.tabs [aria-pressed=true]{color:var(--text);border-color:var(--accent)}#musicTabs{margin-top:10px}
@@ -160,4 +160,3 @@ dialog{background:var(--card);color:var(--text);border:1px solid var(--line);bor
 #newHere button,#safeNo{background:#2a2a30}#safeError{text-align:left}
 #toast{z-index:9}
 .musik #voiceWave{bottom:calc(34px + env(safe-area-inset-bottom));height:96px;z-index:0}
-#playLogText{white-space:pre-line;font-variant-numeric:tabular-nums}
