@@ -159,6 +159,24 @@
       <div id="modules"><p class="hint">Auf der Startseite zeigen</p></div>
     </form>
     </details>
+    <details class="sec"><summary>Seelenbild</summary>
+    <form id="stageForm">
+      <p class="hint">Das Vollbild, das du mit einem Tipp auf die Uhr öffnest. Wischen zeigt das nächste Bild, Tippen schließt es.</p>
+      <label class="switch">Eigene Gedanken zeigen<input type="checkbox" name="gedanken"></label>
+      <label>Gedanke erlischt nach<select name="gedankeSek"></select></label>
+      <label class="switch">Wachsendes Bild zeigen<input type="checkbox" name="wachsen"></label>
+      <label>Symbole und wachsendes Bild bleiben<select name="wechsel"></select></label>
+      <label>Symbole bewegen<select name="bewegung"></select></label>
+      <label>Uhr einblenden<select name="uhr"></select></label>
+      <label>Uhr bleibt<select name="uhrSek"></select></label>
+      <label>Muster hinter der Uhr<select name="uhrMuster"></select></label>
+      <label>Hintergrundfarben<select name="farben"></select></label>
+      <label class="switch">Muster zufällig, passend zu Wetter und Laune<input type="checkbox" name="zufall"></label>
+      <div id="patterns" class="tiles" role="group" aria-label="Muster"></div>
+      <p class="hint" id="patternHint">Die Hintergrundfarben stehen auf „Aus“, deshalb ist kein Muster zu sehen.</p>
+      <button type="button" id="stageShow">Seelenbild ansehen</button>
+    </form>
+    </details>
     <details class="sec"><summary>Sprache</summary>
     <form id="voiceForm">
       <label>Antworten vorlesen<select name="lesen"><option value="sprache">Wenn ich gesprochen habe</option><option value="immer">Immer</option><option value="nie">Nie</option></select></label>
@@ -279,9 +297,8 @@
   </nav>
 </div>
 <div id="stage" role="dialog" aria-label="Seelenbild" tabindex="-1" hidden>
-  <p id="stageTime"></p>
-  <div id="stagePic"><div id="stageGrow"></div><div id="stageSign" aria-hidden="true"></div></div>
-  <div id="stageText"><p></p><small></small></div>
+  <div id="stageBack" class="muster" aria-hidden="true"></div>
+  <div id="stageIn"></div>
 </div>
 <div id="video"></div>
 <div id="toast" role="status"></div>

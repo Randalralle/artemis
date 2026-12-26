@@ -3,13 +3,12 @@ import { clean } from "./data.js";
 import { sky, icon, forecastDay } from "./world.js";
 import { departed, span } from "./tools.js";
 import { symbol } from "./look.js";
-export const BACKS = { flecken: "Farbflecken", wechsel: "Jeden Tag anders", nordlicht: "Nordlicht", wellen: "Wellen", sterne: "Sterne", ruhig: "Ruhig" }, CLOCKS = { ring: "Mit Tagesring", schlicht: "Schlicht" };
+import { TONES, fitting, mixed, pattern } from "./patterns.js";
+export const BACKS = { flecken: "Farbflecken", wechsel: "Jeden Tag anders", zufall: "Zufällig, passend zum Wetter", nordlicht: "Nordlicht", wellen: "Wellen", linien: "Linien", kreise: "Kreise", sterne: "Sterne", glut: "Glut", schnee: "Schnee", regen: "Regen", ruhig: "Ruhig" }, CLOCKS = { ring: "Mit Tagesring", schlicht: "Schlicht" };
 export const PARTS = { wetter: "Wetter", termine: "Termine", laune: "Laune", nachrichten: "Nachrichten", abfahrten: "Abfahrten", verbindung: "Weg suchen", gedanken: "Gedanken" };
 export const COLORS = { rosa: "#ff8ec6", lime: "#c5e67a", tuerkis: "#78d9c6", blau: "#8ab4f8", flieder: "#c5a3f5", gold: "#fdd663", rot: "#ff6b6b", weiss: "#f4f3f6" };
 const NS = "http://www.w3.org/2000/svg", svg = (tag, a, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
 const two = (n) => String(n).padStart(2, "0"), RING = ["#f28bb8", "#c5a3f5", "#8ab4f8", "#78d9c6"];
-// Eine Welle, die sich nach 400 Einheiten wiederholt, doppelt so breit gezeichnet
-const wave = (h, amp, k, fill) => { let d = `M0 ${h}`; for (let x = 10; x <= 800; x += 10) d += `L${x} ${(h + Math.sin((x / 400) * 2 * Math.PI * k) * amp + Math.sin((x / 400) * 4 * Math.PI) * amp * 0.35).toFixed(1)}`; return d + (fill ? "V200H0Z" : ""); };
 
 export class Home {
     // tools: { $, el, cfg() Aussehen, state, soul, mind, world, voice, busy(), show(view) }
@@ -105,15 +104,17 @@ export class Home {
     }
 
     background() {
-        const all = ["nordlicht", "wellen", "sterne"], c = this.cfg(), d = new Date(), b = c.grund === "wechsel" ? all[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % 3] : c.grund;
-        if (this.signs.b === b) return;
-        this.signs.b = b;
-        const box = this.$("homeBack"); box.className = "b-" + b; box.replaceChildren();
+        const all = ["nordlicht", "wellen", "sterne", "kreise", "linien"], c = this.cfg(), d = new Date(), chance = c.grund === "zufall", b = c.grund === "wechsel" ? all[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % all.length] : c.grund;
+        // Zufällig: alle zehn Minuten ein anderes Muster
+        const sign = chance ? `zufall${Math.floor(Date.now() / 600000)}${this.pictures.lib ? "" : "-"}` : b;
+        if (this.signs.b === sign) return;
+        if (chance && !this.pictures.lib) this.pictures.load().then(() => this.draw()).catch((e) => console.error(e));
+        this.signs.b = sign;
+        const box = this.$("homeBack"), art = chance ? mixed(fitting(this.pictures.lib ? this.pictures.occasion : {}, this.soul.mood().score < 40).filter((x) => x !== "leer"))[0] : b; box.className = `b-${art} muster`; box.replaceChildren();
         // Vier weiche Flecken am Rand, jeden Tag in anderer Farbfolge. Die Mitte bleibt dunkel.
-        if (b === "flecken") { const day = Math.floor(Date.now() / 86400000); box.append(...[0, 1, 2, 3].map((i) => this.el("i", `p${i} f${(day + i) % 5}`))); }
-        if (b === "nordlicht") box.append(...[0, 1, 2].map(() => this.el("i")));
-        if (b === "wellen") box.append(...[["#5c6b8f", 70, 22, 1], ["#3f6f73", 96, 18, 2], ["#6b5a8e", 120, 14, 1]].map(([f, h, a, k]) => svg("svg", { viewBox: "0 0 800 200", preserveAspectRatio: "none" }, svg("path", { d: wave(h, a, k, true), fill: f }))));
-        if (b === "sterne") box.append(...[0, 1].map((j) => svg("svg", { viewBox: "0 0 400 800", preserveAspectRatio: "xMidYMid slice" }, ...Array.from({ length: 45 }, () => svg("circle", { cx: (Math.random() * 400).toFixed(0), cy: (Math.random() * 800).toFixed(0), r: (0.5 + Math.random() * 1.1).toFixed(1), fill: RING[Math.floor(Math.random() * 8)] || "#fff" })))));
+        if (art === "flecken") { const day = Math.floor(Date.now() / 86400000); box.append(...[0, 1, 2, 3].map((i) => this.el("i", `p${i} f${(day + i) % 5}`))); }
+        else if (art === "nordlicht") box.append(...[0, 1, 2].map(() => this.el("i")));
+        else if (art !== "ruhig") box.append(...pattern(art, Math.random() * 2e9, mixed(TONES).slice(0, 3)));
     }
 
     draw() {

@@ -9,18 +9,18 @@ export const PRESETS = {
     spiegelbild: preset("Spiegelbild", "flecken", "ring", "blau", "figtree", "herzschlag", "normal", M),
     mystik: preset("Mystik", "nordlicht", "schlicht", "flieder", "cinzel", "mond", "ruhig", [90, 100, 120], ["mystik", "himmel"]),
     nordisch: preset("Nordisch", "sterne", "schlicht", "weiss", "megrim", "funke", "ruhig", [105, 100, 120], ["nordisch", "slawisch"]),
-    zukunft: preset("Zukunft", "wellen", "ring", "tuerkis", "orbitron", "umlauf", "normal", [85, 95, 110], ["geometrie"]),
-    zen: preset("Zen", "ruhig", "schlicht", "gold", "josefin-sans", "puls", "ruhig", [90, 100, 100], ["buddhistisch", "geometrie"]),
+    zukunft: preset("Zukunft", "linien", "ring", "tuerkis", "orbitron", "umlauf", "normal", [85, 95, 110], ["geometrie"]),
+    zen: preset("Zen", "kreise", "schlicht", "gold", "josefin-sans", "puls", "ruhig", [90, 100, 100], ["buddhistisch", "geometrie"]),
     natur: preset("Natur", "nordlicht", "schlicht", "lime", "quicksand", "auge", "ruhig", M, ["pflanzen", "tiere", "himmel"]),
     mitternacht: preset("Mitternacht", "sterne", "ring", "blau", "raleway", "stern", "ruhig", [95, 95, 100], ["himmel"]),
-    herzblut: preset("Herzblut", "flecken", "schlicht", "rot", "audiowide", "herz", "lebhaft", [85, 100, 120], ["dinge"]),
+    herzblut: preset("Herzblut", "glut", "schlicht", "rot", "audiowide", "herz", "lebhaft", [85, 100, 120], ["dinge"]),
     verspielt: preset("Verspielt", "flecken", "schlicht", "rosa", "comfortaa", "smiley", "lebhaft", [90, 105, 120], ["tiere", "dinge"]),
     klangwelt: preset("Klangwelt", "wellen", "schlicht", "flieder", "audiowide", "balken", "lebhaft", [85, 95, 115], ["dinge", "geometrie"]),
     lesbar: preset("Gut lesbar", "ruhig", "schlicht", "weiss", "figtree", "buchstabe", "ruhig", [120, 125, 140])
 };
 export const SIZES = { klein: ["Klein", 85, 90, 80], normal: ["Normal", 100, 100, 100], gross: ["Groß", 115, 115, 125], riesig: ["Sehr groß", 130, 130, 150] };
-// Breite Schriften werden im Tagesring kleiner gesetzt
-export const WIDE = { orbitron: 0.76, audiowide: 0.76, comfortaa: 0.88, figtree: 0.95, cinzel: 0.92 };
+// So viel kleiner steht eine Schrift im Tagesring, damit auch 20:00 hineinpasst
+export const WIDE = { "poiret-one": 0.74, "josefin-sans": 0.92, raleway: 0.9, quicksand: 0.92, figtree: 0.85, comfortaa: 0.87, orbitron: 0.69, audiowide: 0.65, cinzel: 0.89, megrim: 0.91 };
 // Früher gab es acht Zeichen, zwei davon heißen heute anders
 export const OLD = { puls: "herzschlag", kristall: "diamant" };
 
@@ -82,8 +82,10 @@ export class Pictures {
     // cfg() gibt { passend, mix, ohne }, around() Wetter und Laune, changed() meldet ein neues Bild
     constructor(cfg, around, changed) { Object.assign(this, { cfg, around, changed, id: "", until: 0, sign: "", lib: null }); }
     async load() { if (!this.lib) this.lib = await import("./motifs.js"); return this.lib; }
+    // Der Anlass von jetzt: Uhrzeit, Jahreszeit, Wetter und Laune
+    get occasion() { const x = this.around(); return this.lib.occasion(new Date(), x.weather, x.gut); }
     next() {
-        const { choices, occasion } = this.lib, x = this.around(), all = choices(this.cfg(), occasion(new Date(), x.weather, x.gut)), other = all.filter((id) => id !== this.id), l = other.length ? other : all;
+        const all = this.lib.choices(this.cfg(), this.occasion), other = all.filter((id) => id !== this.id), l = other.length ? other : all;
         this.id = l.length ? l[Math.floor(Math.random() * l.length)] : ""; this.until = Date.now() + STAY; this.sign = JSON.stringify(this.cfg()); return this.id;
     }
     // Ein bestimmtes Motiv zeigen, etwa auf Wunsch
@@ -92,7 +94,7 @@ export class Pictures {
     // Malt in box. Beim ersten Mal wird die Sammlung geladen, danach meldet changed() sich.
     paint(box) {
         if (!this.lib) { this.load().then(() => this.changed()).catch((e) => console.error(e)); return false; }
-        const id = this.now; if (box.dataset.motif !== id) { box.dataset.motif = id; box.innerHTML = this.lib.motif(id); }
+        const id = this.now; if (box.dataset.motif !== id) { box.dataset.motif = id; box.innerHTML = this.lib.moving(id, ["zeichnen", "zeichnen", "wirbel", "wende"][Math.floor(Math.random() * 4)]); const up = box.querySelector(".gm-auf"); if (up) setTimeout(() => { up.className = "gm-auf"; }, 3200); }
         return Boolean(id);
     }
     name() { return this.id ? this.lib.MOTIFS[this.id].name.replace(/\u00ad/g, "") : ""; }

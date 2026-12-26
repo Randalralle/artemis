@@ -13,11 +13,13 @@ import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
 import { isSafe, lock, unlock, pack, unpack, validKey } from "./safe.js";
 import { Player } from "./player.js";
+import { PATTERNS, PREVIEW } from "./patterns.js";
+import { BACKDROP, CHOICE, MOVE, stageCfg } from "./stage.js";
 import { FONTS, OLD, WIDE, PRESETS, Pictures, SIZES, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.15.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.16.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -26,20 +28,20 @@ async function save() { state.data = merge(state.data, await saveData(state.data
 const setLocal = async (part) => { local = await changeLocal(part); };
 const ask = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f);
 const soul = new Soul(state), chat = new Chat(state, soul, ask, save);
-const pictures = new Pictures(() => look().motive, () => ({ weather: world.now, gut: soul.mood().score >= 70 }), () => { home.draw(); inner.picture(); });
+const pictures = new Pictures(() => look().motive, () => ({ weather: world.now, gut: soul.mood().score >= 70 }), () => home.draw());
 const mind = new Mind(state, soul, ask, save, () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state);
-const inner = new Inner(state, mind, { pictures, big: () => look().bild !== "aus", save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
+const inner = new Inner(state, mind, { pictures, big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: () => look().seele, save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
 const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik"];
 const look = () => {
     const o = local.optik || {}, m = o.motive || {}, has = (list, v, or) => (Object.hasOwn(list, v) ? v : or), size = (v, min, max) => Math.max(min, Math.min(max, Number(v) || 100));
-    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: size(o.groesse, 70, 130), text: size(o.text, 85, 130), symbol: size(o.symbol, 60, 160), bild: has(SHOWN, o.bild, "beide"), motive: { passend: m.passend !== false, mix: Object.fromEntries(Object.entries(m.mix || {}).filter(([k, v]) => KINDS.includes(k) && [0, 1, 3].includes(v))), ohne: Array.isArray(m.ohne) ? m.ohne.filter((x) => typeof x === "string").slice(0, 200) : [] }, tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
+    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: size(o.groesse, 70, 130), text: size(o.text, 85, 130), symbol: size(o.symbol, 60, 160), bild: has(SHOWN, o.bild, "beide"), seele: stageCfg(o.seele), motive: { passend: m.passend !== false, mix: Object.fromEntries(Object.entries(m.mix || {}).filter(([k, v]) => KINDS.includes(k) && [0, 1, 3].includes(v))), ohne: Array.isArray(m.ohne) ? m.ohne.filter((x) => typeof x === "string").slice(0, 200) : [] }, tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
 };
 const paintOf = (c) => COLORS[c] || c;
 function applyLook() {
     const o = look(), s = document.documentElement.style, c = paintOf(o.farbe), [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-    s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]); s.setProperty("--weite", WIDE[o.schrift] || 1); s.setProperty("--txt", o.text / 100); s.setProperty("--sym", o.symbol / 100);
+    s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]); s.setProperty("--weite", WIDE[o.schrift] || 1); s.setProperty("--txt", o.text / 100); s.setProperty("--sym", o.symbol / 100); for (const k in MOVE) document.body.classList.toggle("bw-" + k, k === o.seele.bewegung);
     document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name, o.schrift);
 }
 // Früher war die Gerätestimme Standard und als leer gespeichert. Leer heißt jetzt: natürliche Stimme.
@@ -251,7 +253,14 @@ async function returned() {
     if (r.token) {
         await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(ex.kal) } });
         if (!local.drive.mail) await setLocal({ drive: { ...local.drive, mail: await drive.mail(local.drive).catch(() => "") } });
-        return run(null, async () => { await sync(); if (more.kal && !r.kal) throw fail("Es fehlt noch das Häkchen für den Kalender. Verbinde ihn bitte noch einmal."); await world.calendar(true); home.draw(); toast(more.kal ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
+        return run(null, async () => { await sync(); if (more.kal && !r.kal) throw fail("Es fehlt noch das Häkchen für den Kalender. Verbinde ihn bitte noch einmal."); 
+            try { await world.calendar(true); } catch (e) {
+                // Fehlt nur die Freischaltung bei Google, einmal melden und danach nur noch unter Mehr zeigen
+                if (e.code !== "api") throw e;
+                const first = !local.kalFehlt; await setLocal({ kalFehlt: true }); home.draw(); if (current() === "settings") worldView();
+                if (first || more.kal) toast("Google Kalender ist in deinem Google-Projekt noch nicht aktiviert. Den Link dazu findest du unter Mehr, Google Kalender."); return;
+            }
+            home.draw(); toast(more.kal ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
     }
     // Ohne Rückfrage ging es nicht, also einmal mit
     if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false, more);
@@ -292,7 +301,8 @@ function worldView() {
     $("weatherState").textContent = w ? `Das Wetter an deinem Ort${w.at ? `, Stand ${ago(w.at)}` : ""}. Artemis kennt es auch im Gespräch.${world.error ? " " + world.error : ""}` : "Zeigt das Wetter dort, wo du bist. Dein ungefährer Standort geht dafür an Open-Meteo, auf etwa einen Kilometer gerundet.";
     $("weatherOn").textContent = w ? "Standort erneuern" : "Standort benutzen"; $("weatherOff").hidden = !w;
     $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an Gemini mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
-    $("calSetup").hidden = $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k;
+    if (k && local.kalFehlt) $("calState").textContent = "Es fehlt noch ein Schritt: Öffne unten den Link aus Punkt 1 und tippe dort auf „Aktivieren“. Nach etwa fünf Minuten öffnest du Artemis neu.";
+    $("calSetup").hidden = Boolean(k) && !local.kalFehlt; if (k && local.kalFehlt) $("calSetup").open = true; $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k;
     $("stopState").textContent = local.halt ? `Deine Haltestelle: ${local.halt.name}.` : "Ohne eigene Haltestelle nimmt Artemis die nächste an deinem Standort."; $("stopOff").hidden = !local.halt;
 }
 function lookView() {
@@ -305,12 +315,29 @@ function lookView() {
     for (const b of $("sizes").children) { const [, g, t, s] = SIZES[b.dataset.wert]; b.setAttribute("aria-pressed", g === o.groesse && t === o.text && s === o.symbol); }
     for (const k of ["text", "symbol", "bild"]) f[k].value = o[k];
     for (const k of ["groesse", "text", "symbol"]) $("v_" + k).textContent = `${o[k]} %`;
-    f.passend.checked = o.motive.passend; $("lookBack").hidden = !(local.optik && local.optik.vorher); motifView();
+    f.passend.checked = o.motive.passend; $("lookBack").hidden = !(local.optik && local.optik.vorher); motifView(); stageView(o.seele);
     for (const i of $("modules").querySelectorAll("input")) i.checked = o.zeigen[i.dataset.teil];
     symbol($("demoSign"), o.zeichen, soul.soul.name, o.schrift);
     for (const b of $("colors").children) b.setAttribute("aria-pressed", b.dataset.color === o.farbe);
     v.stimme.replaceChildren(...[["Natürlich, von Gemini", Object.entries(VOICES).map(([k, n]) => [n, "gemini:" + k])], ["Vom Gerät", [["Automatisch", "geraet"], ...voice.voices.map((x) => [x.name, x.voiceURI])]]].map(([n, l]) => { const g = document.createElement("optgroup"); g.label = n; g.append(...l.map((x) => new Option(...x))); return g; })); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "geraet";
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
+}
+// ---- Seelenbild einstellen, wie auf dem Spiegel
+function stageView(c) {
+    const f = $("stageForm").elements;
+    for (const k of ["uhr", "uhrSek", "gedankeSek", "wechsel", "uhrMuster", "farben", "bewegung"]) f[k].value = c[k];
+    for (const k of ["gedanken", "wachsen"]) f[k].checked = c[k];
+    f.uhrSek.parentElement.hidden = !(c.uhr > 0); f.uhrMuster.parentElement.hidden = c.uhr < 0; f.gedankeSek.parentElement.hidden = !c.gedanken; f.zufall.checked = !c.muster.length;
+    $("patterns").hidden = !c.muster.length; $("patternHint").hidden = c.farben !== "aus"; for (const b of $("patterns").children) b.setAttribute("aria-pressed", c.muster.includes(b.dataset.wert));
+}
+const saveStage = (part) => saveLook({ seele: { ...look().seele, ...part } });
+{
+    const f = $("stageForm").elements; for (const k in CHOICE) for (const [v, n] of CHOICE[k]) f[k].append(new Option(n, v));
+    f.uhrMuster.append(new Option("Wie sonst auch", "")); for (const k in PATTERNS) f.uhrMuster.append(new Option(PATTERNS[k], k)); for (const [k, list] of [["farben", BACKDROP], ["bewegung", MOVE]]) for (const v in list) f[k].append(new Option(list[v], v));
+    for (const k in PATTERNS) { const b = el("button"), i = el("i", "prob"); b.type = "button"; b.dataset.wert = k; i.innerHTML = `<svg viewBox="0 0 60 40" fill="none" stroke-linecap="round" aria-hidden="true">${PREVIEW[k]}</svg>`; b.append(i, el("span", "", PATTERNS[k])); b.onclick = () => { const l = look().seele.muster, n = l.includes(k) ? l.filter((x) => x !== k) : [...l, k]; saveStage({ muster: n.length ? n : ["leer"] }); }; $("patterns").append(b); }
+    $("stageForm").onsubmit = (e) => e.preventDefault(); $("stageShow").onclick = () => inner.open();
+    let kept = ["wellen", "aurora", "linien", "kreise", "sterne"];
+    $("stageForm").onchange = (e) => { const t = e.target; if (t.name === "zufall") { const l = look().seele.muster; if (l.length) kept = l; return saveStage({ muster: t.checked ? [] : kept }); } saveStage({ [t.name]: t.type === "checkbox" ? t.checked : CHOICE[t.name] ? Number(t.value) : t.value }); };
 }
 // ---- Große Symbole nach Art: wie oft sie vorkommen und welche dabei sind
 function motifView() {

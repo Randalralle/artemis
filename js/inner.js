@@ -2,6 +2,7 @@
 import { clean, remove, STYLES, SHAPES } from "./data.js";
 import { FORMS, growSvg } from "./grow.js";
 import { moodView } from "./home.js";
+import { Stage } from "./stage.js";
 const STYLE_NAMES = { normal: "Normal", laune: "Nach Laune", zufall: "Zufällig", verrueckt: "Verrückt", witzig: "Witzig", philosophisch: "Philosophisch", poetisch: "Poetisch", staunend: "Staunend", mystisch: "Mystisch" };
 const SHAPE_NAMES = { selbst: "Artemis entscheidet", zufall: "Zufall", wechsel: "Jeden Tag anders", ...FORMS }, PER_DAY = [1, 2, 3, 4, 6, 8, 12, 16, 24, 36, 48];
 const SAMPLE = Array.from({ length: 24 }, (_, i) => ({ id: "beispiel" + i, depth: 1 + ((i * 7) % 6) }));
@@ -10,7 +11,8 @@ const date = (t) => { const d = new Date(t), days = Math.round((new Date().setHo
 
 export class Inner {
     constructor(state, mind, tools) {
-        Object.assign(this, { state, mind, ...tools, shown: { gedanken: 8, traeume: 5, gelernt: 10, meinungen: 10, vorhaben: 10 }, signs: {}, spot: 0 });
+        const stage = new Stage({ mind, data: () => state.data, date, ...tools });
+        Object.assign(this, { state, mind, stage, ...tools, shown: { gedanken: 8, traeume: 5, gelernt: 10, meinungen: 10, vorhaben: 10 }, signs: {}, spot: 0 });
         const { $ } = this, f = $("mindForm").elements;
         for (const n of PER_DAY) f.proTag.append(new Option(n, n));
         for (const s of STYLES) f.denkart.append(new Option(STYLE_NAMES[s], s));
@@ -20,8 +22,12 @@ export class Inner {
         $("mindForm").onchange = () => this.saveForm();
         $("seedForm").onsubmit = (e) => { e.preventDefault(); const seed = clean($("seed").value, 300); this.run(e.submitter, async () => { const g = await this.mind.think({ seed }); $("seed").value = ""; if (!g) throw Object.assign(new Error("Diesmal kam nur ein alter Gedanke. Versuch es noch einmal."), { friendly: true }); }); };
         $("growBox").onclick = $("orb").onclick = () => this.open();
-        $("stage").onclick = () => this.close();
-        $("stage").onkeydown = (e) => { if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); this.close(); } };
+        // Tippen schließt, zur Seite wischen zeigt das nächste Bild
+        let x = 0, swiped = false;
+        $("stage").ontouchstart = (e) => { x = e.touches[0].clientX; swiped = false; };
+        $("stage").ontouchend = (e) => { swiped = Math.abs(e.changedTouches[0].clientX - x) > 45; if (swiped) this.stage.show(); };
+        $("stage").onclick = () => { if (swiped) swiped = false; else this.close(); };
+        $("stage").onkeydown = (e) => { if (e.key === "ArrowRight") return this.stage.show();  if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); this.close(); } };
     }
     get d() { return this.state.data; }
 
@@ -37,7 +43,7 @@ export class Inner {
 
     draw(all) {
         const { $, d, mind } = this;
-        if (!$("stage").hidden) this.paintStage();
+        if (!$("stage").hidden) this.stage.fresh();
         if ($("inner").hidden) return;
         if (all) this.signs = {};
         const once = (k, v, job) => { const s = JSON.stringify(v); if (this.signs[k] !== s) { this.signs[k] = s; job(); } }, g = mind.growth();
@@ -94,31 +100,11 @@ export class Inner {
     }
 
     // ---- Seelenbild im Vollbild. Der Bildschirm bleibt an, damit Artemis dabei weiterdenken kann.
-    open() {
-        const s = this.$("stage"); s.hidden = false; this.signs.stage = ""; this.spot = 0; this.turn = 0; this.picture(); this.back = document.activeElement;
-        this.paintStage(); this.clock(); this.say(); s.focus(); this.awake();
-        this.timer = setInterval(() => { this.turn++; if (this.turn % 3 === 2 && this.big() && this.pictures.lib) this.pictures.next(); this.picture(); this.say(); }, 20000);
-    }
-    close() { this.$("stage").hidden = true; clearInterval(this.timer); if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (this.back) this.back.focus({ preventScroll: true }); this.draw(); }
+    open() { const s = this.$("stage"); if (!s.hidden) return; s.hidden = false; this.back = document.activeElement; this.stage.open(); s.focus(); this.awake(); }
+    close() { this.$("stage").hidden = true; this.stage.close(); if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (this.back) this.back.focus({ preventScroll: true }); this.draw(); }
     async awake() {
         if (this.$("stage").hidden || !navigator.wakeLock || (this.lock && !this.lock.released)) return;
         try { const l = await navigator.wakeLock.request("screen"); if (this.$("stage").hidden) l.release(); else this.lock = l; } catch (e) { /* Im Stromsparmodus erlaubt das iPhone es nicht */ }
     }
-    clock() { if (!this.$("stage").hidden) this.$("stageTime").textContent = clock(Date.now()); }
-    paintStage() { const g = this.mind.growth(), s = JSON.stringify(g); if (this.signs.stage !== s) { this.signs.stage = s; this.$("stageGrow").innerHTML = growSvg(...g); } const n = this.d.gedanken.at(-1); if (n && this.newest && n.id !== this.newest) { this.spot = 0; this.say(); } }
-    // Jedes dritte Bild ist ein großes Symbol, sonst das wachsende Bild
-    picture() {
-        const { $ } = this, s = $("stage"); if (s.hidden) return;
-        s.classList.toggle("zeichen", this.big() && this.turn % 3 === 2 && this.pictures.paint($("stageSign")));
-    }
-    // Reihum: die letzten zwölf Gedanken, der letzte Traum und das zuletzt Gelernte
-    say() {
-        const d = this.d, t = d.traeume.at(-1), l = d.gelernt.at(-1), all = d.gedanken.slice(-12).reverse().map((g) => [g.text, date(g.at)]);
-        if (t) all.splice(1, 0, [clean(t.text, 260) + (t.text.length > 260 ? " …" : ""), `Geträumt: ${t.titel}`]);
-        if (l) all.splice(2, 0, [l.text, `Gelernt: ${l.thema}`]);
-        const [text, under] = all.length ? all[this.spot++ % all.length] : ["Ich bin noch ganz neu. Lass mir ein wenig Zeit zum Nachdenken.", ""], box = this.$("stageText");
-        this.newest = d.gedanken.length ? d.gedanken.at(-1).id : "-";
-        box.classList.add("weg"); clearTimeout(this.fade);
-        this.fade = setTimeout(() => { box.children[0].textContent = text; box.children[1].textContent = under; box.classList.remove("weg"); }, 800);
-    }
+    clock() { if (!this.$("stage").hidden) this.stage.clock(); }
 }

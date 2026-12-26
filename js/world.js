@@ -79,7 +79,7 @@ export class World {
             const whole = Boolean(e.start.date);
             return { titel: clean(e.summary, 120) || "Ohne Titel", ort: clean(e.location, 120), ganz: whole, von: whole ? localDay(e.start.date) : Date.parse(e.start.dateTime), bis: whole ? localDay(e.end.date) : Date.parse(e.end.dateTime) };
         }).filter((e) => { const s = `${e.titel}|${e.von}`; return e.von && !seen.has(s) && seen.add(s); }).sort((a, b) => a.von - b.von).slice(0, 60);
-        if (this.get().drive && this.get().drive.kal) await this.set({ kalender: { at: Date.now(), termine } });
+        if (this.get().drive && this.get().drive.kal) await this.set({ kalender: { at: Date.now(), termine }, kalFehlt: false });
     }
     get events() { const { kalender: k, drive: d } = this.get(); return d && d.kal && k ? k.termine.filter((e) => e.bis > Date.now()) : []; }
     time(e) { return e.ganz ? "ganztägig" : hm(e.von); }
