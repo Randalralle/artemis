@@ -16,13 +16,12 @@ export class Player {
         const keys = { mix: ["Zufällige Wiedergabe", () => { this.mix = !this.mix; if (this.now && this.now.art === "liste") this.send("setShuffle", [this.mix]); this.draw(); }], prev: ["Vorheriger Titel", () => this.step(-1)], play: ["Abspielen", () => this.toggle()], next: ["Nächster Titel", () => this.step(1)], herz: ["Als Lieblingslied merken", () => this.heart()], close: ["Musik beenden", () => this.stop()] };
         for (const [box, list] of [["musicKeys", ["mix", "prev", "play", "next", "herz"]], ["playerKeys", ["play", "next", "close"]]]) for (const k of list) { const b = this.el("button"); b.type = "button"; b.dataset.do = k; b.setAttribute("aria-label", keys[k][0]); b.append(this.icon(k)); b.onclick = keys[k][1]; $(box).append(b); }
         $("queueToggle").onclick = () => { this.open = !this.open; this.draw(); };
-        $("playerInfo").onclick = () => this.show(true); $("musicClose").onclick = () => this.show(false);
-        $("musicStage").onkeydown = (e) => { if (e.key === "Escape") this.show(false); };
-        $("videoShow").onclick = () => { const on = document.body.classList.toggle("mitvideo"); $("videoShow").setAttribute("aria-pressed", on); $("videoShow").textContent = on ? "Video verbergen" : "Video zeigen"; };
+        $("videoShow").onclick = () => this.video(!document.body.classList.contains("mitvideo"));
+        // Jedes erste Tippen irgendwo in der App gibt den Player für später frei, auch für Lieder auf Zuruf
+        document.addEventListener("click", () => this.prime(), true);
         // Ausschläge rund um den Kreis, dazu drei Ringe, die nach außen wandern
         for (let k = 0; k < 48; k++) { const i = this.el("i"), b = this.el("b"); i.style.transform = `rotate(${k * 7.5}deg)`; b.style.background = COLORS[Math.floor(k / 6) % 4]; b.style.animationDuration = `${(0.7 + ((k * 37) % 11) / 10).toFixed(1)}s`; b.style.animationDelay = `-${(((k * 53) % 29) / 10).toFixed(1)}s`; i.append(b); $("musicBars").append(i); }
         for (let k = 0; k < 3; k++) { const u = this.el("u"); u.style.borderColor = COLORS[k]; u.style.animationDelay = `-${k * 2.4}s`; $("musicBars").append(u); }
-        COLORS.slice(0, 3).forEach((c, k) => { const p = document.createElementNS(NS, "path"); let d = "M0 100"; for (let x = 10; x <= 800; x += 10) d += `L${x} ${(100 + Math.sin((x / 400) * 2 * Math.PI * (k + 2)) * (60 - k * 14)).toFixed(1)}`; for (const [n, v] of [["d", d], ["fill", "none"], ["stroke", c], ["stroke-width", "1.6"], ["vector-effect", "non-scaling-stroke"]]) p.setAttribute(n, v); $("musicWave").append(p); });
         // Auf den Ring tippen springt im Lied
         $("musicRing").onclick = (e) => { if (!this.length || this.now.art === "radio") return; const r = $("musicRing").getBoundingClientRect(), a = Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY); this.send("seekTo", [((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * this.length, true]); };
         // Der YouTube-Player meldet sich über Nachrichten, ganz ohne fremdes Skript in dieser Seite
@@ -33,6 +32,8 @@ export class Player {
             // Erst jetzt nimmt der Player Befehle an
             if (!this.heard) { this.heard = true; if (this.due) { const f = this.due; this.due = null; f(); } }
             if (m.event === "onError") this.cued = "";
+            // Angespielt ist angespielt, mehr braucht es nicht
+            if (this.priming && !this.now && (m.event === "onStateChange" ? m.info : m.info && m.info.playerState) === 1) return this.primeEnd();
             if (!this.now || this.now.art === "radio") return;
             if (m.event === "onError") return this.broken();
             const i = m.info && typeof m.info === "object" ? m.info : {}, s = m.event === "onStateChange" ? m.info : i.playerState, d = i.videoData;
@@ -40,7 +41,7 @@ export class Player {
             if (Number.isFinite(i.currentTime)) { this.time = i.currentTime; this.progress(); }
             // Die richtigen Namen kennt nur YouTube selbst
             if (d && d.title && this.now && (this.now.art === "liste" || d.video_id === this.now.id)) { const wer = String(d.author || "").replace(/ - Topic$/, ""); if (this.shown !== d.title + wer) { this.shown = d.title + wer; this.now.echt = { id: d.video_id, titel: d.title.slice(0, 100), wer: wer.slice(0, 80) }; if (this.now.art === "lied") Object.assign(this.now, this.now.echt); this.meta(); this.draw(); } }
-            if (s === 1) this.set(true); if (s === 2) this.set(false);
+            if (s === 1) this.set(true); if (s === 2) { const soon = this.playing && !this.hushed && !document.hidden && Date.now() - this.since < 1200 && !this.asked; this.set(false); if (soon) this.waiting(true); }
             if (s === 0 && this.now && this.now.art === "lied" && this.ended !== this.now.id) { this.ended = this.now.id; this.step(1, true); }
         });
         if (navigator.mediaSession) for (const [k, f] of [["play", () => this.toggle(true)], ["pause", () => this.toggle(false)], ["nexttrack", () => this.step(1)], ["previoustrack", () => this.step(-1)]]) try { navigator.mediaSession.setActionHandler(k, f); } catch (e) { /* kennt nicht jeder Browser */ }
@@ -54,6 +55,7 @@ export class Player {
         if (on && this.hushed) { this.paused = true; this.toggle(false); return; }
         if (on) { this.waiting(false); this.skipped = 0; this.now.gut = true; this.remember(); }
         if (this.playing === on) return;
+        if (on) this.since = Date.now();
         this.playing = on; this.draw();
     }
     // Zuletzt gehört: nur, was wirklich lief
@@ -68,10 +70,10 @@ export class Player {
     }
     meta() { const t = this.title; if (navigator.mediaSession && window.MediaMetadata && t) navigator.mediaSession.metadata = new MediaMetadata({ title: t.titel, artist: t.wer }); }
 
-    start(list, at = 0) { this.queue = list.slice(0, 200).map((x) => ({ ...x })); this.pos = at; this.skipped = 0; this.load(); this.show(true); }
+    start(list, at = 0) { this.queue = list.slice(0, 200).map((x) => ({ ...x })); this.pos = at; this.skipped = 0; this.load(); this.started(); }
     load() {
         const n = this.now;
-        this.audio.pause(); this.playing = false; this.ended = this.shown = ""; this.time = this.length = 0; this.waiting(false); this.due = null;
+        this.audio.pause(); this.playing = false; this.ended = this.shown = ""; this.time = this.length = 0; this.waiting(false); this.due = null; this.asked = false;
         if (n.art === "radio") { this.cued = ""; this.send("stopVideo"); this.audio.src = n.url; this.audio.play().catch(() => this.draw()); }
         else {
             this.audio.removeAttribute("src");
@@ -79,7 +81,7 @@ export class Player {
             const go = () => {
                 if (n.art === "liste") this.send("loadPlaylist", [{ list: n.list, listType: "playlist", index: n.ab || 0 }]); else if (this.cued !== n.id) this.send("loadVideoById", [n.id]);
                 // Noch im selben Tippen, das gibt den Ton auf dem iPhone frei
-                this.cued = ""; this.send("playVideo");
+                this.cued = ""; this.priming = false; this.send("playVideo"); this.send("unMute");
             };
             if (!this.frame) this.embed(n, true); else if (this.heard) go(); else this.due = go;
             // Startet nichts, verlangt das iPhone ein Tippen. Der große Knopf leuchtet dann.
@@ -100,13 +102,18 @@ export class Player {
         if (!this.frame) this.embed(n, false); else if (this.heard && n.art === "lied" && this.cued !== n.id) { this.cued = n.id; this.send("cueVideoById", [n.id]); }
     }
     waiting(on) { clearTimeout(this.wait); document.body.classList.toggle("wartet", on); if (on) this.toast("Tippe auf Abspielen, dann geht es los."); }
-    show(on) {
-        const { $ } = this, s = $("musicStage"); if (s.hidden === !on || (on && !this.now)) return;
-        s.hidden = !on; $("app").inert = on; if (on) { this.back = document.activeElement; s.scrollTop = 0; s.focus({ preventScroll: true }); } else { document.body.classList.remove("mitvideo"); $("videoShow").setAttribute("aria-pressed", false); $("videoShow").textContent = "Video zeigen"; if (this.back) this.back.focus({ preventScroll: true }); }
+    // Das iPhone erlaubt Ton erst, wenn der Player einmal beim Tippen lief: stumm anspielen und gleich wieder anhalten
+    prime() {
+        if (this.primed || !this.frame || !this.heard || !this.cued || this.now) return;
+        this.primed = this.priming = true; this.send("mute"); this.send("playVideo");
+        setTimeout(() => this.primeEnd(), 5000);
     }
+    primeEnd() { if (!this.priming) return; this.priming = false; this.cued = ""; this.send("pauseVideo"); this.send("unMute"); }
+    video(on) { document.body.classList.toggle("mitvideo", on); const b = this.$("videoShow"); b.setAttribute("aria-pressed", on); b.textContent = on ? "Video verbergen" : "Video zeigen"; }
     send(func, args = []) { if (this.frame) this.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), YT); }
     toggle(on = !this.playing) {
         if (!this.now) return;
+        this.asked = !on;
         if (this.now.art === "radio") { if (on) { this.audio.src = this.now.url; this.audio.play().catch(() => this.toast("Der Sender lässt sich nicht starten.")); } else this.audio.pause(); }
         else this.send(on ? "playVideo" : "pauseVideo");
     }
@@ -131,7 +138,10 @@ export class Player {
         else { this.queue.splice(this.pos, 1); if (this.queue.length) { this.pos %= this.queue.length; return this.load(); } }
         this.stop(); this.help(n);
     }
-    stop() { this.waiting(false); this.due = null; this.cued = ""; this.send("stopVideo"); this.audio.pause(); this.audio.removeAttribute("src"); this.queue = []; this.pos = 0; this.open = false; this.paused = false; this.playing = false; this.time = this.length = 0; this.show(false); this.draw(); this.progress(); }
+    stop() { this.waiting(false); this.due = null; this.cued = ""; this.send("stopVideo"); this.audio.pause(); this.audio.removeAttribute("src"); this.queue = []; this.pos = 0; this.open = false; this.paused = false; this.playing = false; this.time = this.length = 0; this.video(false); this.draw(); this.progress(); }
+    // Hält das iPhone das Lied an, weil die App im Hintergrund war, geht es beim Zurückkommen weiter
+    away() { this.ran = this.playing && this.now.art !== "radio"; }
+    back() { if (this.ran) setTimeout(() => { if (this.now && !this.playing) this.toggle(true); }, 300); this.ran = false; }
     // Pause, solange gesprochen wird
     hush(on) {
         this.hushed = Math.max(0, (this.hushed || 0) + (on ? 1 : -1));
@@ -146,7 +156,7 @@ export class Player {
     }
     draw() {
         const { $, el } = this, n = this.now, t = this.title, fav = n && this.cfg().herz.some((o) => (n.art === "radio" ? o.url === n.url : o.id && o.id === t.id));
-        $("player").hidden = !n; $("videoShow").hidden = !n || n.art === "radio"; document.body.classList.toggle("spielt", this.playing);
+        $("videoShow").hidden = !n || n.art === "radio"; document.body.classList.toggle("spielt", this.playing);
         $("musicTitle").textContent = $("playerTitle").textContent = t ? t.titel : "Kein Titel aktiv"; $("musicWho").textContent = $("playerWho").textContent = t ? t.wer || (n.art === "radio" ? "Radio" : "") : "Such dir unten etwas aus";
         for (const b of document.querySelectorAll("[data-do]")) {
             const k = b.dataset.do; b.disabled = !n && k !== "mix";

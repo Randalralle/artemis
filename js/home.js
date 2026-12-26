@@ -21,7 +21,6 @@ export class Home {
             ring.append(svg("path", { d: `M${p(r)}L${p(r + l)}`, stroke: RING[Math.floor(i / 5) % 4], "stroke-width": big ? 2.4 : 1.6, "stroke-linecap": "round" }));
         }
         ring.append(svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", stroke: "#33333b", "stroke-width": 2.5 }), this.arc = svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", class: "arc", "stroke-width": 2.5, "stroke-linecap": "round", transform: "rotate(-90 150 150)", pathLength: 100, "stroke-dasharray": "0 100" }));
-        $("voiceWave").append(...[["#f28bb8", 34, 2], ["#8ab4f8", 26, 3], ["#8d6bd6", 18, 4]].map(([c, a, k]) => svg("path", { d: wave(100, a, k), fill: "none", stroke: c, "stroke-width": 1.6 })));
         for (const b of $("home").querySelectorAll("[data-panel]")) b.onclick = () => this.toggle(b.dataset.panel);
         $("homeThought").onclick = () => this.show(this.reply ? "chat" : "inner");
         $("homeMoreBtn").onclick = () => { const on = $("homeMore").hidden; $("homeMore").hidden = !on; $("homeMoreBtn").setAttribute("aria-expanded", on); if (!on && this.panel) this.toggle(this.panel); };
@@ -99,7 +98,7 @@ export class Home {
         $("homeName").textContent = this.soul.soul.name;
         const s = voice.state || (this.busy() ? this.doing() || "denkt nach" : mind.busy || "bereit"); $("homeState").textContent = s;
         $("talk").classList.toggle("think", s !== "bereit"); $("talk").setAttribute("aria-label", voice.state === "hört zu" ? "Fertig gesprochen" : voice.state === "spricht" ? "Vorlesen beenden" : `Mit ${this.soul.soul.name} sprechen`);
-        $("home").classList.toggle("laut", voice.state === "hört zu" || voice.state === "spricht");
+        $("home").classList.toggle("laut", voice.state === "hört zu" || voice.state === "spricht"); if (voice.state) this.move();
         const show = c.zeigen, w = show.wetter && world.now, e = show.termine ? world.events : [], next = e.find((x) => !x.ganz) || e[0], m = this.soul.mood(), sign = JSON.stringify([w, e, show, m, c.farbe, new Date().getMinutes()]);
         if (this.signs.w !== sign) {
             this.signs.w = sign;
@@ -120,11 +119,33 @@ export class Home {
         const { $ } = this, all = this.state.data.gedanken.slice(-8).reverse();
         if (this.reply && this.reply.until < Date.now() && !this.voice.state) this.reply = null;
         const t = this.reply ? this.reply.text : all.length && this.cfg().zeigen.gedanken ? all[this.spot % all.length].text : "", b = $("homeThought");
-        b.hidden = !t;
+        b.hidden = !t; b.classList.toggle("antwort", Boolean(this.reply));
         if (b.firstChild.textContent === t) return;
         b.classList.add("weg"); clearTimeout(this.fade); this.fade = setTimeout(() => { b.firstChild.textContent = clean(t, 700); b.classList.remove("weg"); }, b.firstChild.textContent ? 600 : 0);
     }
-    level(v) { this.$("voiceWave").style.transform = `scaleY(${(0.15 + v * 0.95).toFixed(2)})`; }
+    level(v) { this.loud = v; this.move(); }
+    // Die Sprachspur: drei weiche Linien, bei jedem Bild frisch gezeichnet, zu den Rändern hin auslaufend
+    move() {
+        if (this.moving) return;
+        const c = this.$("voiceWave"), g = c.getContext("2d"); let last = 0, turn = 0, size = "";
+        const step = (now) => {
+            const talk = this.voice.state === "hört zu" || this.voice.state === "spricht", want = talk ? 0.12 + 0.88 * Math.min(1, this.loud || 0) : document.body.classList.contains("spielt") && this.$("home").classList.contains("musik") ? 0.42 : 0, dt = Math.min(0.05, (now - (last || now)) / 1000);
+            last = now; this.amp = (this.amp || 0) + (want - (this.amp || 0)) * Math.min(1, dt * 5);
+            const w = c.clientWidth, h = c.clientHeight, dpr = Math.min(3, devicePixelRatio || 1);
+            if (!this.on || document.hidden || (!want && this.amp < 0.01)) { this.moving = false; this.amp = 0; g.clearRect(0, 0, c.width, c.height); return; }
+            if (size !== w + "x" + h) { size = w + "x" + h; c.width = w * dpr; c.height = h * dpr; }
+            if (!document.body.classList.contains("ruht")) turn += dt * (talk ? 2.6 : 1.3);
+            g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h); g.lineCap = g.lineJoin = "round";
+            [["242,139,184", 1.6, 1, 0.44], ["138,180,248", 2.3, -1.25, 0.34], ["167,139,232", 3.1, 1.5, 0.25]].forEach(([rgb, k, speed, a]) => {
+                const f = g.createLinearGradient(0, 0, w, 0); for (const [s, o] of [[0, 0], [0.2, 0.75], [0.5, 1], [0.8, 0.75], [1, 0]]) f.addColorStop(s, `rgba(${rgb},${o})`);
+                g.beginPath();
+                for (let x = 0; x <= w + 3; x += 3) { const t = x / w, y = h / 2 + Math.sin(t * Math.PI) ** 1.5 * Math.sin(t * 2 * Math.PI * k + turn * speed) * h * a * this.amp; if (x) g.lineTo(x, y); else g.moveTo(x, y); }
+                g.strokeStyle = f; g.globalAlpha = 0.16; g.lineWidth = 8; g.stroke(); g.globalAlpha = 0.95; g.lineWidth = 2; g.stroke();
+            });
+            requestAnimationFrame(step);
+        };
+        this.moving = true; requestAnimationFrame(step);
+    }
 }
 
 // Zufriedenheit mit Balken und den letzten Gründen, für Startseite und Innenleben
