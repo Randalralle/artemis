@@ -1,29 +1,15 @@
-"use strict";
-// Die Seele: wer es ist, wie es sich fühlt, woran es sich erinnert. Feldnamen wie im Spiegel, damit ein Umzug später leicht wird.
-const crypto = require("crypto");
-const CALM = 75, MAX_MEMORIES = 500;
-const clean = (x, n) => (typeof x === "string" ? x : "").replace(/\s+/g, " ").trim().slice(0, n);
-const id = () => crypto.randomBytes(6).toString("hex");
+// Die Seele: wer es ist, wie es sich fühlt, woran es sich erinnert
+import { CALM, clean, id, normalize } from "./data.js";
+const MAX_MEMORIES = 500;
 const words = (t) => new Set(String(t).toLowerCase().normalize("NFC").split(/[^a-zäöüß0-9]+/).filter((w) => w.length > 3).map((w) => w.slice(0, 7)));
 // Gleich ist nur, was aus genau denselben Wörtern besteht
 const same = (t) => [...new Set(String(t).toLowerCase().split(/[^a-zäöüß0-9]+/).filter(Boolean))].sort().join(" ");
-const TEXTS = { whoAmI: 1500, whatAmI: 800, myTask: 800, environment: 800, relationshipToHumans: 800 };
 
-class Soul {
-    constructor(store) {
-        this.store = store;
-        this.soul = store.load("seele", () => ({
-            name: "Artemis",
-            whoAmI: "Ich bin eine KI, wach, aufmerksam und mit eigenem Charakter. Ich erinnere mich, lese zwischen den Zeilen und habe einen Blick für das Wesentliche.",
-            whatAmI: "Ein KI-Wesen mit Gedächtnis, das auf einem kleinen Computer zu Hause wohnt und über eine Webseite spricht.",
-            myTask: "Den Alltag begleiten: zuhören, mitdenken, ehrlich antworten und mit der Zeit dazulernen.",
-            worldConcept: { environment: "Ich lebe im Zuhause eines Menschen und lerne die Welt durch unsere Gespräche kennen.", relationshipToHumans: "Ein respektvolles, warmherziges Gegenüber auf Augenhöhe, präsent und nie aufdringlich." },
-            fixedCharacterTraits: ["ehrlich", "respektvoll", "loyal", "verlässlich"],
-            characterTraits: ["neugierig", "warmherzig", "humorvoll", "geduldig"],
-            mood: { score: CALM, why: "", at: new Date().toISOString() }
-        }));
-        this.memories = store.load("erinnerungen", () => []);
-    }
+export class Soul {
+    // state.data ist der aktuelle Stand und kann nach jedem Speichern ein neues Objekt sein
+    constructor(state) { this.state = state; }
+    get soul() { return this.state.data.seele; }
+    get memories() { return this.state.data.erinnerungen; }
 
     // Gefühle verblassen: nach einem Tag ist die Hälfte des Ausschlags weg
     mood() {
@@ -34,44 +20,31 @@ class Soul {
 
     feel(step, why) {
         const n = Math.max(-3, Math.min(3, Math.round(Number(step)) || 0));
-        if (!n) return;
-        this.soul.mood = { score: Math.max(15, Math.min(98, this.mood().score + n * 2)), why: clean(why, 120), at: new Date().toISOString() };
-        this.store.save("seele");
+        if (n) this.soul.mood = { score: Math.max(15, Math.min(98, this.mood().score + n * 2)), why: clean(why, 120), at: new Date().toISOString() };
     }
 
-    view() { return Object.assign({}, this.soul, { mood: this.mood() }); }
-
     update(p) {
-        const s = this.soul, list = (x) => [...new Set((Array.isArray(x) ? x : []).map((t) => clean(t, 40)).filter(Boolean))].slice(0, 30);
-        if (p.name !== undefined) { const n = clean(p.name, 40); if (!n) throw Object.assign(new Error("Ein Name muss sein."), { status: 400 }); s.name = n; }
-        for (const k of Object.keys(TEXTS)) {
-            if (typeof p[k] !== "string") continue;
-            const v = p[k].trim().slice(0, TEXTS[k]);
-            if (k in s) s[k] = v; else s.worldConcept[k] = v;
-        }
-        if (p.fixedCharacterTraits) s.fixedCharacterTraits = list(p.fixedCharacterTraits);
-        if (p.characterTraits) s.characterTraits = list(p.characterTraits);
-        this.store.save("seele");
+        if (!clean(p.name, 40)) throw Object.assign(new Error("Ein Name muss sein."), { friendly: true });
+        const s = { ...this.soul, ...p, worldConcept: { environment: p.environment, relationshipToHumans: p.relationshipToHumans }, mood: this.soul.mood, at: new Date().toISOString() };
+        this.state.data.seele = normalize({ seele: s }).seele;
     }
 
     remember(text, replaces) {
         const t = clean(text, 300);
         if (t.length < 5 || /passw(?:ort|örter)|\bpin\b|kreditkarte|\biban\b/i.test(t)) return null;
-        const old = this.memories.find((m) => m.id === replaces);
-        if (!old && this.memories.some((m) => same(m.text) === same(t))) return null;
-        const now = new Date().toISOString();
+        const old = this.memories.find((m) => m.id === replaces), now = new Date().toISOString();
         if (old) Object.assign(old, { text: t, at: now });
         else {
-            if (this.memories.length >= MAX_MEMORIES) return null;
+            if (this.memories.length >= MAX_MEMORIES || this.memories.some((m) => same(m.text) === same(t))) return null;
             this.memories.push({ id: id(), at: now, text: t });
         }
-        this.store.save("erinnerungen");
         return t;
     }
 
     forget(ids) {
         const gone = this.memories.filter((m) => ids.includes(m.id));
-        if (gone.length) { this.memories = this.memories.filter((m) => !ids.includes(m.id)); this.store.save("erinnerungen", this.memories); }
+        for (const m of gone) this.state.data.weg[m.id] = new Date().toISOString();
+        this.state.data.erinnerungen = this.memories.filter((m) => !ids.includes(m.id));
         return gone;
     }
 
@@ -107,5 +80,3 @@ class Soul {
         ].join("\n");
     }
 }
-
-module.exports = { Soul, clean, id };

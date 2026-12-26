@@ -1,7 +1,7 @@
-# Schlüssel, Gedächtnis und Gespräche gehören nie ins Projekt
-data/
+# Gedächtnis, Gespräche und Schlüssel gehören nie ins Projekt
+Artemis-*.json
+artemis-*.json
 .env*
 *.key
-artemis-sicherung-*.json
 node_modules/
 .DS_Store

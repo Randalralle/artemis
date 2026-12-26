@@ -1,10 +1,8 @@
 {
   "name": "artemis",
-  "version": "0.2.0",
-  "description": "Eine KI mit Seele, Gedächtnis und eigener Weboberfläche",
+  "version": "0.3.0",
+  "description": "Eine KI mit Seele und Gedächtnis als Web-App",
   "private": true,
-  "type": "commonjs",
-  "main": "server.js",
-  "engines": { "node": ">=20" },
-  "scripts": { "start": "node server.js", "test": "node --test" }
+  "type": "module",
+  "scripts": { "test": "node --test" }
 }

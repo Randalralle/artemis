@@ -6,31 +6,22 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
 <title>Artemis</title>
-<link rel="manifest" href="/app.webmanifest">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.png">
-<link rel="stylesheet" href="/app.css">
-<script src="/app.js" defer></script>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="js/app.js"></script>
 </head>
 <body>
-<main id="gate" hidden>
-  <div class="orb big" aria-hidden="true"></div>
-  <h1 id="gateTitle"></h1>
-  <p id="gateText"></p>
-  <form id="gateForm">
-    <label id="codeRow">Einrichtungscode<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label>
-    <label>Passwort<input id="pass" type="password" required maxlength="200"></label>
-    <button class="main" type="submit">Weiter</button>
-    <p class="error" id="gateError" role="alert"></p>
-  </form>
-</main>
-
 <div id="app" hidden>
   <header><div class="orb" id="orb" aria-hidden="true"></div><div><h1 id="name"></h1><p id="mood"></p></div></header>
 
   <section id="chat" class="view">
     <div id="log" role="log" aria-live="polite"></div>
+    <div id="remind" hidden><span></span><button type="button"></button></div>
     <form id="send">
       <textarea id="text" rows="1" maxlength="8000" placeholder="Nachricht" aria-label="Nachricht"></textarea>
       <button class="round" type="submit" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
@@ -61,6 +52,7 @@
 
   <section id="settings" class="view" hidden>
     <h2>Einstellungen</h2>
+    <p id="homeHint" class="card" hidden>Leg Artemis zuerst auf deinen Home-Bildschirm: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Öffne es danach von dort und trag erst dann den Schlüssel ein. Die App dort hat ein eigenes Gedächtnis.</p>
     <form id="keyForm">
       <h3>Gemini</h3>
       <p class="hint" id="keyState"></p>
@@ -69,18 +61,34 @@
       <button type="submit">Schlüssel speichern</button>
       <label>Modell<select id="model"></select></label>
     </form>
-    <form id="passForm">
-      <h3>Passwort ändern</h3>
-      <label>Bisheriges Passwort<input id="oldPass" type="password" autocomplete="current-password" required></label>
-      <label>Neues Passwort<input id="newPass" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
-      <button type="submit">Passwort ändern</button>
-      <p class="hint">Alle anderen Geräte werden dabei abgemeldet.</p>
+
+    <h3>Google Drive</h3>
+    <p class="hint" id="driveState"></p>
+    <form id="driveForm">
+      <details>
+        <summary>Einmalig einrichten</summary>
+        <ol>
+          <li>Öffne die <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Google Drive API</a>, wähle oben ein Projekt und tippe auf „Aktivieren“.</li>
+          <li>Öffne die <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">Google Auth Platform</a> und tippe auf „Erste Schritte“. Name: Artemis, Zielgruppe: Extern, dazu deine E-Mail-Adresse.</li>
+          <li>Tippe unter „Zielgruppe“ auf „App veröffentlichen“. Geht das nicht, trag dich dort als Testnutzer ein.</li>
+          <li>Lege unter „Clients“ einen Client an. Typ: Webanwendung. Füge bei „Autorisierte Weiterleitungs-URIs“ diese Adresse ein:<br><code id="home"></code> <button id="copyHome" type="button">Kopieren</button></li>
+          <li>Kopiere die Client-ID und füge sie hier ein. Den „Clientschlüssel“ brauchst du nicht.</li>
+        </ol>
+      </details>
+      <label>Client-ID<input id="client" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" placeholder="….apps.googleusercontent.com"></label>
+      <button type="submit" id="driveOn">Mit Google Drive verbinden</button>
     </form>
-    <h3>Deine Daten</h3>
-    <a class="button" href="/api/backup" download>Sicherung herunterladen</a>
-    <p class="hint">Enthält Seele, Gedächtnis und Gespräche, aber weder Schlüssel noch Passwort. Heb sie privat auf.</p>
+    <button id="driveNow" type="button">Jetzt abgleichen</button>
+    <button id="driveOff" type="button">Verbindung trennen</button>
+
+    <h3>Sicherung als Datei</h3>
+    <button id="backup" type="button">Sicherung speichern</button>
+    <button id="restore" type="button">Sicherung einspielen</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <p class="hint">Enthält Seele, Gedächtnis und Gespräche, aber nicht den Gemini-Schlüssel. Heb sie privat auf. Eine Sicherung vom Raspberry Pi passt auch.</p>
+
+    <h3>Gespräch</h3>
     <button id="clear" type="button">Gespräch löschen</button>
-    <button id="logout" type="button">Abmelden</button>
     <p class="hint" id="version"></p>
   </section>
 
