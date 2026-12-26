@@ -22,7 +22,7 @@ import { askJson, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.18.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.18.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -537,6 +537,8 @@ $("copyWidget").onclick = () => run(null, async () => { if (!widgetCode) throw f
 $("sendWidget").onclick = () => run(null, async () => {
     const g = state.data.gedanken.slice(-8).reverse().map((x) => (x.text.length > 220 ? x.text.slice(0, 219) + "…" : x.text)); if (!g.length) throw fail("Es gibt noch keine Gedanken.");
     location.href = "scriptable:///run/Artemis?" + ["gedanken=" + encodeURIComponent(JSON.stringify(g)), "name=" + encodeURIComponent(soul.soul.name)].join("&");
+    // Ob Scriptable fehlt, verrät das iPhone nicht. Bleibt Artemis sichtbar, helfen die Schritte weiter.
+    setTimeout(() => { if (document.hidden) return; $("widgetHelp").open = true; toast("Meldet das iPhone eine ungültige Adresse? Dann fehlt Scriptable. Die Schritte stehen unter Einrichten."); }, 1500);
 });
 $("driveForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { const c = $("client").value.trim(); if (!drive.validClient(c)) throw fail("Eine Client-ID endet auf „.apps.googleusercontent.com“."); await login(c, false); }); };
 $("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(local.drive)) return login(local.drive.client, true); await sync(); await world.calendar(true); worldView(); toast("Mit Google Drive abgeglichen"); });
