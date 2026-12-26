@@ -7,13 +7,14 @@ import { Inner } from "./inner.js";
 import { World } from "./world.js";
 import { Voice } from "./voice.js";
 import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
-import { Transit, radio, songs } from "./tools.js";
+import { Transit } from "./tools.js";
+import { Music, stored } from "./music.js";
 import { Player } from "./player.js";
 import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.6.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.7.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -28,7 +29,7 @@ const inner = new Inner(state, mind, { save, run, el, $, talkAbout: (t) => { sho
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
 const look = () => {
     const o = local.optik || {}, has = (list, v, or) => (Object.hasOwn(list, v) ? v : or);
-    return { grund: has(BACKS, o.grund, "wechsel"), uhr: has(CLOCKS, o.uhr, "ring"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: Math.max(70, Math.min(130, Number(o.groesse) || 100)), tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
+    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: Math.max(70, Math.min(130, Number(o.groesse) || 100)), tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
 };
 const paintOf = (c) => COLORS[c] || c;
 function applyLook() {
@@ -36,9 +37,13 @@ function applyLook() {
     s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]);
     document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name);
 }
-const speech = () => ({ lesen: "sprache", stimme: "", tempo: 1, weiter: false, ...local.sprache });
+// Früher war die Gerätestimme Standard und als leer gespeichert. Leer heißt jetzt: natürliche Stimme.
+const NATURAL = "gemini:Sulafat";
+let spokenTurn = false;
+const speech = () => ({ lesen: "sprache", stimme: NATURAL, tempo: 1, weiter: false, ...local.sprache, ...(local.sprache && !local.sprache.stimme ? { stimme: NATURAL } : {}) });
 const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
-const player = new Player({ $, el, toast, changed: () => {} });
+const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { if (current() === "music") tunes.draw(); },
+    help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
 const transit = new Transit((quiet) => world.here(quiet), () => local.halt || null);
 // ---- Fähigkeiten, die Artemis im Gespräch und die Startseite nutzen
 async function news(about) {
@@ -46,22 +51,20 @@ async function news(about) {
     const zeilen = r.text.split("\n").map((x) => x.trim()).filter((x) => /^[-•*]|^\d+\./.test(x)).map((x) => x.replace(/^([-•*]+|\d+\.)\s*/, "").replace(/\*\*/g, "").replace(/\s*\[[\d, ]+\]/g, "").slice(0, 300)).slice(0, 8);
     return { ...r, zeilen: zeilen.length ? zeilen : [r.text.slice(0, 600)] };
 }
-async function music(kind, text) {
-    const list = kind === "radio" || !(text || "").trim() ? await radio(text) : await songs(local.drive, text);
-    player.start(list); return `Musik: ${list[0].titel}`;
-}
+const tunes = new Music({ $, el, run, toast, player, cfg: player.cfg, keep: player.keep, search: (q) => search(local, q) });
 chat.tools = {
     changed: () => { paint(); home.draw(); },
+    loud: () => speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
     design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS)].join(", "),
     look: async (kind, text, goal) => (kind === "suche" ? search(local, text) : kind === "nachrichten" ? news(text) : kind === "abfahrten" ? { text: Transit.text(await transit.departures(text)) } : { text: await transit.route(text, goal) }),
     act: async (kind, text) => {
-        if (kind === "musik" || kind === "radio") return music(kind, text);
+        if (kind === "musik" || kind === "radio") return tunes.play(kind, text);
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
         const w = text.toLowerCase().split(/[^a-zäöüß-]+/), o = {}; for (const [k, list] of [["farbe", COLORS], ["grund", BACKS], ["uhr", CLOCKS], ["schrift", FONTS], ["zeichen", SYMBOLS]]) { const hit = Object.keys(list).find((x) => w.includes(x)); if (hit) o[k] = hit; }
         if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
     }
 };
-const home = new Home({ $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, music, fetch: (p) => (p === "abfahrten" ? transit.departures("") : news("")), about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+const home = new Home({ $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, fetch: (p) => (p === "abfahrten" ? transit.departures("") : news("")), about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
 soul.world = () => world.lines(); mind.weather = () => world.weatherLine();
 mind.changed = () => { paint(); inner.draw(); home.draw(); };
 const refresh = () => (document.hidden || !navigator.onLine ? undefined : world.refresh().then(() => { home.draw(); if (current() === "settings") worldView(); }));
@@ -107,8 +110,8 @@ async function converse() {
     if (voice.state) { if (voice.stop) voice.stop(); return; }
     if (chat.busy) return;
     if (!local.apiKey) { show("settings"); throw fail("Trag zuerst deinen Gemini-Schlüssel ein."); }
-    voice.unlock(); player.unlock(); player.hush(true);
-    try { await turns(); } finally { player.hush(false); }
+    voice.unlock(); player.unlock(); player.hush(true); spokenTurn = true;
+    try { await turns(); } finally { spokenTurn = false; player.hush(false); }
 }
 async function turns() {
     for (;;) {
@@ -129,23 +132,24 @@ async function answered(spoken) {
     if (chat.error || !last || last.who !== "es") { home.said(""); if (current() === "home" && chat.error) toast(chat.error.text); return false; }
     if (spoken) home.said(last.text);
     const s = speech();
-    if (s.lesen === "immer" || (s.lesen === "sprache" && spoken)) return speakUp(last.text);
+    if (s.lesen === "immer" || (s.lesen === "sprache" && spoken)) return speakUp(last.text, chat.spoken);
     return true;
 }
 let noted = 0;
-async function speakUp(text) {
-    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7), manner = { "bedrückt": "leise und etwas bedrückt", "nachdenklich": "nachdenklich und langsam", "ruhig": "ruhig und warm", "ausgeglichen": "warm und natürlich, wie im Gespräch mit einem Freund", "fröhlich": "fröhlich und lebendig" }[soul.mood().label];
+async function speakUp(text, acted) {
+    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7), manner = { "bedrückt": "leise, langsamer und ein wenig bedrückt", "nachdenklich": "nachdenklich und langsam", "ruhig": "ruhig und warm", "ausgeglichen": "warm, zugewandt und entspannt", "fröhlich": "fröhlich, mit einem hörbaren Lächeln" }[soul.mood().label];
     player.hush(true);
-    try { return await voice.speak(text, s, v ? (t) => say(local, t, v, manner) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
+    try { return await voice.speak((v && acted) || text, s, v ? (t) => say(local, t, v, manner) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
 }
 
 function show(view) {
-    $("app").classList.toggle("start", view === "home");
+    $("app").classList.toggle("start", view === "home"); $("app").dataset.view = view;
     $("toast").classList.remove("on");
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== view;
-    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" ? "inner" : view));
+    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" || view === "memory" ? "inner" : view));
     if (view === "chat") { sign = ""; paint(true); }
     if (view === "home") home.draw();
+    if (view === "music") { tunes.draw(); player.draw(); }
     if (view === "inner") inner.draw(true);
     if (view === "memory") memories();
     if (view === "soul" && !soulDirty) fillSoul(soul.soul);
@@ -191,7 +195,7 @@ function autoSync() { if (drive.linked(local.drive) && navigator.onLine) return 
 // Führt kurz zu Google und wieder zurück
 async function login(client, silent, more) {
     const same = local.drive && local.drive.client === client, d = { ...(same ? local.drive : {}), client }, key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const extra = { kal: Boolean(d.kal), yt: Boolean(d.yt), ...more };
+    const extra = { kal: Boolean(d.kal), ...more };
     await setLocal({ drive: d, anmeldung: { key, silent: Boolean(silent && d.mail), extra, more: more || {} } });
     location.assign(drive.loginUrl(d, HOME, key, silent && d.mail, extra));
 }
@@ -202,9 +206,9 @@ async function returned() {
     await setLocal({ anmeldung: null });
     const ex = (wait && wait.extra) || {}, more = (wait && wait.more) || {};
     if (r.token) {
-        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(ex.kal), yt: r.yt && Boolean(ex.yt) } });
+        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(ex.kal) } });
         if (!local.drive.mail) await setLocal({ drive: { ...local.drive, mail: await drive.mail(local.drive).catch(() => "") } });
-        return run(null, async () => { await sync(); if ((more.kal && !r.kal) || (more.yt && !r.yt)) throw fail(`Es fehlt noch das Häkchen für ${more.kal ? "den Kalender" : "YouTube"}. Verbinde bitte noch einmal.`); await world.calendar(true); home.draw(); toast(more.kal || more.yt ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
+        return run(null, async () => { await sync(); if (more.kal && !r.kal) throw fail("Es fehlt noch das Häkchen für den Kalender. Verbinde ihn bitte noch einmal."); await world.calendar(true); home.draw(); toast(more.kal ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
     }
     // Ohne Rückfrage ging es nicht, also einmal mit
     if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false, more);
@@ -245,8 +249,6 @@ function worldView() {
     $("weatherOn").textContent = w ? "Standort erneuern" : "Standort benutzen"; $("weatherOff").hidden = !w;
     $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an Gemini mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
     $("calSetup").hidden = $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k;
-    const y = d && d.yt; $("ytState").textContent = y ? "Verbunden. Sag zum Beispiel „Spiel etwas von Debussy“. Google erlaubt etwa 100 Suchen am Tag." : d && d.client ? "Damit spielt Artemis einzelne Lieder mit Warteschlange. Radio geht auch ohne." : "Verbinde zuerst Google Drive weiter unten. Radio geht auch ohne.";
-    $("ytSetup").hidden = $("ytOn").hidden = Boolean(y); $("ytOn").disabled = !(d && d.client); $("ytOff").hidden = !y;
     $("stopState").textContent = local.halt ? `Deine Haltestelle: ${local.halt.name}.` : "Ohne eigene Haltestelle nimmt Artemis die nächste an deinem Standort."; $("stopOff").hidden = !local.halt;
 }
 function lookView() {
@@ -258,7 +260,7 @@ function lookView() {
     for (const i of $("modules").querySelectorAll("input")) i.checked = o.zeigen[i.dataset.teil];
     symbol($("lookDemo").firstElementChild, o.zeichen, soul.soul.name); $("lookDemo").lastElementChild.textContent = "12:45";
     for (const b of $("colors").children) b.setAttribute("aria-pressed", b.dataset.color === o.farbe);
-    v.stimme.replaceChildren(...[["Vom Gerät", [["Automatisch", ""], ...voice.voices.map((x) => [x.name, x.voiceURI])]], ["Natürlich, von Gemini", Object.entries(VOICES).map(([k, n]) => [n, "gemini:" + k])]].map(([n, l]) => { const g = document.createElement("optgroup"); g.label = n; g.append(...l.map((x) => new Option(...x))); return g; })); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "";
+    v.stimme.replaceChildren(...[["Natürlich, von Gemini", Object.entries(VOICES).map(([k, n]) => [n, "gemini:" + k])], ["Vom Gerät", [["Automatisch", "geraet"], ...voice.voices.map((x) => [x.name, x.voiceURI])]]].map(([n, l]) => { const g = document.createElement("optgroup"); g.label = n; g.append(...l.map((x) => new Option(...x))); return g; })); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "geraet";
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
 }
 function redraw() { paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
@@ -294,7 +296,7 @@ $("model").onchange = () => run(null, async () => { await setLocal({ model: $("m
 $("copyHome").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(HOME); toast("Kopiert"); } catch (e) { throw fail("Halte den Finger auf die Adresse und kopiere sie von Hand."); } });
 for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], k));
 for (const k in CLOCKS) $("lookForm").elements.uhr.append(new Option(CLOCKS[k], k));
-const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), ...o } }); applyLook(); lookView(); home.draw(); });
+const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), ...o, stand: 1 } }); applyLook(); lookView(); home.draw(); });
 for (const k in COLORS) { const b = el("button"); b.type = "button"; b.dataset.color = k; b.style.background = COLORS[k]; b.setAttribute("aria-label", "Farbe " + ({ tuerkis: "Türkis" }[k] || k)); b.onclick = () => saveLook({ farbe: k }); $("colors").append(b); }
 for (const [box, list, key] of [["fonts", FONTS, "schrift"], ["symbols", SYMBOLS, "zeichen"]]) for (const k in list) {
     const b = el("button"), top = key === "schrift" ? el("b", "", "12:45") : el("i", "orb"); if (key === "schrift") top.style.fontFamily = `"Z ${list[k]}"`;
@@ -307,8 +309,6 @@ $("stopForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () 
     $("stopList").replaceChildren(...list.map((x) => { const b = el("button", "", x.ort && !x.name.includes(x.ort) ? `${x.name}, ${x.ort}` : x.name); b.type = "button"; b.onclick = () => run(b, async () => { await setLocal({ halt: { id: x.id, name: x.name, lat: x.lat, lon: x.lon } }); $("stopText").value = ""; $("stopList").replaceChildren(); home.data = {}; worldView(); }); return b; }));
 }); };
 $("stopOff").onclick = (e) => run(e.target, async () => { await setLocal({ halt: null }); home.data = {}; worldView(); });
-$("ytOn").onclick = (e) => run(e.target, () => login(local.drive.client, false, { yt: true }));
-$("ytOff").onclick = (e) => run(e.target, async () => { await setLocal({ drive: { ...local.drive, yt: false } }); worldView(); });
 $("voiceForm").onchange = () => run(null, async () => { const f = $("voiceForm").elements; await setLocal({ sprache: { lesen: f.lesen.value, stimme: f.stimme.value, tempo: Number(f.tempo.value) || 1, weiter: f.weiter.checked } }); });
 $("lookForm").onsubmit = $("voiceForm").onsubmit = (e) => e.preventDefault();
 $("voiceTest").onclick = () => run(null, () => { voice.unlock(); return speakUp(`Hallo, ich bin ${soul.soul.name}. So klinge ich.`); });
@@ -357,10 +357,12 @@ addEventListener("online", autoSync);
 (async function start() {
     try { state.data = await loadData(); local = await changeLocal({}); }
     catch (e) { console.error(e); toast("Artemis kann auf diesem Gerät nichts speichern. Ist der private Modus an?"); }
+    // Einmalig auf die schlichte Startseite umstellen, danach gilt wieder die eigene Wahl
+    if (local.optik && !local.optik.stand) await setLocal({ optik: { ...local.optik, grund: "flecken", uhr: "schlicht", stand: 1 } });
     applyLook(); $("app").hidden = false;
     const page = new URLSearchParams(location.search).get("seite");
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
-    show(!local.apiKey ? "settings" : ["chat", "inner"].includes(page) ? page : "home");
+    show(!local.apiKey ? "settings" : ["chat", "inner", "music"].includes(page) ? page : "home");
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     if (location.hash) await returned(); else await autoSync();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

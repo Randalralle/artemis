@@ -3,8 +3,8 @@ import { clean } from "./data.js";
 import { sky, icon, forecastDay } from "./world.js";
 import { departed } from "./tools.js";
 import { symbol } from "./look.js";
-export const BACKS = { wechsel: "Jeden Tag anders", nordlicht: "Nordlicht", wellen: "Wellen", sterne: "Sterne", ruhig: "Ruhig" }, CLOCKS = { ring: "Mit Tagesring", schlicht: "Schlicht" };
-export const PARTS = { wetter: "Wetter", termine: "Termine", laune: "Laune", nachrichten: "Nachrichten", abfahrten: "Abfahrten", musik: "Musik", gedanken: "Gedanken" };
+export const BACKS = { flecken: "Farbflecken", wechsel: "Jeden Tag anders", nordlicht: "Nordlicht", wellen: "Wellen", sterne: "Sterne", ruhig: "Ruhig" }, CLOCKS = { ring: "Mit Tagesring", schlicht: "Schlicht" };
+export const PARTS = { wetter: "Wetter", termine: "Termine", laune: "Laune", nachrichten: "Nachrichten", abfahrten: "Abfahrten", gedanken: "Gedanken" };
 export const COLORS = { rosa: "#ff8ec6", lime: "#c5e67a", tuerkis: "#78d9c6", blau: "#8ab4f8", flieder: "#c5a3f5", gold: "#fdd663", rot: "#ff6b6b", weiss: "#f4f3f6" };
 const NS = "http://www.w3.org/2000/svg", svg = (tag, a, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
 const two = (n) => String(n).padStart(2, "0"), RING = ["#f28bb8", "#c5a3f5", "#8ab4f8", "#78d9c6"];
@@ -24,6 +24,7 @@ export class Home {
         $("voiceWave").append(...[["#f28bb8", 34, 2], ["#8ab4f8", 26, 3], ["#8d6bd6", 18, 4]].map(([c, a, k]) => svg("path", { d: wave(100, a, k), fill: "none", stroke: c, "stroke-width": 1.6 })));
         for (const b of $("home").querySelectorAll("[data-panel]")) b.onclick = () => this.toggle(b.dataset.panel);
         $("homeThought").onclick = () => this.show(this.reply ? "chat" : "inner");
+        $("homeMoreBtn").onclick = () => { const on = $("homeMore").hidden; $("homeMore").hidden = !on; $("homeMoreBtn").setAttribute("aria-expanded", on); if (!on && this.panel) this.toggle(this.panel); };
         setInterval(() => { if (this.on && !document.hidden) { this.spot++; this.thought(); } }, 25000);
         setInterval(() => { if (this.on && !document.hidden) this.clock(); }, 1000);
     }
@@ -47,7 +48,7 @@ export class Home {
     panelView() {
         const { $, el, world } = this, p = this.panel, box = $("homePanel"), d = this.data[p], minute = Math.floor(Date.now() / 60000);
         for (const b of $("home").querySelectorAll("[data-panel]")) b.setAttribute("aria-expanded", b.dataset.panel === p);
-        const m = this.soul.mood(), sign = JSON.stringify([p, this.loading, d, p === "musik" ? 0 : minute, p === "wetter" ? world.days : p === "termine" ? world.events : 0, p === "laune" ? [m, this.state.data.launen.length] : 0]);
+        const m = this.soul.mood(), sign = JSON.stringify([p, this.loading, d, minute, p === "wetter" ? world.days : p === "termine" ? world.events : 0, p === "laune" ? [m, this.state.data.launen.length] : 0]);
         if (this.signs.p === sign) return; this.signs.p = sign;
         const list = (rows) => { const u = el("ul"); u.append(...rows); return u; }, out = [], hint = (x) => el("p", "hint", x), again = () => { const b = el("button", "pick", "Neu laden"); b.type = "button"; b.onclick = () => this.load(p, true); return b; };
         if (!p) { box.replaceChildren(); box.hidden = true; return; }
@@ -56,11 +57,7 @@ export class Home {
             const c = hint("Wetterdaten von "), a = el("a", "", "Open-Meteo"); a.href = "https://open-meteo.com/"; a.target = "_blank"; a.rel = "noopener noreferrer"; c.append(a); out.push(c);
         } else if (p === "termine") out.push(list(world.events.slice(0, 12).map((x) => this.row(x.titel, `${world.day(x)}, ${world.time(x)}`))));
         else if (p === "laune") out.push(...moodView(el, m, this.state.data.launen.slice(-5).reverse()));
-        else if (p === "musik") {
-            const f = el("form"), i = el("input"), row = el("div"); i.placeholder = "Lied, Interpret oder Sender"; i.setAttribute("aria-label", i.placeholder); i.maxLength = 100; i.enterKeyHint = "search";
-            for (const [n, k] of [["Lied", "musik"], ["Radio", "radio"]]) { const b = el("button", "", n); b.value = k; row.append(b); }
-            f.append(i, row); f.onsubmit = (e) => { e.preventDefault(); this.run(e.submitter, async () => { this.toast(await this.music(e.submitter ? e.submitter.value : "musik", i.value)); }); }; out.push(f);
-        } else if (this.loading === p) out.push(hint(p === "nachrichten" ? "Artemis sieht nach …" : "Fragt den Fahrplan …"));
+        else if (this.loading === p) out.push(hint(p === "nachrichten" ? "Artemis sieht nach …" : "Fragt den Fahrplan …"));
         else if (d && d.error) out.push(hint(d.error), again());
         else if (p === "abfahrten" && d) {
             const v = d.value; out.push(el("h3", "", v.name));
@@ -82,10 +79,12 @@ export class Home {
     }
 
     background() {
-        const all = Object.keys(BACKS).slice(1, 4), c = this.cfg(), d = new Date(), b = c.grund === "wechsel" ? all[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % 3] : c.grund;
+        const all = ["nordlicht", "wellen", "sterne"], c = this.cfg(), d = new Date(), b = c.grund === "wechsel" ? all[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) % 3] : c.grund;
         if (this.signs.b === b) return;
         this.signs.b = b;
         const box = this.$("homeBack"); box.className = "b-" + b; box.replaceChildren();
+        // Vier weiche Flecken am Rand, jeden Tag in anderer Farbfolge. Die Mitte bleibt dunkel.
+        if (b === "flecken") { const day = Math.floor(Date.now() / 86400000); box.append(...[0, 1, 2, 3].map((i) => this.el("i", `p${i} f${(day + i) % 5}`))); }
         if (b === "nordlicht") box.append(...[0, 1, 2].map(() => this.el("i")));
         if (b === "wellen") box.append(...[["#5c6b8f", 70, 22, 1], ["#3f6f73", 96, 18, 2], ["#6b5a8e", 120, 14, 1]].map(([f, h, a, k]) => svg("svg", { viewBox: "0 0 800 200", preserveAspectRatio: "none" }, svg("path", { d: wave(h, a, k, true), fill: f }))));
         if (b === "sterne") box.append(...[0, 1].map((j) => svg("svg", { viewBox: "0 0 400 800", preserveAspectRatio: "xMidYMid slice" }, ...Array.from({ length: 45 }, () => svg("circle", { cx: (Math.random() * 400).toFixed(0), cy: (Math.random() * 800).toFixed(0), r: (0.5 + Math.random() * 1.1).toFixed(1), fill: RING[Math.floor(Math.random() * 8)] || "#fff" })))));

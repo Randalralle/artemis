@@ -10,6 +10,7 @@ export function wav(f) {
 }
 export function base64(u) { let s = ""; for (let i = 0; i < u.length; i += 8190) s += btoa(String.fromCharCode(...u.subarray(i, i + 8190))); return s; }
 // Kurze Stücke, denn sehr lange Texte brechen manche Geräte ab
+export const plain = (t) => String(t).replace(/\s*\[[^\]\d]{2,40}\]\s*/g, " ").trim();
 export function pieces(text) {
     const out = [];
     for (const s of String(text).replace(/[*#_`]/g, "").replace(/https?:\S+/g, "Link").match(/[^.!?…\n]+[.!?…]*\s*/g) || []) {
@@ -32,8 +33,8 @@ export class Voice {
     }
 
     // Spielt die Aufnahme von Gemini: rohe 16-Bit-Töne
-    async play({ data, rate }) {
-        const raw = atob(data), n = raw.length >> 1, ctx = this.out; if (!n) return;
+    async play({ raw, rate }) {
+        const n = raw.length >> 1, ctx = this.out; if (!n) return;
         await Promise.race([ctx.resume(), new Promise((ok) => setTimeout(ok, 1500))]); if (ctx.state !== "running") throw fail("Der Ton ist gesperrt.");
         const b = ctx.createBuffer(1, n, rate), f = b.getChannelData(0), an = ctx.createAnalyser(), v = new Float32Array(an.fftSize = 512), s = ctx.createBufferSource();
         for (let i = 0; i < n; i++) f[i] = (((raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8)) << 16) >> 16) / 32768;
@@ -94,7 +95,7 @@ export class Voice {
                 }
             } catch (e) { if (!e.friendly) console.error(e); if (note) note(e); }
             if (!window.speechSynthesis) rest = [];
-            for (const p of rest) {
+            for (const p of rest.map(plain).filter((x) => /[\p{L}\p{N}]/u.test(x))) {
                 if (!go) break;
                 await new Promise((ok) => {
                     const u = this.u = new SpeechSynthesisUtterance(p); u.lang = "de-DE"; if (voice) u.voice = voice; u.rate = tempo || 1;

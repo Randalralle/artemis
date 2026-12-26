@@ -66,11 +66,45 @@ export const search = (cfg, question) => chain(cfg, mine(cfg), { system_instruct
 // Natürliche Stimme. Welches Sprachmodell es gerade gibt, sagt Gemini selbst.
 let voices;
 export const VOICES = { Aoede: "Aoede, luftig", Leda: "Leda, jugendlich", Kore: "Kore, fest", Zephyr: "Zephyr, hell", Sulafat: "Sulafat, warm", Achernar: "Achernar, sanft", Vindemiatrix: "Vindemiatrix, behutsam", Puck: "Puck, munter", Charon: "Charon, sachlich", Enceladus: "Enceladus, hauchig", Umbriel: "Umbriel, gelassen", Algieba: "Algieba, weich" };
+async function speakers(cfg) {
+    if (voices) return voices;
+    const all = ((await call(cfg, "/models?pageSize=200", null, 15000)).models || []).map((m) => ({ n: String(m.name).replace(/^models\//, ""), live: (m.supportedGenerationMethods || []).includes("bidiGenerateContent") }));
+    const nr = (n) => Number((/\d+(\.\d+)?/.exec(n) || [0])[0]), newest = (l) => l.map((m) => m.n).sort((a, b) => nr(b) - nr(a) || b.localeCompare(a));
+    voices = { tts: newest(all.filter((m) => /tts/.test(m.n) && !m.live)).sort((a, b) => /flash/.test(b) - /flash/.test(a)).slice(0, 3), live: newest(all.filter((m) => m.live && !/translat|tts|image|robot/.test(m.n))).slice(0, 2) };
+    return voices;
+}
+const pause = { tts: 0, live: 0 };
+const config = (voice) => ({ responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] ? voice : "Sulafat" } } } });
+const STAGE = (manner) => `Du bist eine vertraute Freundesstimme, kein Nachrichtensprecher. Es klingt wie ein echtes Gespräch in einem ruhigen Zimmer: ${manner}. Natürliche Satzmelodie, wechselndes Tempo, kleine Atempausen, einzelne Wörter weich betont, nie leiernd oder werbend. Akzentfreies Deutsch.`;
+
+// Erst die Vorlesestimme, dann die Gesprächsstimme. Ist ein Limit erreicht, wird sie eine Stunde lang nicht mehr gefragt.
 export async function say(cfg, text, voice, manner) {
-    if (!voices) voices = ((await call(cfg, "/models?pageSize=200", null, 15000)).models || []).map((m) => String(m.name).replace(/^models\//, "")).filter((n) => /tts/.test(n)).sort((a, b) => /flash/.test(b) - /flash/.test(a) || (a < b ? 1 : -1)).slice(0, 3);
-    if (!voices.length) { voices = null; throw fail("Gemini bietet gerade keine natürliche Stimme an.", 404); }
-    return chain(cfg, voices, { contents: [{ role: "user", parts: [{ text: `Sprich ${manner} auf Deutsch: ${text}` }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] ? voice : "Aoede" } } } } }, (parts) => {
+    const list = await speakers(cfg), ways = [["tts", () => chain(cfg, list.tts, { contents: [{ role: "user", parts: [{ text: `${STAGE(manner)} Angaben in eckigen Klammern spielst du, statt sie vorzulesen. Sprich genau diesen Text:\n\n${text}` }] }], generationConfig: config(voice) }, (parts) => {
         const d = parts.map((p) => p.inlineData).find((x) => x && x.data);
-        return d ? { data: d.data, rate: Number((/rate=(\d+)/.exec(d.mimeType) || [])[1]) || 24000 } : null;
-    }, 30000);
+        return d ? { raw: atob(d.data), rate: Number((/rate=(\d+)/.exec(d.mimeType) || [])[1]) || 24000 } : null;
+    }, 30000)], ["live", () => live(cfg, list.live[0], text.replace(/\s*\[[^\]]*\]\s*/g, " "), voice, manner)]];
+    let first;
+    for (const [k, job] of ways) {
+        if (!list[k].length || Date.now() < pause[k]) continue;
+        try { return await job(); } catch (e) { first = first || e; if (e.status === 429) pause[k] = Date.now() + 3600000; else if (e.status === 0) throw e; else pause[k] = Date.now() + 300000; }
+    }
+    throw first || fail("Die natürliche Stimme macht gerade Pause.", 429);
+}
+// Gesprächsstimme über eine kurze Direktverbindung
+function live(cfg, model, text, voice, manner) {
+    return new Promise((ok, no) => {
+        const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(cfg.apiKey)}`), send = (m) => ws.send(JSON.stringify(m)), out = [];
+        let rate = 24000, over = false;
+        const end = (e) => { if (over) return; over = true; clearTimeout(t); try { ws.close(); } catch (x) { /* schon zu */ } if (!e && out.length) ok({ raw: out.join(""), rate }); else no(e || fail("Die Gesprächsstimme hat nicht geantwortet.", 1)); }, t = setTimeout(() => end(fail("Die Gesprächsstimme hat zu lange gebraucht.", 1)), 30000);
+        ws.onopen = () => send({ setup: { model: "models/" + model, generationConfig: config(voice), systemInstruction: { parts: [{ text: `${STAGE(manner)} Du bekommst einen Text. Sprich genau diesen Text, Wort für Wort. Antworte nicht darauf, füge nichts hinzu und lass nichts weg.` }] } } });
+        ws.onerror = () => end(fail("Die Gesprächsstimme ist nicht erreichbar.", 1));
+        ws.onclose = (e) => end(out.length && e.code === 1000 ? null : fail("Die Gesprächsstimme hat aufgelegt.", /quota|exhausted|limit/i.test(e.reason) ? 429 : 1));
+        ws.onmessage = async (e) => {
+            let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()); } catch (x) { return; }
+            if (m.setupComplete) return send({ realtimeInput: { text: `Sprich diesen Text: ${text}` } });
+            const c = m.serverContent; if (!c) return;
+            for (const p of (c.modelTurn && c.modelTurn.parts) || []) if (p.inlineData && p.inlineData.data) { out.push(atob(p.inlineData.data)); rate = Number((/rate=(\d+)/.exec(p.inlineData.mimeType) || [])[1]) || rate; }
+            if (c.turnComplete) end();
+        };
+    });
 }

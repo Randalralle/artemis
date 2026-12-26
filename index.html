@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Artemis</title>
 <link rel="manifest" href="app.webmanifest">
@@ -24,7 +24,8 @@
     <button id="homeClock" type="button" aria-label="Seelenbild zeigen"><svg id="dayRing" viewBox="0 0 300 300" aria-hidden="true"></svg><span id="homeTime"></span><span id="homeDate"></span></button>
     <button id="talk" type="button"><i class="orb"></i><span><b id="homeName"></b><span id="homeState" role="status"></span></span></button>
     <div id="homeInfo"><button id="homeWeather" type="button" data-panel="wetter" hidden></button><button id="homeEvents" type="button" data-panel="termine" hidden></button></div>
-    <div id="homeMore"><button type="button" data-panel="laune"></button><button type="button" data-panel="nachrichten">Nachrichten</button><button type="button" data-panel="abfahrten">Abfahrten</button><button type="button" data-panel="musik">Musik</button></div>
+    <button id="homeMoreBtn" type="button" aria-label="Mehr zeigen" aria-expanded="false"><i></i><i></i><i></i></button>
+    <div id="homeMore" hidden><button type="button" data-panel="laune"></button><button type="button" data-panel="nachrichten">Nachrichten</button><button type="button" data-panel="abfahrten">Abfahrten</button></div>
     <div id="homePanel" hidden></div>
     <button id="homeThought" type="button" hidden><p></p></button>
     <svg id="voiceWave" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -40,13 +41,25 @@
     </form>
   </section>
 
+  <section id="music" class="view" hidden>
+    <button id="musicRing" type="button" aria-label="Im Lied springen"><svg viewBox="0 0 248 248" aria-hidden="true"><circle cx="124" cy="124" r="120" fill="none" stroke="#26262b" stroke-width="3"/><circle id="musicArc" cx="124" cy="124" r="120" fill="none" class="arc" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 124 124)"/></svg><span id="musicTime">0:00</span><small id="musicTotal"></small></button>
+    <h2 id="musicTitle"></h2><p id="musicWho" class="hint center"></p>
+    <div id="musicKeys"></div>
+    <button id="queueToggle" type="button" hidden></button><ul id="queueList" class="songs" hidden></ul>
+    <form id="musicForm" class="row"><input id="musicText" type="search" maxlength="300" autocomplete="off" enterkeyhint="search" aria-label="Musik suchen"><button type="submit">Suchen</button></form>
+    <div id="musicKind" class="tabs" role="group" aria-label="Wonach suchen?"><button type="button" value="lied">Lieder</button><button type="button" value="liste">Playlists</button><button type="button" value="radio">Radio</button></div>
+    <div id="musicFoundBox" hidden><ul id="musicFound" class="songs"></ul></div>
+    <div id="musicTabs" class="tabs" role="group" aria-label="Gemerkte Musik"></div>
+    <ul id="musicList" class="songs"></ul>
+  </section>
+
   <section id="inner" class="view" hidden>
     <h2>Innenleben</h2>
     <button id="growBox" type="button" aria-label="Seelenbild im Vollbild zeigen"></button>
     <p class="hint center" id="growText"></p>
     <p class="hint center" id="mindState" role="status"></p>
     <form id="seedForm" class="row"><input id="seed" maxlength="300" placeholder="Einen Gedanken mitgeben" aria-label="Einen Gedanken mitgeben"><button type="submit">Denken</button></form>
-    <button data-view="soul" type="button">Seele bearbeiten</button>
+    <div class="row"><button data-view="memory" type="button">Gedächtnis</button><button data-view="soul" type="button">Seele bearbeiten</button></div>
     <details open><summary>Zufriedenheit</summary><div id="moodBox"></div></details>
     <details open><summary>Gedanken</summary><div id="listThoughts"></div></details>
     <details><summary>Träume</summary><div id="listDreams"></div></details>
@@ -122,7 +135,7 @@
     <details class="sec"><summary>Sprache</summary>
     <form id="voiceForm">
       <label>Antworten vorlesen<select name="lesen"><option value="sprache">Wenn ich gesprochen habe</option><option value="immer">Immer</option><option value="nie">Nie</option></select></label>
-      <label>Stimme<select name="stimme"></select><small>Natürliche Stimmen kommen von Gemini und klingen menschlicher. Sie brauchen je Antwort eine Anfrage und haben ein kleines Tageslimit. Danach liest das iPhone vor.</small></label>
+      <label>Stimme<select name="stimme"></select><small>Die natürlichen Stimmen kommen von Gemini und brauchen je Antwort eine Anfrage. Ist das Tageslimit erreicht, liest das iPhone vor.</small></label>
       <label>Sprechtempo der iPhone-Stimme<input type="range" name="tempo" min="0.7" max="1.4" step="0.1"></label>
       <label class="switch">Danach wieder zuhören<input type="checkbox" name="weiter"></label>
       <button id="voiceTest" type="button">Stimme anhören</button>
@@ -153,18 +166,6 @@
     <form id="stopForm" class="row"><input id="stopText" maxlength="100" placeholder="Haltestelle und Ort" aria-label="Haltestelle und Ort"><button type="submit">Suchen</button></form>
     <div id="stopList"></div>
     <button id="stopOff" type="button">Haltestelle entfernen</button>
-    </details>
-    <details class="sec"><summary>YouTube</summary>
-    <p class="hint" id="ytState"></p>
-    <details id="ytSetup">
-      <summary>Einmalig einrichten</summary>
-      <ol>
-        <li>Öffne die <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">YouTube Data API v3</a>, wähle oben dein Artemis-Projekt und tippe auf „Aktivieren“.</li>
-        <li>Komm zurück, tippe auf „YouTube verbinden“ und setz bei Google das Häkchen. Artemis sucht dort nur nach Musik.</li>
-      </ol>
-    </details>
-    <button id="ytOn" type="button">YouTube verbinden</button>
-    <button id="ytOff" type="button">YouTube trennen</button>
     </details>
     <details class="sec"><summary>Widget für den Home-Bildschirm</summary>
     <details id="widgetHelp">
@@ -213,18 +214,13 @@
     <p class="hint" id="version"></p>
   </section>
 
-  <div id="player" hidden>
-    <div id="video"></div>
-    <div id="playerRow"><i id="bars" aria-hidden="true"></i><p><b id="playerTitle"></b><small id="playerWho"></small></p></div>
-    <div id="playerKeys"></div>
-    <ul id="playerList" hidden></ul>
-  </div>
+  <div id="player" hidden><div id="video"></div><button id="playerInfo" type="button" data-view="music"><b id="playerTitle"></b><small id="playerWho"></small></button><div id="playerKeys"></div></div>
 
   <nav>
     <button data-view="home"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Start</button>
     <button data-view="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Gespräch</button>
+    <button data-view="music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>Musik</button>
     <button data-view="inner"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 14c-5 0-7-3-7-7 5 0 7 3 7 7M12 12c0-4 2-7 7-7 0 5-3 7-7 7"/></svg>Innenleben</button>
-    <button data-view="memory"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Gedächtnis</button>
     <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg>Mehr</button>
   </nav>
 </div>

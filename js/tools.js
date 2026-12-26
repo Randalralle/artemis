@@ -1,6 +1,5 @@
 // Fähigkeiten: Nachsehen im Internet, Bus und Bahn, Radio und YouTube. Artemis nutzt sie im Gespräch von selbst.
 import { clean } from "./data.js";
-import { googleCall, linked } from "./drive.js";
 const fail = (m) => Object.assign(new Error(m), { friendly: true }), BAHN = "https://api.transitous.org/api", RADIO = "https://de1.api.radio-browser.info/json/stations/search?";
 async function json(url, what) {
     let r; try { r = await fetch(url, { signal: AbortSignal.timeout(20000), referrerPolicy: "strict-origin-when-cross-origin" }); } catch (e) { throw fail(`${what} ist gerade nicht zu erreichen.`); }
@@ -52,12 +51,20 @@ export async function radio(text) {
     }
     throw fail(`Einen Radiosender zu „${t}“ habe ich nicht gefunden.`);
 }
-export async function songs(d, text) {
-    if (!d || !d.yt) throw fail("Für einzelne Lieder verbinde zuerst YouTube unter „Mehr“.");
-    if (!linked(d)) throw fail("Die Google-Anmeldung ist abgelaufen. Tippe unter „Mehr“ auf „Jetzt abgleichen“.");
-    const q = new URLSearchParams({ part: "snippet", type: "video", videoCategoryId: "10", videoEmbeddable: "true", regionCode: "DE", maxResults: "15", q: clean(text, 100), fields: "items(id/videoId,snippet(title,channelTitle))" });
-    const box = document.createElement("textarea"), plain = (x) => { box.innerHTML = String(x || "").replace(/</g, "&lt;"); return clean(box.value, 100); };
-    const list = ((await (await googleCall(d, "https://www.googleapis.com/youtube/v3/search?" + q, {}, "YouTube")).json()).items || []).filter((x) => x.id && /^[\w-]{11}$/.test(x.id.videoId)).map((x) => ({ art: "lied", id: x.id.videoId, titel: plain(x.snippet.title), wer: plain(x.snippet.channelTitle).replace(/ - Topic$/, "") }));
-    if (!list.length) throw fail(`Zu „${clean(text, 60)}“ habe ich keine Musik gefunden.`);
+// Liest YouTube-Adressen, auch aus eingefügten Links
+export function link(text) {
+    const l = /[?&]list=([\w-]{10,64})/.exec(text), v = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/)([\w-]{11})(?![\w-])/.exec(text);
+    if (l && /youtu/.test(text)) return { art: "liste", list: l[1], id: v && v[1], titel: "Playlist", wer: "" };
+    return v && /youtu/.test(text) ? { art: "lied", id: v[1], titel: "Lied", wer: "" } : null;
+}
+// Sucht Lieder oder Playlists mit Gemini und der Google-Suche. Ob es ein Lied wirklich gibt, merkt danach der Player.
+export async function songs(search, text, kind = "lied") {
+    const own = link(text); if (own) return [own];
+    const t = clean(text, 120), many = kind === "liste", r = await search(`Finde auf YouTube ${many ? "Musik-Playlists" : "Musikvideos oder Audio-Uploads"} zu: „${t}“. Suche dafür mit site:youtube.com ${many ? "playlist" : "watch"}. ${many ? "Nenne bis zu 6 Playlists." : "Ist ein bestimmtes Lied gemeint, steht es zuerst, danach passende weitere Lieder. Bei Interpret oder Stil: seine bekanntesten Lieder. Nenne 10 verschiedene Lieder."} Je Zeile genau: Titel | Interpret | vollständige YouTube-Adresse. Nimm nur Adressen, die in den Suchergebnissen stehen, denk dir keine aus. Sonst nichts schreiben.`);
+    const seen = new Set(), list = [];
+    const add = (url, titel, wer) => { const x = link(url); if (!x || (many && x.art !== "liste")) return; const y = many ? x : { ...x, art: "lied" }, k = many ? y.list : y.id; if (!k || seen.has(k)) return; seen.add(k); list.push({ ...y, titel: clean(titel, 100) || y.titel, wer: clean(wer, 80) }); };
+    for (const z of r.text.split("\n")) { const u = /https?:\/\/\S+|youtu\.be\/\S+/.exec(z); if (u) { const [a, b] = z.replace(/^[-•*\d.\s]+/, "").replace(u[0], "").split("|").map((x) => x.replace(/[*[\]()]/g, "").trim()); add(u[0], a, b); } }
+    for (const q of r.quellen) if (/youtube\.com|youtu\.be/.test(q.u)) add(q.u, q.t.replace(/ - YouTube$/, ""), "");
+    if (!list.length) throw fail(`Zu „${t.slice(0, 60)}“ habe ich nichts gefunden, das sich abspielen lässt.`);
     return list;
 }
