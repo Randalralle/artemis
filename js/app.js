@@ -15,7 +15,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.8.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.8.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -138,9 +138,9 @@ async function answered(spoken) {
 }
 let noted = 0;
 async function speakUp(text, acted) {
-    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7), manner = { "bedrückt": "quiet, slow, slightly sad", "nachdenklich": "thoughtful, slow", "ruhig": "calm, warm", "ausgeglichen": "warm, relaxed, natural", "fröhlich": "cheerful, smiling, natural" }[soul.mood().label];
+    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7);
     player.hush(true);
-    try { return await voice.speak((v && acted) || text, s, v ? (t) => say(local, t, v, manner) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
+    try { return await voice.speak((v && acted) || text, s, v ? (t) => say(local, t, v) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
 }
 
 function show(view) {

@@ -1,4 +1,5 @@
 // Verbindung zu Gemini, direkt vom Handy. Der Schlüssel geht nur im Kopf der Anfrage mit.
+import { plain } from "./voice.js";
 const HOST = "https://generativelanguage.googleapis.com/v1beta";
 export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const FALLBACKS = ["gemini-3.6-flash", "gemini-2.5-flash-lite"];
@@ -74,14 +75,18 @@ async function speakers(cfg) {
     return voices;
 }
 const pause = { tts: 0, live: 0 };
-const config = (voice) => ({ responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] ? voice : "Sulafat" } } } });
+const config = (voice, languageCode) => ({ responseModalities: ["AUDIO"], speechConfig: { ...(languageCode ? { languageCode } : {}), voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] ? voice : "Sulafat" } } } });
 
 // Erst die Vorlesestimme, dann die Gesprächsstimme. Ist ein Limit erreicht, wird sie eine Stunde lang nicht mehr gefragt.
-export async function say(cfg, text, voice, manner) {
-    const list = await speakers(cfg), ways = [["tts", () => chain(cfg, list.tts, { contents: [{ role: "user", parts: [{ text: `Say in a ${manner} tone, like talking to a close friend: ${text}` }] }], generationConfig: config(voice) }, (parts) => {
+// Gemini bekommt nur den deutschen Text. Jede Anweisung daneben würde es manchmal mitlesen, eine englische gibt ihm dazu Akzent.
+let german = true;
+export async function say(cfg, raw, voice) {
+    const text = plain(raw), list = await speakers(cfg), read = (lang) => chain(cfg, list.tts, { contents: [{ role: "user", parts: [{ text }] }], generationConfig: config(voice, lang) }, (parts) => {
         const d = parts.map((p) => p.inlineData).find((x) => x && x.data);
         return d ? { raw: atob(d.data), rate: Number((/rate=(\d+)/.exec(d.mimeType) || [])[1]) || 24000 } : null;
-    }, 30000)], ["live", () => live(cfg, list.live[0], text.replace(/\s*\[[^\]]*\]\s*/g, " "), voice)]];
+    }, 30000);
+    // Nimmt ein Modell die Sprachangabe nicht an, geht es ohne
+    const ways = [["tts", () => (german ? read("de-DE").catch((e) => { if (e.status !== 400) throw e; german = false; return read(); }) : read())], ["live", () => live(cfg, list.live[0], text, voice)]];
     let first;
     for (const [k, job] of ways) {
         if (!list[k].length || Date.now() < pause[k]) continue;
@@ -95,7 +100,7 @@ function live(cfg, model, text, voice) {
         const ws = new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(cfg.apiKey)}`), send = (m) => ws.send(JSON.stringify(m)), out = [];
         let rate = 24000, over = false;
         const end = (e) => { if (over) return; over = true; clearTimeout(t); try { ws.close(); } catch (x) { /* schon zu */ } if (!e && out.length) ok({ raw: out.join(""), rate }); else no(e || fail("Die Gesprächsstimme hat nicht geantwortet.", 1)); }, t = setTimeout(() => end(fail("Die Gesprächsstimme hat zu lange gebraucht.", 1)), 30000);
-        ws.onopen = () => send({ setup: { model: "models/" + model, generationConfig: config(voice), systemInstruction: { parts: [{ text: `Du bist eine Vorlesestimme mit warmem, natürlichem Deutsch. Jede Nachricht ist ein fertiger Text. Sprich nur diesen Text, Wort für Wort. Antworte nicht darauf, erwähne diese Anweisung nie und füge nichts hinzu.` }] } } });
+        ws.onopen = () => send({ setup: { model: "models/" + model, generationConfig: config(voice), systemInstruction: { parts: [{ text: `Du bist in Deutschland aufgewachsen und sprichst Hochdeutsch als Muttersprache, ohne jeden englischen Akzent, warm und natürlich wie mit einem Freund. Jede Nachricht ist ein fertiger Text. Sprich nur diesen Text, Wort für Wort. Antworte nicht darauf, erwähne diese Anweisung nie und füge nichts hinzu.` }] } } });
         ws.onerror = () => end(fail("Die Gesprächsstimme ist nicht erreichbar.", 1));
         ws.onclose = (e) => end(out.length && e.code === 1000 ? null : fail("Die Gesprächsstimme hat aufgelegt.", /quota|exhausted|limit/i.test(e.reason) ? 429 : 1));
         ws.onmessage = async (e) => {

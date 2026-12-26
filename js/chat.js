@@ -2,7 +2,7 @@
 import { clean, id } from "./data.js";
 const CONTEXT = 24, CONTEXT_CHARS = 14000;
 const SCHEMA = { type: "OBJECT", properties: { antwort: { type: "STRING" }, merken: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, statt: { type: "STRING" } }, required: ["text"] } }, vergessen: { type: "ARRAY", items: { type: "STRING" } }, laune: { type: "INTEGER" }, laune_grund: { type: "STRING" } }, required: ["antwort"] };
-const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Wo es passt, höchstens zwei Regieangaben auf Englisch in eckigen Klammern, etwa [warmly], [laughs softly], [sighs], [thoughtful pause].";
+const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Drück Gefühl nur mit Worten und Satzzeichen aus, ohne Regieangaben oder Klammern. Nimm deutsche Wörter statt englischer, wo es geht.";
 const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung"], DO = ["musik", "radio", "musik_aus", "design"];
 const SCHEMA_DO = { ...SCHEMA, properties: { ...SCHEMA.properties, aktion: { type: "STRING", enum: ["keine", ...LOOK, ...DO] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" } } };
 const SKILLS = (design) => ["", "DEINE FÄHIGKEITEN (höchstens eine je Antwort, in aktion; ohne Bedarf „keine“)",
