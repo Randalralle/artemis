@@ -11,7 +11,7 @@ const SKILL = {
     verbindung: "der schnellste Weg irgendwohin, mit Bahn, Auto, Rad und zu Fuß. aktion_text = Start oder „hier“, aktion_ziel = Ziel, so genau wie genannt. Nur wenn eine Zeit gewünscht ist: aktion_zeit = „ab 2026-01-31T08:00“ oder „an 2026-01-31T08:00“ für die Ankunft.",
     sehen: "durch die Kamera dieses Handys schauen, wenn du etwas ansehen sollst und noch kein Bild dabei ist. aktion_text = „vorne“ für den Menschen selbst, sonst leer.",
     musik: "Lieder abspielen. aktion_text = Interpret, Titel oder Richtung. Auch wenn jemand etwas Musik möchte oder es zu still ist.", radio: "Radiosender abspielen. aktion_text = Sender oder Richtung.", musik_aus: "Musik beenden.",
-    zeigen: "auf der Startseite etwas einblenden. aktion_text = wetter, termine, laune, nachrichten, abfahrten oder uhr (alles andere ausblenden)."
+    zeigen: "auf der Startseite etwas einblenden. aktion_text = wetter, termine, laune, nachrichten, abfahrten, uhr (alles andere ausblenden) oder „symbol NAME“ für ein großes gezeichnetes Bild, etwa symbol Eule, Mandala, Yggdrasil, Rakete, Katze, Leuchtturm, Lotusblüte, Galaxie."
 };
 export const ALL = [...LOOK, ...DO];
 const SKILLS = (design, may) => ["", "DEINE FÄHIGKEITEN (eine je Antwort, in aktion; ohne Bedarf „keine“)", ...may.map((k) => `- ${k}: ${k === "design" ? `dein Aussehen ändern. aktion_text = gewünschte Wörter aus: ${design}.` : SKILL[k]}`),

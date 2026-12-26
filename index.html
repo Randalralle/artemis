@@ -21,6 +21,7 @@
 
   <section id="home" class="view" hidden>
     <div id="homeBack" aria-hidden="true"></div>
+    <button id="homeSign" type="button" hidden></button>
     <button id="homeClock" type="button" aria-label="Seelenbild zeigen"><svg id="dayRing" viewBox="0 0 300 300" aria-hidden="true"></svg><span id="homeTime"></span><span id="homeDate"></span></button>
     <div id="homeDeck"></div>
     <button id="talk" type="button"><i class="orb"></i><span><b id="homeName"></b><span id="homeState" role="status"></span></span></button>
@@ -138,16 +139,23 @@
     </details>
     <details class="sec"><summary>Design</summary>
     <form id="lookForm">
-      <div id="lookDemo" aria-hidden="true"><i class="orb"></i><b></b></div>
+      <div id="lookDemo" aria-hidden="true"><i class="orb" id="demoSign"></i><div><b>12:45</b><p>So sieht Text aus.</p></div></div>
+      <div><p class="hint">Vorlagen: ein Tipp stellt Schrift, Größen, Zeichen, Farbe und Hintergrund zusammen ein</p><div id="presets" class="tiles" role="group" aria-label="Vorlagen"></div><button id="lookBack" type="button" hidden>Zurück zum vorherigen Design</button></div>
+      <div><p class="hint">Größen</p><div id="sizes" role="group" aria-label="Größen"></div></div>
+      <label><span class="wert">Uhr<b id="v_groesse"></b></span><input type="range" name="groesse" min="70" max="130" step="5" aria-label="Größe der Uhr"></label>
+      <label><span class="wert">Texte<b id="v_text"></b></span><input type="range" name="text" min="85" max="130" step="5" aria-label="Größe der Texte"></label>
+      <label><span class="wert">Symbole<b id="v_symbol"></b></span><input type="range" name="symbol" min="60" max="160" step="5" aria-label="Größe der Symbole"></label>
       <label>Hintergrund<select name="grund"></select></label>
       <label>Uhr<select name="uhr"></select></label>
-      <label>Größe der Uhr<input type="range" name="groesse" min="70" max="130" step="5"></label>
       <label>Bewegung<select name="tempo"><option value="aus">Aus</option><option value="ruhig">Sehr ruhig</option><option value="normal">Normal</option><option value="lebhaft">Lebhaft</option></select></label>
       <div><p class="hint">Farbe</p><div id="colors" role="group" aria-label="Farbe"></div></div>
       <label class="switch">Eigene Farbe mischen<input type="color" name="eigen"></label>
       <div><p class="hint">Schrift</p><div id="fonts" class="tiles" role="group" aria-label="Schrift"></div></div>
       <label class="switch">Schrift auch in den Texten<input type="checkbox" name="ueberall"></label>
-      <div><p class="hint">Zeichen</p><div id="symbols" class="tiles" role="group" aria-label="Zeichen"></div></div>
+      <div><p class="hint">Zeichen neben dem Namen</p><div id="symbols" class="tiles" role="group" aria-label="Zeichen"></div></div>
+      <label>Große Symbole zeigen<select name="bild"></select></label>
+      <label class="switch">Passend zu Tageszeit, Jahreszeit und Wetter<input type="checkbox" name="passend"></label>
+      <details id="motifBox"><summary>Große Symbole auswählen</summary><div id="motifs"></div></details>
       <div id="modules"><p class="hint">Auf der Startseite zeigen</p></div>
     </form>
     </details>
@@ -272,7 +280,7 @@
 </div>
 <div id="stage" role="dialog" aria-label="Seelenbild" tabindex="-1" hidden>
   <p id="stageTime"></p>
-  <div id="stageGrow"></div>
+  <div id="stagePic"><div id="stageGrow"></div><div id="stageSign" aria-hidden="true"></div></div>
   <div id="stageText"><p></p><small></small></div>
 </div>
 <div id="video"></div>

@@ -13,11 +13,11 @@ import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
 import { isSafe, lock, unlock, pack, unpack, validKey } from "./safe.js";
 import { Player } from "./player.js";
-import { FONTS, SYMBOLS, symbol } from "./look.js";
+import { FONTS, OLD, WIDE, PRESETS, Pictures, SIZES, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.14.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.15.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -26,19 +26,21 @@ async function save() { state.data = merge(state.data, await saveData(state.data
 const setLocal = async (part) => { local = await changeLocal(part); };
 const ask = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f);
 const soul = new Soul(state), chat = new Chat(state, soul, ask, save);
+const pictures = new Pictures(() => look().motive, () => ({ weather: world.now, gut: soul.mood().score >= 70 }), () => { home.draw(); inner.picture(); });
 const mind = new Mind(state, soul, ask, save, () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state);
-const inner = new Inner(state, mind, { save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
+const inner = new Inner(state, mind, { pictures, big: () => look().bild !== "aus", save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
+const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik"];
 const look = () => {
-    const o = local.optik || {}, has = (list, v, or) => (Object.hasOwn(list, v) ? v : or);
-    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: Math.max(70, Math.min(130, Number(o.groesse) || 100)), tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
+    const o = local.optik || {}, m = o.motive || {}, has = (list, v, or) => (Object.hasOwn(list, v) ? v : or), size = (v, min, max) => Math.max(min, Math.min(max, Number(v) || 100));
+    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: size(o.groesse, 70, 130), text: size(o.text, 85, 130), symbol: size(o.symbol, 60, 160), bild: has(SHOWN, o.bild, "beide"), motive: { passend: m.passend !== false, mix: Object.fromEntries(Object.entries(m.mix || {}).filter(([k, v]) => KINDS.includes(k) && [0, 1, 3].includes(v))), ohne: Array.isArray(m.ohne) ? m.ohne.filter((x) => typeof x === "string").slice(0, 200) : [] }, tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
 };
 const paintOf = (c) => COLORS[c] || c;
 function applyLook() {
     const o = look(), s = document.documentElement.style, c = paintOf(o.farbe), [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-    s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]);
-    document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name);
+    s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]); s.setProperty("--weite", WIDE[o.schrift] || 1); s.setProperty("--txt", o.text / 100); s.setProperty("--sym", o.symbol / 100);
+    document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name, o.schrift);
 }
 // Früher war die Gerätestimme Standard und als leer gespeichert. Leer heißt jetzt: natürliche Stimme.
 const NATURAL = "gemini:Sulafat";
@@ -63,7 +65,7 @@ const tunes = new Music({ $, el, run, toast, player, cfg: player.cfg, keep: play
 chat.tools = {
     changed: () => { paint(); home.draw(); },
     loud: () => speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
-    design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS)].join(", "),
+    design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`)].join(", "),
     after: (m) => { $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
     look: async (kind, text, goal, when) => {
         if (kind === "suche") return search(local, text);
@@ -76,16 +78,19 @@ chat.tools = {
     act: async (kind, text) => {
         if (kind === "musik" || kind === "radio") return tunes.play(kind, text);
         if (kind === "zeigen") {
-            const p = ["wetter", "termine", "laune", "nachrichten", "abfahrten"].find((x) => text.toLowerCase().includes(x)); show("home"); if (!p) { home.shut(); return "Startseite aufgeräumt"; }
+            const p = ["wetter", "termine", "laune", "nachrichten", "abfahrten"].find((x) => text.toLowerCase().includes(x)); show("home"); if (!p) { const lib = await pictures.load(), id = lib.named(text); if (id || /symbol|motiv/i.test(text)) { home.shut(); pictures.pin(id || pictures.next()); home.wish = pictures.id; home.draw(); return `Großes Symbol „${pictures.name()}“ eingeblendet`; } home.shut(); home.wish = ""; return "Startseite aufgeräumt"; }
             if ((p === "wetter" && !world.now) || (p === "termine" && !world.events.length)) throw fail(p === "wetter" ? "Das Wetter ist noch nicht da." : "Es stehen keine Termine an.");
             home.open(p); return `${PARTS[p]} eingeblendet`;
         }
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
-        const w = text.toLowerCase().split(/[^a-zäöüß-]+/), o = {}; for (const [k, list] of [["farbe", COLORS], ["grund", BACKS], ["uhr", CLOCKS], ["schrift", FONTS], ["zeichen", SYMBOLS]]) { const hit = Object.keys(list).find((x) => w.includes(x)); if (hit) o[k] = hit; }
+        const w = text.toLowerCase().split(/[^a-zäöüß-]+/), o = {}; for (const [k, list] of [["farbe", COLORS], ["grund", BACKS], ["uhr", CLOCKS], ["schrift", FONTS]]) { const hit = Object.keys(list).find((x) => w.includes(x)); if (hit) o[k] = hit; }
+        const sign = (/zeichen[\s:„"]+([a-z]+)/i.exec(text) || [])[1] || Object.keys(SYMBOLS).find((x) => !["uhr", "musik", "ohne", "regler", "gespraech", "spiegel"].includes(x) && w.includes(x)), style = Object.keys(PRESETS).find((x) => w.includes(x));
+        if (sign && Object.hasOwn(SYMBOLS, sign.toLowerCase())) o.zeichen = sign.toLowerCase();
+        if (style) { await saveLook({ ...styled(style), ...o }); return `Aussehen „${PRESETS[style].name}“ übernommen`; }
         if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
     }
 };
-const home = new Home({ $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+const home = new Home({ pictures, $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
 const idle = () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state && !$("text").value && !pics.length;
 const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
@@ -295,12 +300,39 @@ function lookView() {
     for (const k of ["grund", "uhr", "tempo", "groesse"]) f[k].value = o[k];
     f.ueberall.checked = o.ueberall; f.eigen.value = paintOf(o.farbe);
     for (const [box, v] of [["fonts", o.schrift], ["symbols", o.zeichen]]) for (const b of $(box).children) b.setAttribute("aria-pressed", b.dataset.wert === v);
-    for (const b of $("symbols").children) symbol(b.firstChild, b.dataset.wert, soul.soul.name);
+    for (const b of $("symbols").children) symbol(b.firstChild, b.dataset.wert, soul.soul.name, o.schrift);
+    for (const b of $("presets").children) { const x = PRESETS[b.dataset.wert].set; symbol(b.querySelector(".orb"), x.zeichen, soul.soul.name, x.schrift); b.setAttribute("aria-pressed", Object.keys(x).every((k) => x[k] === o[k])); }
+    for (const b of $("sizes").children) { const [, g, t, s] = SIZES[b.dataset.wert]; b.setAttribute("aria-pressed", g === o.groesse && t === o.text && s === o.symbol); }
+    for (const k of ["text", "symbol", "bild"]) f[k].value = o[k];
+    for (const k of ["groesse", "text", "symbol"]) $("v_" + k).textContent = `${o[k]} %`;
+    f.passend.checked = o.motive.passend; $("lookBack").hidden = !(local.optik && local.optik.vorher); motifView();
     for (const i of $("modules").querySelectorAll("input")) i.checked = o.zeigen[i.dataset.teil];
-    symbol($("lookDemo").firstElementChild, o.zeichen, soul.soul.name); $("lookDemo").lastElementChild.textContent = "12:45";
+    symbol($("demoSign"), o.zeichen, soul.soul.name, o.schrift);
     for (const b of $("colors").children) b.setAttribute("aria-pressed", b.dataset.color === o.farbe);
     v.stimme.replaceChildren(...[["Natürlich, von Gemini", Object.entries(VOICES).map(([k, n]) => [n, "gemini:" + k])], ["Vom Gerät", [["Automatisch", "geraet"], ...voice.voices.map((x) => [x.name, x.voiceURI])]]].map(([n, l]) => { const g = document.createElement("optgroup"); g.label = n; g.append(...l.map((x) => new Option(...x))); return g; })); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "geraet";
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
+}
+// ---- Große Symbole nach Art: wie oft sie vorkommen und welche dabei sind
+function motifView() {
+    const lib = pictures.lib, m = look().motive; if (!lib || !$("motifs").children.length) return;
+    for (const d of $("motifs").children) {
+        const kind = d.dataset.kind, all = Object.keys(lib.MOTIFS).filter((id) => lib.MOTIFS[id].art === kind), on = all.filter((id) => !m.ohne.includes(id)).length, level = m.mix[kind] ?? 2;
+        d.querySelector("small").textContent = level && on ? `${["", "selten", "normal", "oft"][level]}, ${on} von ${all.length}` : "aus"; d.querySelector("select").value = level;
+        for (const b of d.querySelectorAll(".tiles button")) b.setAttribute("aria-pressed", !m.ohne.includes(b.dataset.wert));
+    }
+}
+async function motifList() {
+    if ($("motifs").children.length) return;
+    const lib = await pictures.load(); if ($("motifs").children.length) return;
+    const change = (part) => saveLook({ motive: { ...look().motive, ...part } });
+    $("motifs").append(...KINDS.map((kind) => {
+        const d = el("details"), s = el("summary", "", lib.KINDS[kind]), pick = el("select"), l = el("label", "", "Wie oft"), grid = el("div", "tiles"); d.dataset.kind = kind; s.append(el("small"));
+        for (const [v, n] of [[0, "Aus"], [1, "Selten"], [2, "Normal"], [3, "Oft"]]) pick.append(new Option(n, v)); l.append(pick);
+        pick.onchange = (e) => { e.stopPropagation(); change({ mix: { ...look().motive.mix, [kind]: Number(pick.value) } }); };
+        // Erst beim Aufklappen zeichnen, das hält die Seite flott
+        d.ontoggle = () => { if (!d.open || grid.children.length) return; grid.append(...Object.keys(lib.MOTIFS).filter((id) => lib.MOTIFS[id].art === kind).map((id) => { const b = el("button"), i = el("i", "pic"); b.type = "button"; b.dataset.wert = id; i.innerHTML = lib.motif(id); b.append(i, el("span", "", lib.MOTIFS[id].name)); b.onclick = () => { const o = look().motive.ohne; change({ ohne: o.includes(id) ? o.filter((x) => x !== id) : [...o, id] }); }; return b; })); motifView(); };
+        d.append(s, l, grid); return d;
+    })); motifView();
 }
 // ---- Was Artemis von selbst darf
 for (const k in RIGHTS) { const l = el("label", "switch", RIGHTS[k]), i = el("input"); i.type = "checkbox"; i.name = k; l.append(i); $("willList").append(l); }
@@ -387,14 +419,24 @@ $("model").onchange = () => run(null, async () => { await setLocal({ model: $("m
 $("copyHome").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(HOME); toast("Kopiert"); } catch (e) { throw fail("Halte den Finger auf die Adresse und kopiere sie von Hand."); } });
 for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], k));
 for (const k in CLOCKS) $("lookForm").elements.uhr.append(new Option(CLOCKS[k], k));
-const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), ...o, stand: 1 } }); applyLook(); lookView(); home.draw(); });
+const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), vorher: (local.optik || {}).vorher || null, ...o, stand: 2 } }); applyLook(); lookView(); home.draw(); });
+// Eine Vorlage stellt alles zusammen ein. Das bisherige Aussehen bleibt für „Zurück“ gemerkt.
+const styled = (k) => ({ ...PRESETS[k].set, motive: { ...look().motive, mix: PRESETS[k].kinds.length ? Object.fromEntries(KINDS.filter((x) => !PRESETS[k].kinds.includes(x)).map((x) => [x, 0])) : {} }, vorher: look() });
+for (const k in PRESETS) {
+    const x = PRESETS[k].set, b = el("button"), card = el("div", `mini g-${x.grund}`), time = el("b", "", "12:45"); b.type = "button"; b.dataset.wert = k;
+    card.style.setProperty("--accent", paintOf(x.farbe)); time.style.fontFamily = `"Z ${FONTS[x.schrift]}"`; card.append(time, el("i", "orb")); b.append(card, el("span", "", PRESETS[k].name)); b.onclick = () => saveLook(styled(k)); $("presets").append(b);
+}
+$("lookBack").onclick = () => saveLook({ ...local.optik.vorher, vorher: null });
+for (const k in SIZES) { const [n, groesse, text, symbol] = SIZES[k], b = el("button", "", n); b.type = "button"; b.dataset.wert = k; b.onclick = () => saveLook({ groesse, text, symbol }); $("sizes").append(b); }
+for (const k in SHOWN) $("lookForm").elements.bild.append(new Option(SHOWN[k], k));
+$("motifBox").ontoggle = () => { if ($("motifBox").open) run(null, motifList); };
 for (const k in COLORS) { const b = el("button"); b.type = "button"; b.dataset.color = k; b.style.background = COLORS[k]; b.setAttribute("aria-label", "Farbe " + ({ tuerkis: "Türkis" }[k] || k)); b.onclick = () => saveLook({ farbe: k }); $("colors").append(b); }
 for (const [box, list, key] of [["fonts", FONTS, "schrift"], ["symbols", SYMBOLS, "zeichen"]]) for (const k in list) {
     const b = el("button"), top = key === "schrift" ? el("b", "", "12:45") : el("i", "orb"); if (key === "schrift") top.style.fontFamily = `"Z ${list[k]}"`;
     b.type = "button"; b.dataset.wert = k; b.append(top, el("span", "", list[k])); b.onclick = () => saveLook({ [key]: k }); $(box).append(b);
 }
 for (const k in PARTS) { const l = el("label", "switch", PARTS[k]), i = el("input"); i.type = "checkbox"; i.dataset.teil = k; l.append(i); $("modules").append(l); }
-$("lookForm").onchange = (e) => { const t = e.target; saveLook(t.dataset.teil ? { zeigen: { ...look().zeigen, [t.dataset.teil]: t.checked } } : t.name === "eigen" ? { farbe: t.value } : t.name === "ueberall" ? { ueberall: t.checked } : { [t.name]: t.value }); };
+$("lookForm").onchange = (e) => { const t = e.target; saveLook(t.name === "passend" ? { motive: { ...look().motive, passend: t.checked } } : t.dataset.teil ? { zeigen: { ...look().zeigen, [t.dataset.teil]: t.checked } } : t.name === "eigen" ? { farbe: t.value } : t.name === "ueberall" ? { ueberall: t.checked } : { [t.name]: t.value }); };
 $("stopForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => {
     const list = (await transit.find($("stopText").value.trim())).filter((x) => x.id).slice(0, 6); if (!list.length) throw fail("Keine Haltestelle gefunden. Schreib den Ort dazu.");
     $("stopList").replaceChildren(...list.map((x) => { const b = el("button", "", x.ort && !x.name.includes(x.ort) ? `${x.name}, ${x.ort}` : x.name); b.type = "button"; b.onclick = () => run(b, async () => { await setLocal({ halt: { id: x.id, name: x.name, lat: x.lat, lon: x.lon } }); $("stopText").value = ""; $("stopList").replaceChildren(); home.data = {}; worldView(); }); return b; }));
@@ -473,6 +515,7 @@ addEventListener("online", autoSync);
     catch (e) { console.error(e); toast("Artemis kann auf diesem Gerät nichts speichern. Ist der private Modus an?"); }
     // Einmalig auf die schlichte Startseite umstellen, danach gilt wieder die eigene Wahl
     if (local.optik && !local.optik.stand) await setLocal({ optik: { ...local.optik, grund: "flecken", uhr: "schlicht", stand: 1 } });
+    if (local.optik && local.optik.stand === 1) await setLocal({ optik: { ...local.optik, zeichen: OLD[local.optik.zeichen] || local.optik.zeichen, stand: 2 } });
     applyLook(); $("app").hidden = false;
     const page = new URLSearchParams(location.search).get("seite");
     if (location.search && !location.hash) history.replaceState(null, "", HOME);

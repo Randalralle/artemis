@@ -95,9 +95,9 @@ export class Inner {
 
     // ---- Seelenbild im Vollbild. Der Bildschirm bleibt an, damit Artemis dabei weiterdenken kann.
     open() {
-        const s = this.$("stage"); s.hidden = false; this.signs.stage = ""; this.spot = 0; this.back = document.activeElement;
+        const s = this.$("stage"); s.hidden = false; this.signs.stage = ""; this.spot = 0; this.turn = 0; this.picture(); this.back = document.activeElement;
         this.paintStage(); this.clock(); this.say(); s.focus(); this.awake();
-        this.timer = setInterval(() => this.say(), 20000);
+        this.timer = setInterval(() => { this.turn++; if (this.turn % 3 === 2 && this.big() && this.pictures.lib) this.pictures.next(); this.picture(); this.say(); }, 20000);
     }
     close() { this.$("stage").hidden = true; clearInterval(this.timer); if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (this.back) this.back.focus({ preventScroll: true }); this.draw(); }
     async awake() {
@@ -106,6 +106,11 @@ export class Inner {
     }
     clock() { if (!this.$("stage").hidden) this.$("stageTime").textContent = clock(Date.now()); }
     paintStage() { const g = this.mind.growth(), s = JSON.stringify(g); if (this.signs.stage !== s) { this.signs.stage = s; this.$("stageGrow").innerHTML = growSvg(...g); } const n = this.d.gedanken.at(-1); if (n && this.newest && n.id !== this.newest) { this.spot = 0; this.say(); } }
+    // Jedes dritte Bild ist ein großes Symbol, sonst das wachsende Bild
+    picture() {
+        const { $ } = this, s = $("stage"); if (s.hidden) return;
+        s.classList.toggle("zeichen", this.big() && this.turn % 3 === 2 && this.pictures.paint($("stageSign")));
+    }
     // Reihum: die letzten zwölf Gedanken, der letzte Traum und das zuletzt Gelernte
     say() {
         const d = this.d, t = d.traeume.at(-1), l = d.gelernt.at(-1), all = d.gedanken.slice(-12).reverse().map((g) => [g.text, date(g.at)]);

@@ -22,6 +22,7 @@ export class Home {
         }
         ring.append(svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", stroke: "#33333b", "stroke-width": 2.5 }), this.arc = svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", class: "arc", "stroke-width": 2.5, "stroke-linecap": "round", transform: "rotate(-90 150 150)", pathLength: 100, "stroke-dasharray": "0 100" }));
         for (const b of $("home").querySelectorAll("[data-panel]")) b.onclick = () => { if (this.want) { this.want = ""; delete this.data.abfahrten; } this.toggle(b.dataset.panel); };
+        $("homeSign").onclick = () => { this.pictures.next(); this.wish = this.wish && this.pictures.id; this.draw(); };
         $("homeThought").onclick = () => this.show(this.reply ? "chat" : "inner");
         $("homeMoreBtn").onclick = () => { const on = $("homeMore").hidden; $("homeMore").hidden = !on; $("homeMoreBtn").setAttribute("aria-expanded", on); if (!on && this.panel) this.toggle(this.panel); };
         setInterval(() => { if (this.on && !document.hidden) { this.spot++; this.thought(); } }, 25000);
@@ -118,7 +119,9 @@ export class Home {
     draw() {
         const { $, el, world, voice, mind } = this, c = this.cfg();
         if (!this.on) return;
-        symbol($("talk").firstElementChild, c.zeichen, this.soul.soul.name);
+        const busy = voice.state || this.busy() || mind.busy; symbol($("talk").firstElementChild, c.zeichen, this.soul.soul.name, c.schrift, voice.state === "hört zu" ? "hoert" : voice.state === "spricht" ? "spricht" : busy ? "denkt" : "");
+        const pic = $("homeSign"), wanted = this.wish && this.wish === this.pictures.id; if (this.wish && !wanted) this.wish = "";
+        pic.hidden = !(c.bild === "beide" || wanted) || !this.pictures.paint(pic); if (!pic.hidden) pic.setAttribute("aria-label", `${this.pictures.name()}, anderes Symbol zeigen`);
         $("home").classList.toggle("schlicht", c.uhr === "schlicht");
         this.background(); this.clock();
         $("homeName").textContent = this.soul.soul.name;
@@ -136,8 +139,10 @@ export class Home {
         }
         this.panelView();
         if (this.panel === "abfahrten" && !this.loading && !document.hidden) this.load("abfahrten");
-        this.thought();
+        this.thought(); this.fit(); clearTimeout(this.later); this.later = setTimeout(() => this.fit(), 1000);
     }
+    // Das große Symbol macht Platz, wenn sonst gescrollt werden müsste
+    fit() { const h = this.$("home"); if (!this.on) return; h.classList.remove("eng"); if (!this.wish && !this.$("homeSign").hidden && h.scrollHeight > h.clientHeight + 1) h.classList.add("eng"); }
 
     // Nach dem Sprechen steht hier kurz die Antwort, sonst reihum die letzten Gedanken
     said(text) { this.reply = text ? { text, until: Date.now() + 90000 } : null; this.thought(); }
