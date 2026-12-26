@@ -29,7 +29,7 @@ test("Aufnahme und Vorlesen", async () => {
     assert.equal(await transcribe(async (s, c) => { assert.equal(c[0].parts[0].inlineData.data, "AA"); return { text: " Hallo " }; }, "AA"), "Hallo"); assert.equal(await transcribe(async () => null, ""), "");
 });
 test("Anmeldung: Kalender nur auf Wunsch", () => {
-    assert.ok(!drive.loginUrl({ client: "c" }, "h", "s", false).includes("calendar")); assert.ok(drive.loginUrl({ client: "c" }, "h", "s", false, true).includes("calendar.readonly"));
+    assert.ok(!drive.loginUrl({ client: "c" }, "h", "s", false).includes("calendar")); assert.ok(drive.loginUrl({ client: "c" }, "h", "s", false, { kal: true }).includes("calendar.readonly"));
     const f = "https://www.googleapis.com/auth/"; assert.equal(drive.readReturn(`#state=s&access_token=t&scope=${f}drive.file`, "s").kal, false); assert.equal(drive.readReturn(`#state=s&access_token=t&scope=${f}drive.file+${f}calendar.readonly`, "s").kal, true); assert.equal(drive.readReturn(`#state=s&access_token=t&scope=${f}calendar.readonly`, "s").error, "scope");
 });
 test("Widget läuft in jeder Größe, auch ohne Rechte und ohne Netz", async () => {

@@ -46,19 +46,23 @@ export function normalize(raw) {
             const e = { id: i, at: time(o.at), who: o.who === "du" ? "du" : "es", text: o.text.slice(0, 12000) };
             if (Array.isArray(o.learned) && o.learned.length) e.learned = o.learned.slice(0, 3).map((t) => clean(t, 300));
             if (Number.isInteger(o.forgot) && o.forgot > 0) e.forgot = o.forgot;
+            const q = (Array.isArray(o.quellen) ? o.quellen : []).filter((x) => x && /^https:\/\/[^\s]{4,900}$/.test(x.u) && clean(x.t, 80)).slice(0, 6).map((x) => ({ t: clean(x.t, 80), u: x.u }));
+            if (q.length) e.quellen = q;
+            if (clean(o.tat, 160)) e.tat = clean(o.tat, 160);
             return e;
         })
     };
 }
 
 // ---- Innenleben: Gedanken, Träume, Gelerntes, Meinungen, Vorhaben
-const CAP = { gedanken: 200, traeume: 100, gelernt: 150, meinungen: 40, vorhaben: 40 };
+const CAP = { gedanken: 200, traeume: 100, gelernt: 150, meinungen: 40, vorhaben: 40, launen: 60 };
 const INNER = {
     gedanken: (o, e) => { e.text = clean(o.text, 900); if (o.zu) e.zu = clean(o.zu, 300); },
     traeume: (o, e) => { e.text = clean(o.text, 1800); e.titel = clean(o.titel, 80); if (o.deutung) e.deutung = clean(o.deutung, 1500); if (o.sicht) e.sicht = clean(o.sicht, 600); },
     gelernt: (o, e) => { e.text = clean(o.text, 500); e.thema = clean(o.thema, 60) || "Ohne Namen"; e.tiefe = Math.max(1, Math.min(20, Math.round(o.tiefe) || 1)); },
     meinungen: (o, e) => { e.text = clean(o.text, 300); e.thema = clean(o.thema, 60) || "Ohne Namen"; },
-    vorhaben: (o, e) => { e.text = clean(o.text, 200); e.stand = ["offen", "geschafft", "verworfen"].includes(o.stand) ? o.stand : "offen"; if (o.notiz) e.notiz = clean(o.notiz, 300); }
+    vorhaben: (o, e) => { e.text = clean(o.text, 200); e.stand = ["offen", "geschafft", "verworfen"].includes(o.stand) ? o.stand : "offen"; if (o.notiz) e.notiz = clean(o.notiz, 300); },
+    launen: (o, e) => { e.text = clean(o.text, 120); e.wert = Math.max(0, Math.min(100, Math.round(o.wert) || 0)); }
 };
 export const LISTS = ["erinnerungen", "gespraech", ...Object.keys(INNER)];
 export const STYLES = ["normal", "laune", "zufall", "verrueckt", "witzig", "philosophisch", "poetisch", "staunend", "mystisch"], SHAPES = ["selbst", "zufall", "wechsel", "baum", "sternbild", "blume", "galaxie", "kristall", "ringe"];

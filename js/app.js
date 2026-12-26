@@ -6,11 +6,14 @@ import { Mind } from "./mind.js";
 import { Inner } from "./inner.js";
 import { World } from "./world.js";
 import { Voice } from "./voice.js";
-import { Home, BACKS, CLOCKS, COLORS } from "./home.js";
-import { askJson, models, DEFAULT_MODEL } from "./gemini.js";
+import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
+import { Transit, radio, songs } from "./tools.js";
+import { Player } from "./player.js";
+import { FONTS, SYMBOLS, symbol } from "./look.js";
+import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.5.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.6.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -22,16 +25,50 @@ const soul = new Soul(state), chat = new Chat(state, soul, ask, save);
 const mind = new Mind(state, soul, ask, save, () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state);
 const inner = new Inner(state, mind, { save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
-const look = () => { const o = local.optik || {}; return { grund: BACKS[o.grund] ? o.grund : "wechsel", uhr: CLOCKS[o.uhr] ? o.uhr : "ring", farbe: COLORS[o.farbe] ? o.farbe : "rosa" }; }, speech = () => ({ lesen: "sprache", stimme: "", tempo: 1, weiter: false, ...local.sprache });
+const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
+const look = () => {
+    const o = local.optik || {}, has = (list, v, or) => (Object.hasOwn(list, v) ? v : or);
+    return { grund: has(BACKS, o.grund, "wechsel"), uhr: has(CLOCKS, o.uhr, "ring"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: Math.max(70, Math.min(130, Number(o.groesse) || 100)), tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
+};
+const paintOf = (c) => COLORS[c] || c;
+function applyLook() {
+    const o = look(), s = document.documentElement.style, c = paintOf(o.farbe), [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]);
+    document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name);
+}
+const speech = () => ({ lesen: "sprache", stimme: "", tempo: 1, weiter: false, ...local.sprache });
 const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
-const home = new Home({ $, el, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, show });
+const player = new Player({ $, el, toast, changed: () => {} });
+const transit = new Transit((quiet) => world.here(quiet), () => local.halt || null);
+// ---- Fähigkeiten, die Artemis im Gespräch und die Startseite nutzen
+async function news(about) {
+    const r = await search(local, `Was sind heute die wichtigsten Nachrichten${about ? ` zu: ${about}` : " aus Deutschland und der Welt"}? Nenne 7 Meldungen seriöser Medien von heute oder gestern. Schreib jede in eine eigene Zeile, die mit „- “ beginnt, in einem Satz mit höchstens 18 Wörtern. Keine Einleitung.`);
+    const zeilen = r.text.split("\n").map((x) => x.trim()).filter((x) => /^[-•*]|^\d+\./.test(x)).map((x) => x.replace(/^([-•*]+|\d+\.)\s*/, "").replace(/\*\*/g, "").replace(/\s*\[[\d, ]+\]/g, "").slice(0, 300)).slice(0, 8);
+    return { ...r, zeilen: zeilen.length ? zeilen : [r.text.slice(0, 600)] };
+}
+async function music(kind, text) {
+    const list = kind === "radio" || !(text || "").trim() ? await radio(text) : await songs(local.drive, text);
+    player.start(list); return `Musik: ${list[0].titel}`;
+}
+chat.tools = {
+    changed: () => { paint(); home.draw(); },
+    design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS)].join(", "),
+    look: async (kind, text, goal) => (kind === "suche" ? search(local, text) : kind === "nachrichten" ? news(text) : kind === "abfahrten" ? { text: Transit.text(await transit.departures(text)) } : { text: await transit.route(text, goal) }),
+    act: async (kind, text) => {
+        if (kind === "musik" || kind === "radio") return music(kind, text);
+        if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
+        const w = text.toLowerCase().split(/[^a-zäöüß-]+/), o = {}; for (const [k, list] of [["farbe", COLORS], ["grund", BACKS], ["uhr", CLOCKS], ["schrift", FONTS], ["zeichen", SYMBOLS]]) { const hit = Object.keys(list).find((x) => w.includes(x)); if (hit) o[k] = hit; }
+        if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
+    }
+};
+const home = new Home({ $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, music, fetch: (p) => (p === "abfahrten" ? transit.departures("") : news("")), about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
 soul.world = () => world.lines(); mind.weather = () => world.weatherLine();
 mind.changed = () => { paint(); inner.draw(); home.draw(); };
 const refresh = () => (document.hidden || !navigator.onLine ? undefined : world.refresh().then(() => { home.draw(); if (current() === "settings") worldView(); }));
 
 function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(t.timer); t.timer = setTimeout(() => t.classList.remove("on"), 5000); }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-const fail = (text) => Object.assign(new Error(text), { friendly: true });
+function fail(text) { return Object.assign(new Error(text), { friendly: true }); }
 // Führt eine Aktion aus, sperrt solange den Knopf und zeigt Fehler an
 async function run(button, job) { if (button) button.disabled = true; try { await job(); } catch (e) { if (!e.friendly) console.error(e); toast(e.friendly ? e.message : "Da ist etwas schiefgegangen."); } finally { if (button) button.disabled = false; } }
 
@@ -40,7 +77,7 @@ function paint(end) {
     const log = $("log"), low = end || log.scrollHeight - log.scrollTop - log.clientHeight < 80, down = () => { if (low) log.scrollTop = log.scrollHeight; };
     const name = soul.soul.name, all = chat.log, busy = chat.busy, shown = all.slice(-limit);
     document.title = name; $("name").textContent = name;
-    $("mood").textContent = busy ? "denkt nach …" : mind.busy ? mind.busy + " …" : "Laune: " + soul.mood().label;
+    $("mood").textContent = busy ? (chat.doing || "denkt nach") + " …" : mind.busy ? mind.busy + " …" : `Laune: ${soul.mood().label}, ${soul.mood().score} von 100`;
     $("orb").classList.toggle("think", busy || Boolean(mind.busy));
     $("send").querySelector("[type=submit]").disabled = busy;
     remind();
@@ -52,6 +89,8 @@ function paint(end) {
     if (!all.length) parts.push(el("p", "empty", local.apiKey ? `Sag ${name} etwas. Es lernt dich mit jedem Gespräch besser kennen.` : "Trag zuerst unter „Mehr“ deinen Gemini-Schlüssel ein."));
     shown.forEach((m, i) => {
         parts.push(el("div", "msg " + m.who, m.text));
+        if (m.quellen) parts.push(links(el, m.quellen));
+        if (m.tat) parts.push(el("p", "note", m.tat));
         if (m.learned) parts.push(el("p", "note", "Gemerkt: " + m.learned.join(" · ")));
         if (m.forgot) parts.push(el("p", "note", m.forgot === 1 ? "Eine Erinnerung vergessen" : m.forgot + " Erinnerungen vergessen"));
         if (i === shown.length - 1 && m.who === "du" && !busy) {
@@ -68,7 +107,10 @@ async function converse() {
     if (voice.state) { if (voice.stop) voice.stop(); return; }
     if (chat.busy) return;
     if (!local.apiKey) { show("settings"); throw fail("Trag zuerst deinen Gemini-Schlüssel ein."); }
-    voice.unlock();
+    voice.unlock(); player.unlock(); player.hush(true);
+    try { await turns(); } finally { player.hush(false); }
+}
+async function turns() {
     for (;;) {
         const audio = await voice.listen();
         if (!audio) return;
@@ -87,8 +129,14 @@ async function answered(spoken) {
     if (chat.error || !last || last.who !== "es") { home.said(""); if (current() === "home" && chat.error) toast(chat.error.text); return false; }
     if (spoken) home.said(last.text);
     const s = speech();
-    if (s.lesen === "immer" || (s.lesen === "sprache" && spoken)) return voice.speak(last.text, s);
+    if (s.lesen === "immer" || (s.lesen === "sprache" && spoken)) return speakUp(last.text);
     return true;
+}
+let noted = 0;
+async function speakUp(text) {
+    const s = speech(), v = s.stimme.startsWith("gemini:") && s.stimme.slice(7), manner = { "bedrückt": "leise und etwas bedrückt", "nachdenklich": "nachdenklich und langsam", "ruhig": "ruhig und warm", "ausgeglichen": "warm und natürlich, wie im Gespräch mit einem Freund", "fröhlich": "fröhlich und lebendig" }[soul.mood().label];
+    player.hush(true);
+    try { return await voice.speak(text, s, v ? (t) => say(local, t, v, manner) : null, (e) => { if (Date.now() - noted > 600000) toast(`Die natürliche Stimme geht gerade nicht${e.status === 429 ? ", das Limit ist erreicht" : ""}. Das Gerät liest vor.`); noted = Date.now(); }); } finally { player.hush(false); }
 }
 
 function show(view) {
@@ -141,24 +189,25 @@ async function sync() {
 }
 function autoSync() { if (drive.linked(local.drive) && navigator.onLine) return sync().catch(() => {}); redraw(); }
 // Führt kurz zu Google und wieder zurück
-async function login(client, silent, cal) {
+async function login(client, silent, more) {
     const same = local.drive && local.drive.client === client, d = { ...(same ? local.drive : {}), client }, key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    cal = Boolean(cal || d.kal);
-    await setLocal({ drive: d, anmeldung: { key, silent: Boolean(silent && d.mail), cal } });
-    location.assign(drive.loginUrl(d, HOME, key, silent && d.mail, cal));
+    const extra = { kal: Boolean(d.kal), yt: Boolean(d.yt), ...more };
+    await setLocal({ drive: d, anmeldung: { key, silent: Boolean(silent && d.mail), extra, more: more || {} } });
+    location.assign(drive.loginUrl(d, HOME, key, silent && d.mail, extra));
 }
 async function returned() {
     const wait = local.anmeldung, r = drive.readReturn(location.hash, wait && wait.key);
     if (!r) return;
     history.replaceState(null, "", HOME);
     await setLocal({ anmeldung: null });
+    const ex = (wait && wait.extra) || {}, more = (wait && wait.more) || {};
     if (r.token) {
-        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(wait.cal) } });
+        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(ex.kal), yt: r.yt && Boolean(ex.yt) } });
         if (!local.drive.mail) await setLocal({ drive: { ...local.drive, mail: await drive.mail(local.drive).catch(() => "") } });
-        return run(null, async () => { await sync(); if (wait.cal && !r.kal) throw fail("Für die Termine fehlt noch das Häkchen beim Kalender. Verbinde ihn bitte noch einmal."); await world.calendar(true); home.draw(); toast(wait.cal ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
+        return run(null, async () => { await sync(); if ((more.kal && !r.kal) || (more.yt && !r.yt)) throw fail(`Es fehlt noch das Häkchen für ${more.kal ? "den Kalender" : "YouTube"}. Verbinde bitte noch einmal.`); await world.calendar(true); home.draw(); toast(more.kal || more.yt ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
     }
     // Ohne Rückfrage ging es nicht, also einmal mit
-    if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false, wait.cal);
+    if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false, more);
     toast(r.error === "scope" ? "Artemis braucht das Häkchen für Google Drive. Verbinde bitte noch einmal." : r.error === "access_denied" ? "Google hat die Verbindung nicht erlaubt." : "Die Verbindung zu Google hat nicht geklappt. Versuch es noch einmal.");
 }
 function remind() {
@@ -196,17 +245,25 @@ function worldView() {
     $("weatherOn").textContent = w ? "Standort erneuern" : "Standort benutzen"; $("weatherOff").hidden = !w;
     $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an Gemini mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
     $("calSetup").hidden = $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k;
+    const y = d && d.yt; $("ytState").textContent = y ? "Verbunden. Sag zum Beispiel „Spiel etwas von Debussy“. Google erlaubt etwa 100 Suchen am Tag." : d && d.client ? "Damit spielt Artemis einzelne Lieder mit Warteschlange. Radio geht auch ohne." : "Verbinde zuerst Google Drive weiter unten. Radio geht auch ohne.";
+    $("ytSetup").hidden = $("ytOn").hidden = Boolean(y); $("ytOn").disabled = !(d && d.client); $("ytOff").hidden = !y;
+    $("stopState").textContent = local.halt ? `Deine Haltestelle: ${local.halt.name}.` : "Ohne eigene Haltestelle nimmt Artemis die nächste an deinem Standort."; $("stopOff").hidden = !local.halt;
 }
 function lookView() {
     const o = look(), s = speech(), f = $("lookForm").elements, v = $("voiceForm").elements;
-    f.grund.value = o.grund; f.uhr.value = o.uhr;
+    for (const k of ["grund", "uhr", "tempo", "groesse"]) f[k].value = o[k];
+    f.ueberall.checked = o.ueberall; f.eigen.value = paintOf(o.farbe);
+    for (const [box, v] of [["fonts", o.schrift], ["symbols", o.zeichen]]) for (const b of $(box).children) b.setAttribute("aria-pressed", b.dataset.wert === v);
+    for (const b of $("symbols").children) symbol(b.firstChild, b.dataset.wert, soul.soul.name);
+    for (const i of $("modules").querySelectorAll("input")) i.checked = o.zeigen[i.dataset.teil];
+    symbol($("lookDemo").firstElementChild, o.zeichen, soul.soul.name); $("lookDemo").lastElementChild.textContent = "12:45";
     for (const b of $("colors").children) b.setAttribute("aria-pressed", b.dataset.color === o.farbe);
-    v.stimme.replaceChildren(new Option("Automatisch", ""), ...voice.voices.map((x) => new Option(x.name, x.voiceURI))); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "";
+    v.stimme.replaceChildren(...[["Vom Gerät", [["Automatisch", ""], ...voice.voices.map((x) => [x.name, x.voiceURI])]], ["Natürlich, von Gemini", Object.entries(VOICES).map(([k, n]) => [n, "gemini:" + k])]].map(([n, l]) => { const g = document.createElement("optgroup"); g.label = n; g.append(...l.map((x) => new Option(...x))); return g; })); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "";
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
 }
 function redraw() { paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
 
-$("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if (!text.trim() || chat.busy) return; t.value = ""; grow(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text)); await answered(false); }); };
+$("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if (!text.trim() || chat.busy) return; t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text)); await answered(false); }); };
 $("talk").onclick = $("mic").onclick = () => run(null, converse);
 $("homeClock").onclick = () => inner.open();
 function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
@@ -219,7 +276,7 @@ $("soulForm").onsubmit = (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));
     for (const k of ["fixedCharacterTraits", "characterTraits"]) d[k] = d[k].split(",");
-    run(e.submitter, async () => { soul.update(d); await save(); fillSoul(soul.soul); paint(); toast("Gespeichert"); });
+    run(e.submitter, async () => { soul.update(d); await save(); fillSoul(soul.soul); applyLook(); paint(); toast("Gespeichert"); });
 };
 $("keyForm").onsubmit = (e) => {
     e.preventDefault();
@@ -237,16 +294,28 @@ $("model").onchange = () => run(null, async () => { await setLocal({ model: $("m
 $("copyHome").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(HOME); toast("Kopiert"); } catch (e) { throw fail("Halte den Finger auf die Adresse und kopiere sie von Hand."); } });
 for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], k));
 for (const k in CLOCKS) $("lookForm").elements.uhr.append(new Option(CLOCKS[k], k));
-const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), ...o } }); lookView(); home.draw(); });
+const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), ...o } }); applyLook(); lookView(); home.draw(); });
 for (const k in COLORS) { const b = el("button"); b.type = "button"; b.dataset.color = k; b.style.background = COLORS[k]; b.setAttribute("aria-label", "Farbe " + ({ tuerkis: "Türkis" }[k] || k)); b.onclick = () => saveLook({ farbe: k }); $("colors").append(b); }
-$("lookForm").onchange = (e) => saveLook({ [e.target.name]: e.target.value });
+for (const [box, list, key] of [["fonts", FONTS, "schrift"], ["symbols", SYMBOLS, "zeichen"]]) for (const k in list) {
+    const b = el("button"), top = key === "schrift" ? el("b", "", "12:45") : el("i", "orb"); if (key === "schrift") top.style.fontFamily = `"Z ${list[k]}"`;
+    b.type = "button"; b.dataset.wert = k; b.append(top, el("span", "", list[k])); b.onclick = () => saveLook({ [key]: k }); $(box).append(b);
+}
+for (const k in PARTS) { const l = el("label", "switch", PARTS[k]), i = el("input"); i.type = "checkbox"; i.dataset.teil = k; l.append(i); $("modules").append(l); }
+$("lookForm").onchange = (e) => { const t = e.target; saveLook(t.dataset.teil ? { zeigen: { ...look().zeigen, [t.dataset.teil]: t.checked } } : t.name === "eigen" ? { farbe: t.value } : t.name === "ueberall" ? { ueberall: t.checked } : { [t.name]: t.value }); };
+$("stopForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => {
+    const list = (await transit.find($("stopText").value.trim())).filter((x) => x.id).slice(0, 6); if (!list.length) throw fail("Keine Haltestelle gefunden. Schreib den Ort dazu.");
+    $("stopList").replaceChildren(...list.map((x) => { const b = el("button", "", x.ort && !x.name.includes(x.ort) ? `${x.name}, ${x.ort}` : x.name); b.type = "button"; b.onclick = () => run(b, async () => { await setLocal({ halt: { id: x.id, name: x.name, lat: x.lat, lon: x.lon } }); $("stopText").value = ""; $("stopList").replaceChildren(); home.data = {}; worldView(); }); return b; }));
+}); };
+$("stopOff").onclick = (e) => run(e.target, async () => { await setLocal({ halt: null }); home.data = {}; worldView(); });
+$("ytOn").onclick = (e) => run(e.target, () => login(local.drive.client, false, { yt: true }));
+$("ytOff").onclick = (e) => run(e.target, async () => { await setLocal({ drive: { ...local.drive, yt: false } }); worldView(); });
 $("voiceForm").onchange = () => run(null, async () => { const f = $("voiceForm").elements; await setLocal({ sprache: { lesen: f.lesen.value, stimme: f.stimme.value, tempo: Number(f.tempo.value) || 1, weiter: f.weiter.checked } }); });
 $("lookForm").onsubmit = $("voiceForm").onsubmit = (e) => e.preventDefault();
-$("voiceTest").onclick = () => run(null, () => voice.speak(`Hallo, ich bin ${soul.soul.name}. So klinge ich.`, speech()));
+$("voiceTest").onclick = () => run(null, () => { voice.unlock(); return speakUp(`Hallo, ich bin ${soul.soul.name}. So klinge ich.`); });
 if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", () => { if (current() === "settings") lookView(); });
 $("weatherOn").onclick = (e) => run(e.target, async () => { await world.startWeather(); worldView(); toast("Das Wetter ist da"); });
 $("weatherOff").onclick = (e) => run(e.target, async () => { await setLocal({ wetter: null }); worldView(); });
-$("calOn").onclick = (e) => run(e.target, () => login(local.drive.client, false, true));
+$("calOn").onclick = (e) => run(e.target, () => login(local.drive.client, false, { kal: true }));
 $("calOff").onclick = (e) => run(e.target, async () => { await setLocal({ kalender: null, drive: { ...local.drive, kal: false } }); worldView(); });
 // Der Code wird beim Aufklappen geladen, denn kopieren darf das iPhone nur direkt beim Tippen
 let widgetCode = "";
@@ -277,7 +346,7 @@ $("file").onchange = (e) => {
         for (const m of LISTS.flatMap((k) => b[k])) while (state.data.weg[m.id]) m.id = (m.id.slice(0, 30) + Math.random().toString(36).slice(2, 8));
         const cut = Date.parse(state.data.geleert); if (cut > 0) b.gespraech.forEach((m, i) => { if (Date.parse(m.at) <= cut) m.at = new Date(cut + 1 + i).toISOString(); });
         b.weg = {}; b.geleert = normalize(null).geleert; b.seele.at = new Date().toISOString();
-        state.data = merge(state.data, b); soulDirty = false; await save(); redraw(); toast("Sicherung eingespielt");
+        state.data = merge(state.data, b); soulDirty = false; await save(); applyLook(); redraw(); toast("Sicherung eingespielt");
     });
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
@@ -288,7 +357,7 @@ addEventListener("online", autoSync);
 (async function start() {
     try { state.data = await loadData(); local = await changeLocal({}); }
     catch (e) { console.error(e); toast("Artemis kann auf diesem Gerät nichts speichern. Ist der private Modus an?"); }
-    $("app").hidden = false;
+    applyLook(); $("app").hidden = false;
     const page = new URLSearchParams(location.search).get("seite");
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
     show(!local.apiKey ? "settings" : ["chat", "inner"].includes(page) ? page : "home");

@@ -1,6 +1,7 @@
 // Die Seite „Innenleben“ und das Seelenbild im Vollbild
 import { clean, remove, STYLES, SHAPES } from "./data.js";
 import { FORMS, growSvg } from "./grow.js";
+import { moodView } from "./home.js";
 const STYLE_NAMES = { normal: "Normal", laune: "Nach Laune", zufall: "Zufällig", verrueckt: "Verrückt", witzig: "Witzig", philosophisch: "Philosophisch", poetisch: "Poetisch", staunend: "Staunend", mystisch: "Mystisch" };
 const SHAPE_NAMES = { selbst: "Artemis entscheidet", zufall: "Zufall", wechsel: "Jeden Tag anders", ...FORMS }, PER_DAY = [1, 2, 3, 4, 6, 8, 12, 16, 24, 36, 48];
 const SAMPLE = Array.from({ length: 24 }, (_, i) => ({ id: "beispiel" + i, depth: 1 + ((i * 7) % 6) }));
@@ -53,6 +54,13 @@ export class Inner {
             for (const k of ["an", "traeume", "lernen", "meinungen", "vorhaben"]) f[k].checked = c[k];
             $("cost").textContent = `Höchstens ${c.proTag + (c.traeume ? 1 : 0)} Anfragen an Gemini am Tag, wenn alles beim ersten Mal klappt.`;
             for (const b of $("shapes").children) b.setAttribute("aria-pressed", b.dataset.form === c.gestalt);
+        });
+        const m = mind.soul.mood();
+        once("laune", [m, d.launen], () => {
+            const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), l = document.createElementNS(s.namespaceURI, "path"), w = d.launen.slice(-40), view = moodView(this.el, m, d.launen.slice(-6).reverse());
+            s.id = "curve"; s.setAttribute("viewBox", "0 0 100 100"); s.setAttribute("preserveAspectRatio", "none"); s.setAttribute("aria-hidden", "true"); l.setAttribute("d", w.map((x, i) => `${i ? "L" : "M"}${((i / Math.max(1, w.length - 1)) * 100).toFixed(1)} ${100 - x.wert}`).join("")); s.append(l);
+            if (w.length > 2) view.splice(3, 0, s);
+            $("moodBox").replaceChildren(...view);
         });
         const small = (t) => this.el("small", "", t);
         this.list("gedanken", "listThoughts", "Noch keine Gedanken.", (g) => [this.el("p", "", g.text), small(date(g.at) + (g.zu ? ` · zu „${g.zu}“` : ""))], (g) => [["Darüber reden", () => this.talkAbout(`Du hast gedacht: „${g.text}“ `)]]);

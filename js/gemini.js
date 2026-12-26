@@ -25,17 +25,18 @@ export async function models(cfg) {
         .filter((n) => /^gemini-/.test(n) && !/image|tts|audio|live|embedding|robotics|computer/.test(n));
 }
 
-export async function askJson(cfg, system, contents, schema) {
-    const chain = [...new Set([cfg.model || DEFAULT_MODEL, ...FALLBACKS])], end = Date.now() + 60000;
+// Fragt der Reihe nach, bis ein Modell richtig antwortet
+async function chain(cfg, list, body, read, ms = 35000) {
+    const end = Date.now() + 60000;
     let first;
-    for (const model of chain) {
+    for (const model of [...new Set(list)]) {
         const left = end - Date.now();
         if (left < 3000) break;
         try {
-            const data = await call(cfg, `/models/${encodeURIComponent(model)}:generateContent`, { system_instruction: { parts: [{ text: system }] }, contents, generationConfig: { responseMimeType: "application/json", responseSchema: schema } }, Math.min(35000, left));
-            const cand = (data.candidates || [])[0], text = ((cand && cand.content && cand.content.parts) || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
-            if (!text) throw fail(data.promptFeedback || (cand && /SAFETY|PROHIBITED/.test(cand.finishReason)) ? "Darauf wollte Gemini nicht antworten. Formuliere es vielleicht anders." : "Gemini hat eine leere Antwort geschickt.", 1);
-            try { return JSON.parse(text); } catch (e) { throw fail("Gemini hat unvollständig geantwortet.", 1); }
+            const data = await call(cfg, `/models/${encodeURIComponent(model)}:generateContent`, body, Math.min(ms, left)), cand = (data.candidates || [])[0], parts = (cand && cand.content && cand.content.parts) || [];
+            const out = read(parts, cand);
+            if (out === null) throw fail(data.promptFeedback || (cand && /SAFETY|PROHIBITED/.test(cand.finishReason)) ? "Darauf wollte Gemini nicht antworten. Formuliere es vielleicht anders." : "Gemini hat eine leere Antwort geschickt.", 1);
+            return out;
         } catch (e) {
             first = first || e;
             // Ohne Netz oder mit falschem Schlüssel hilft auch ein anderes Modell nicht
@@ -43,4 +44,33 @@ export async function askJson(cfg, system, contents, schema) {
         }
     }
     throw first;
+}
+const words = (parts) => parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
+const mine = (cfg) => [cfg.model || DEFAULT_MODEL, ...FALLBACKS];
+
+export const askJson = (cfg, system, contents, schema) => chain(cfg, mine(cfg), { system_instruction: { parts: [{ text: system }] }, contents, generationConfig: { responseMimeType: "application/json", responseSchema: schema } }, (parts) => {
+    const t = words(parts);
+    if (!t) return null;
+    try { return JSON.parse(t); } catch (e) { throw fail("Gemini hat unvollständig geantwortet.", 1); }
+});
+
+// Sieht über Googles Suche nach. Liefert den Text und woher er stammt.
+export const search = (cfg, question) => chain(cfg, mine(cfg), { system_instruction: { parts: [{ text: `Heute ist ${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}. Sieh immer mit der Google-Suche nach. Antworte auf Deutsch, knapp und sachlich, ohne Formatierungszeichen. Erfinde nichts.` }] }, contents: [{ role: "user", parts: [{ text: question }] }], tools: [{ googleSearch: {} }] }, (parts, cand) => {
+    const text = words(parts).trim(), g = (cand && cand.groundingMetadata) || {}, seen = new Set();
+    if (!text) return null;
+    const quellen = (g.groundingChunks || []).map((c) => c.web).filter((w) => w && /^https:/.test(w.uri) && w.title && !seen.has(w.title) && seen.add(w.title)).slice(0, 5).map((w) => ({ t: w.title, u: w.uri }));
+    const q = (g.webSearchQueries || [])[0]; if (q) quellen.push({ t: `Google: ${q}`.slice(0, 80), u: "https://www.google.com/search?q=" + encodeURIComponent(q) });
+    return { text, quellen };
+});
+
+// Natürliche Stimme. Welches Sprachmodell es gerade gibt, sagt Gemini selbst.
+let voices;
+export const VOICES = { Aoede: "Aoede, luftig", Leda: "Leda, jugendlich", Kore: "Kore, fest", Zephyr: "Zephyr, hell", Sulafat: "Sulafat, warm", Achernar: "Achernar, sanft", Vindemiatrix: "Vindemiatrix, behutsam", Puck: "Puck, munter", Charon: "Charon, sachlich", Enceladus: "Enceladus, hauchig", Umbriel: "Umbriel, gelassen", Algieba: "Algieba, weich" };
+export async function say(cfg, text, voice, manner) {
+    if (!voices) voices = ((await call(cfg, "/models?pageSize=200", null, 15000)).models || []).map((m) => String(m.name).replace(/^models\//, "")).filter((n) => /tts/.test(n)).sort((a, b) => /flash/.test(b) - /flash/.test(a) || (a < b ? 1 : -1)).slice(0, 3);
+    if (!voices.length) { voices = null; throw fail("Gemini bietet gerade keine natürliche Stimme an.", 404); }
+    return chain(cfg, voices, { contents: [{ role: "user", parts: [{ text: `Sprich ${manner} auf Deutsch: ${text}` }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[voice] ? voice : "Aoede" } } } } }, (parts) => {
+        const d = parts.map((p) => p.inlineData).find((x) => x && x.data);
+        return d ? { data: d.data, rate: Number((/rate=(\d+)/.exec(d.mimeType) || [])[1]) || 24000 } : null;
+    }, 30000);
 }

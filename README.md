@@ -32,3 +32,6 @@ python3 -m http.server      # lokal ansehen
 2. Denken, Träume, Lernen und Seelenbild
 3. Sprache, Standort, Wetter und Kalender
 4. Umzug vom Spiegel
+
+## Dienste
+Gemini (Gespräch, Google-Suche, Stimme), Google Drive, Kalender und YouTube (eigene Client-ID), [Open-Meteo](https://open-meteo.com/) (Wetter), [Transitous](https://transitous.org/) (Bus und Bahn), [Radio Browser](https://www.radio-browser.info/) (Radio). Schriften unter der SIL Open Font License, siehe `font/LICENSE.txt`.

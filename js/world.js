@@ -19,11 +19,21 @@ export class World {
     // get() liefert die Angaben dieses Geräts, set(teil) ändert sie
     constructor(get, set) { this.get = get; this.set = set; this.error = ""; }
 
-    async locate() {
+    async position(age) {
         if (!navigator.geolocation) throw fail("Dieses Gerät kann seinen Standort nicht nennen.");
-        const p = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, (e) => no(fail(e.code === 1 ? "Der Standort ist nicht erlaubt. Prüfe in den iPhone-Einstellungen unter Datenschutz, Ortungsdienste den Eintrag für Safari-Websites." : "Der Standort war gerade nicht zu finden. Versuch es noch einmal.")), { timeout: 20000, maximumAge: 10 * MIN }));
+        return new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, (e) => no(fail(e.code === 1 ? "Der Standort ist nicht erlaubt. Prüfe in den iPhone-Einstellungen unter Datenschutz, Ortungsdienste den Eintrag für Safari-Websites." : "Der Standort war gerade nicht zu finden. Versuch es noch einmal.")), { timeout: 20000, maximumAge: age }));
+    }
+    async locate() {
+        const p = await this.position(10 * MIN);
         // Auf etwa einen Kilometer gerundet, genauer braucht es das Wetter nicht
         return { lat: Number(p.coords.latitude.toFixed(2)), lon: Number(p.coords.longitude.toFixed(2)) };
+    }
+    // Genauer Ort für Haltestellen, nur kurz im Arbeitsspeicher. quiet: nur, wenn das iPhone nicht erst fragen muss
+    async here(quiet) {
+        if (this.spot && Date.now() - this.spot.at < 2 * MIN) return this.spot;
+        if (quiet && (await navigator.permissions.query({ name: "geolocation" })).state !== "granted") throw fail("Kein Standort");
+        const p = await this.position(1 * MIN);
+        return (this.spot = { lat: Number(p.coords.latitude.toFixed(4)), lon: Number(p.coords.longitude.toFixed(4)), at: Date.now() });
     }
     async startWeather() { const o = await this.locate(); await this.set({ wetter: { ...o, at: 0, data: null } }); await this.weather(true); }
 

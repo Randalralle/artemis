@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Artemis</title>
 <link rel="manifest" href="app.webmanifest">
@@ -23,9 +23,9 @@
     <div id="homeBack" aria-hidden="true"></div>
     <button id="homeClock" type="button" aria-label="Seelenbild zeigen"><svg id="dayRing" viewBox="0 0 300 300" aria-hidden="true"></svg><span id="homeTime"></span><span id="homeDate"></span></button>
     <button id="talk" type="button"><i class="orb"></i><span><b id="homeName"></b><span id="homeState" role="status"></span></span></button>
-    <div id="homeInfo"><button id="homeWeather" type="button" hidden></button><button id="homeEvents" type="button" hidden></button></div>
-    <ul id="homePanel" hidden></ul>
-    <p id="homeCredit" class="hint center" hidden>Wetterdaten von <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></p>
+    <div id="homeInfo"><button id="homeWeather" type="button" data-panel="wetter" hidden></button><button id="homeEvents" type="button" data-panel="termine" hidden></button></div>
+    <div id="homeMore"><button type="button" data-panel="laune"></button><button type="button" data-panel="nachrichten">Nachrichten</button><button type="button" data-panel="abfahrten">Abfahrten</button><button type="button" data-panel="musik">Musik</button></div>
+    <div id="homePanel" hidden></div>
     <button id="homeThought" type="button" hidden><p></p></button>
     <svg id="voiceWave" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"></svg>
   </section>
@@ -47,6 +47,7 @@
     <p class="hint center" id="mindState" role="status"></p>
     <form id="seedForm" class="row"><input id="seed" maxlength="300" placeholder="Einen Gedanken mitgeben" aria-label="Einen Gedanken mitgeben"><button type="submit">Denken</button></form>
     <button data-view="soul" type="button">Seele bearbeiten</button>
+    <details open><summary>Zufriedenheit</summary><div id="moodBox"></div></details>
     <details open><summary>Gedanken</summary><div id="listThoughts"></div></details>
     <details><summary>Träume</summary><div id="listDreams"></div></details>
     <details><summary>Gelernt</summary><div id="listLearned"></div></details>
@@ -94,38 +95,46 @@
   <section id="settings" class="view" hidden>
     <h2>Einstellungen</h2>
     <p id="homeHint" class="card" hidden>Leg Artemis zuerst auf deinen Home-Bildschirm: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Öffne es danach von dort und trag erst dann den Schlüssel ein. Die App dort hat ein eigenes Gedächtnis.</p>
+    <details class="sec"><summary>Gemini</summary>
     <form id="keyForm">
-      <h3>Gemini</h3>
       <p class="hint" id="keyState"></p>
       <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Schlüssel bei Google holen</a>. Dort anmelden, „API-Schlüssel erstellen“ antippen und den Schlüssel kopieren.</p>
       <label>Gemini-Schlüssel<input id="apiKey" type="password" autocomplete="off" maxlength="200"></label>
       <button type="submit">Schlüssel speichern</button>
       <label>Modell<select id="model"></select></label>
     </form>
-
-    <h3>Startseite</h3>
+    </details>
+    <details class="sec"><summary>Design</summary>
     <form id="lookForm">
+      <div id="lookDemo" aria-hidden="true"><i class="orb"></i><b></b></div>
       <label>Hintergrund<select name="grund"></select></label>
       <label>Uhr<select name="uhr"></select></label>
-      <div id="colors" role="group" aria-label="Farbe"></div>
+      <label>Größe der Uhr<input type="range" name="groesse" min="70" max="130" step="5"></label>
+      <label>Bewegung<select name="tempo"><option value="aus">Aus</option><option value="ruhig">Sehr ruhig</option><option value="normal">Normal</option><option value="lebhaft">Lebhaft</option></select></label>
+      <div><p class="hint">Farbe</p><div id="colors" role="group" aria-label="Farbe"></div></div>
+      <label class="switch">Eigene Farbe mischen<input type="color" name="eigen"></label>
+      <div><p class="hint">Schrift</p><div id="fonts" class="tiles" role="group" aria-label="Schrift"></div></div>
+      <label class="switch">Schrift auch in den Texten<input type="checkbox" name="ueberall"></label>
+      <div><p class="hint">Zeichen</p><div id="symbols" class="tiles" role="group" aria-label="Zeichen"></div></div>
+      <div id="modules"><p class="hint">Auf der Startseite zeigen</p></div>
     </form>
-
-    <h3>Sprache</h3>
+    </details>
+    <details class="sec"><summary>Sprache</summary>
     <form id="voiceForm">
       <label>Antworten vorlesen<select name="lesen"><option value="sprache">Wenn ich gesprochen habe</option><option value="immer">Immer</option><option value="nie">Nie</option></select></label>
-      <label>Stimme<select name="stimme"></select></label>
-      <label>Sprechtempo<input type="range" name="tempo" min="0.7" max="1.4" step="0.1"></label>
+      <label>Stimme<select name="stimme"></select><small>Natürliche Stimmen kommen von Gemini und klingen menschlicher. Sie brauchen je Antwort eine Anfrage und haben ein kleines Tageslimit. Danach liest das iPhone vor.</small></label>
+      <label>Sprechtempo der iPhone-Stimme<input type="range" name="tempo" min="0.7" max="1.4" step="0.1"></label>
       <label class="switch">Danach wieder zuhören<input type="checkbox" name="weiter"></label>
       <button id="voiceTest" type="button">Stimme anhören</button>
       <p class="hint">Deine Aufnahme geht zum Aufschreiben an Gemini. Das ist jedes Mal eine zusätzliche Anfrage. Aufgenommen wird nur, nachdem du getippt hast.</p>
     </form>
-
-    <h3>Wetter</h3>
+    </details>
+    <details class="sec"><summary>Wetter</summary>
     <p class="hint" id="weatherState"></p>
     <button id="weatherOn" type="button">Standort benutzen</button>
     <button id="weatherOff" type="button">Wetter ausschalten</button>
-
-    <h3>Google Kalender</h3>
+    </details>
+    <details class="sec"><summary>Google Kalender</summary>
     <p class="hint" id="calState"></p>
     <details id="calSetup">
       <summary>Einmalig einrichten</summary>
@@ -138,8 +147,26 @@
     </details>
     <button id="calOn" type="button">Kalender verbinden</button>
     <button id="calOff" type="button">Kalender trennen</button>
-
-    <h3>Widget für den Home-Bildschirm</h3>
+    </details>
+    <details class="sec"><summary>Bus und Bahn</summary>
+    <p class="hint" id="stopState"></p>
+    <form id="stopForm" class="row"><input id="stopText" maxlength="100" placeholder="Haltestelle und Ort" aria-label="Haltestelle und Ort"><button type="submit">Suchen</button></form>
+    <div id="stopList"></div>
+    <button id="stopOff" type="button">Haltestelle entfernen</button>
+    </details>
+    <details class="sec"><summary>YouTube</summary>
+    <p class="hint" id="ytState"></p>
+    <details id="ytSetup">
+      <summary>Einmalig einrichten</summary>
+      <ol>
+        <li>Öffne die <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">YouTube Data API v3</a>, wähle oben dein Artemis-Projekt und tippe auf „Aktivieren“.</li>
+        <li>Komm zurück, tippe auf „YouTube verbinden“ und setz bei Google das Häkchen. Artemis sucht dort nur nach Musik.</li>
+      </ol>
+    </details>
+    <button id="ytOn" type="button">YouTube verbinden</button>
+    <button id="ytOff" type="button">YouTube trennen</button>
+    </details>
+    <details class="sec"><summary>Widget für den Home-Bildschirm</summary>
     <details id="widgetHelp">
       <summary>Einrichten</summary>
       <ol>
@@ -152,8 +179,8 @@
       <p class="hint">Es zeigt Uhr, Wetter, die Termine aus dem iPhone-Kalender und Gedanken. Ein Tipp darauf öffnet Artemis in Safari, nicht die App vom Home-Bildschirm.</p>
     </details>
     <button id="sendWidget" type="button">Gedanken ans Widget schicken</button>
-
-    <h3>Google Drive</h3>
+    </details>
+    <details class="sec"><summary>Google Drive</summary>
     <p class="hint" id="driveState"></p>
     <form id="driveForm">
       <details>
@@ -172,18 +199,26 @@
     </form>
     <button id="driveNow" type="button">Jetzt abgleichen</button>
     <button id="driveOff" type="button">Verbindung trennen</button>
-
-    <h3>Sicherung als Datei</h3>
+    </details>
+    <details class="sec"><summary>Sicherung als Datei</summary>
     <button id="backup" type="button">Sicherung speichern</button>
     <button id="restore" type="button">Sicherung einspielen</button>
     <input id="file" type="file" accept=".json,application/json" hidden>
     <p class="hint">Enthält Seele, Gedächtnis und Gespräche, aber nicht den Gemini-Schlüssel. Heb sie privat auf. Eine Sicherung vom Raspberry Pi passt auch.</p>
-
-    <h3>Gespräch</h3>
+    </details>
+    <details class="sec"><summary>Gespräch</summary>
     <button id="clear" type="button">Gespräch löschen</button>
+    </details>
     <p class="hint"><a href="datenschutz.html">Datenschutz</a></p>
     <p class="hint" id="version"></p>
   </section>
+
+  <div id="player" hidden>
+    <div id="video"></div>
+    <div id="playerRow"><i id="bars" aria-hidden="true"></i><p><b id="playerTitle"></b><small id="playerWho"></small></p></div>
+    <div id="playerKeys"></div>
+    <ul id="playerList" hidden></ul>
+  </div>
 
   <nav>
     <button data-view="home"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>Start</button>
