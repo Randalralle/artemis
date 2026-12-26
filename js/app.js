@@ -22,7 +22,7 @@ import { askJson, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.18.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.18.2", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -166,7 +166,7 @@ async function converse() {
     if (voice.state) { if (voice.stop) voice.stop(); return; }
     if (chat.busy) return;
     if (!local.apiKey) { show("settings"); throw fail("Zum Sprechen braucht es den Gemini-Schlüssel, denn Gemini schreibt deine Worte auf."); }
-    voice.unlock(); player.unlock(); player.hush(true); spokenTurn = true;
+    voice.unlock(); player.unlock(); player.primeEnd(); player.hush(true); spokenTurn = true;
     try { await turns(); } finally { spokenTurn = false; player.hush(false); }
 }
 async function turns() {

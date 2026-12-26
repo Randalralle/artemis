@@ -8,6 +8,8 @@ export function wav(f) {
     f.forEach((x, i) => b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
     return new Uint8Array(b.buffer);
 }
+// Sind in der Aufnahme mindestens zehn Stücke zu 20 ms deutlich lauter als Stille?
+export function spoken(f) { const w = RATE / 50; let n = 0; for (let i = 0; i + w <= f.length; i += w) { let e = 0; for (let k = i; k < i + w; k++) e += f[k] * f[k]; if (Math.sqrt(e / w) > 0.015) n++; } return n >= 10; }
 export function base64(u) { let s = ""; for (let i = 0; i < u.length; i += 8190) s += btoa(String.fromCharCode(...u.subarray(i, i + 8190))); return s; }
 // Kurze Stücke, denn sehr lange Texte brechen manche Geräte ab
 export const plain = (t) => String(t).replace(/\s*\[[^\]\d]{2,40}\]\s*/g, " ").trim();
@@ -43,12 +45,12 @@ export function sound(raw, rate) {
 }
 
 export class Voice {
-    // changed() meldet: "" bereit, "hört zu", "schreibt mit", "spricht"
-    constructor(changed) { this.changed = changed; this.state = ""; this.level = 0; }
+    // changed() meldet: "" bereit, "Mikrofon startet", "hört zu", "schreibt mit", "spricht"
+    constructor(changed) { this.changed = changed; this.state = ""; this.quiet = null; this.level = 0; }
     set(s) { this.state = s; if (!s) this.level = 0; this.changed(); }
     get voices() { return window.speechSynthesis ? speechSynthesis.getVoices().filter((v) => /^de/i.test(v.lang)) : []; }
     // Das iPhone erlaubt Ton nur, wenn beim Tippen einmal gesprochen wurde
-    unlock() { if (window.speechSynthesis && !this.open) { this.open = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); }
+    unlock() { if (window.speechSynthesis && !this.open) { this.open = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; this.quiet = new Promise((ok) => { u.onend = u.onerror = ok; }); speechSynthesis.speak(u); }
         if (!this.out) this.out = new AudioContext();
         this.out.resume().catch(() => {}); const s = this.out.createBufferSource(); s.buffer = this.out.createBuffer(1, 1, 24000); s.connect(this.out.destination); s.start();
     }
@@ -66,37 +68,49 @@ export class Voice {
 
     async listen() {
         if (!navigator.mediaDevices || !window.MediaRecorder) throw fail("Dieser Browser kann nicht zuhören.");
-        const ctx = new AudioContext(); ctx.resume().catch(() => {});
-        let stream;
-        this.set("hört zu");
+        let ctx = new AudioContext(), stream, rec, parts, an, done, cancelled = false, live = false; ctx.resume().catch(() => {});
+        const buf = new Float32Array(1024), pause = (ms) => new Promise((ok) => setTimeout(ok, ms)), release = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); };
+        const read = () => { an.getFloatTimeDomainData(buf); if (buf.some((x) => x !== 0)) live = true; };
+        // „hört zu“ erscheint erst, wenn wirklich Ton ankommt. Beim ersten Mal braucht das iPhone dafür einen Moment.
+        this.stop = () => { cancelled = true; }; this.set("Mikrofon startet");
         try {
-            try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-            catch (e) { throw fail(e.name === "NotAllowedError" ? "Das Mikrofon ist nicht erlaubt. Schalte es in den Einstellungen des Browsers für Artemis frei." : "Es ist kein Mikrofon zu finden."); }
-            const rec = new MediaRecorder(stream), parts = [], an = ctx.createAnalyser(), buf = new Float32Array(an.fftSize = 1024), done = new Promise((ok) => { rec.onstop = ok; });
-            ctx.createMediaStreamSource(stream).connect(an);
-            rec.ondataavailable = (e) => parts.push(e.data);
-            rec.start();
-            const start = Date.now(); let floor = 0.01, heard = 0, last = start, cancelled = false;
+            await Promise.race([this.quiet, pause(700)]); this.quiet = null;
+            for (let n = 0; n < 2 && !live && !cancelled; n++) {
+                // Bleibt das Mikrofon stumm, wird es einmal frisch geöffnet
+                if (n) { release(); await pause(150); ctx = new AudioContext(); ctx.resume().catch(() => {}); }
+                try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+                catch (e) { throw fail(e.name === "NotAllowedError" ? "Das Mikrofon ist nicht erlaubt. Schalte es in den Einstellungen des Browsers für Artemis frei." : "Es ist kein Mikrofon zu finden."); }
+                const mine = parts = []; rec = new MediaRecorder(stream); an = ctx.createAnalyser(); an.fftSize = 1024; done = new Promise((ok) => { rec.onstop = ok; });
+                ctx.createMediaStreamSource(stream).connect(an); rec.ondataavailable = (e) => mine.push(e.data); rec.start();
+                for (const t = Date.now(); !live && !cancelled && Date.now() - t < 1000;) { if (ctx.state !== "running") ctx.resume().catch(() => {}); await pause(50); read(); }
+            }
+            if (cancelled) return null;
+            this.set("hört zu");
+            const start = Date.now(); let floor = 0.01, heard = 0, last = start;
             this.stop = (drop) => { cancelled = cancelled || Boolean(drop); if (rec.state !== "inactive") rec.stop(); };
             const timer = setInterval(() => {
-                an.getFloatTimeDomainData(buf);
+                read();
                 const v = Math.sqrt(buf.reduce((n, x) => n + x * x, 0) / buf.length), t = Date.now();
                 // Der Grundpegel folgt dem Raum, damit auch neben einem Lüfter Schluss erkannt wird
                 floor = v < floor ? v * 0.5 + floor * 0.5 : floor + (v - floor) * 0.004;
                 this.level = Math.min(1, v * 8);
                 if (v > Math.max(0.012, floor * 2.5)) { heard++; last = t; }
-                if ((heard > 3 && t - last > QUIET) || (heard <= 3 && t - start > 8000) || t - start > MAX) this.stop();
+                if ((heard > 3 && t - last > QUIET) || (heard <= 3 && t - start > (live ? 8000 : 15000)) || t - start > MAX) this.stop();
             }, 80);
             stream.getTracks()[0].onended = () => this.stop();
             await done; clearInterval(timer); this.level = 0;
             stream.getTracks().forEach((t) => t.stop());
-            if (cancelled || !heard) return null;
+            if (cancelled) return null;
             this.set("schreibt mit");
-            const a = await ctx.decodeAudioData(await new Blob(parts, { type: rec.mimeType }).arrayBuffer()), off = new OfflineAudioContext(1, Math.max(1, Math.ceil(a.duration * RATE)), RATE), src = off.createBufferSource();
+            const mute = () => fail("Vom Mikrofon kam kein Ton. Tippe bitte noch einmal.");
+            const a = await ctx.decodeAudioData(await new Blob(parts, { type: rec.mimeType }).arrayBuffer()).catch((e) => { throw live ? e : mute(); }), off = new OfflineAudioContext(1, Math.max(1, Math.ceil(a.duration * RATE)), RATE), src = off.createBufferSource();
             src.buffer = a; src.connect(off.destination); src.start();
-            return base64(wav((await off.startRendering()).getChannelData(0)));
+            const f = (await off.startRendering()).getChannelData(0);
+            // Der Pegel kann auf dem iPhone ausfallen, dann entscheidet die Aufnahme selbst: mindestens 0,2 Sekunden Stimme
+            if (!heard && !spoken(f)) { if (live) return null; throw mute(); }
+            return base64(wav(f));
         } catch (e) { throw e.friendly ? e : (console.error(e), fail("Die Aufnahme hat nicht geklappt.")); }
-        finally { this.stop = null; if (stream) stream.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); this.set(""); }
+        finally { this.stop = null; release(); this.set(""); }
     }
 
     // natural(stück) holt eine Aufnahme mit natürlicher Stimme. Klappt das nicht, liest das Gerät weiter.

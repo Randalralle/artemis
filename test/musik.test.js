@@ -51,3 +51,11 @@ test("Zurück aus dem Hintergrund: Lied geht weiter, nach eigener Pause nicht", 
     const run = (o) => { const sent = [], p = Object.assign(Object.create(Player.prototype), { queue: [{ art: "lied" }], pos: 0, halted: Date.now(), playing: false, send: (x) => sent.push(x) }, o); p.away(); p.playing = false; p.back(); t.mock.timers.tick(400); return sent.join(); };
     assert.equal(run({}), "playVideo"); assert.equal(run({ playing: true, halted: 0 }), "playVideo"); for (const o of [{ asked: true }, { halted: 0 }, { hushed: 1 }, { queue: [{ art: "radio" }] }, { queue: [] }]) assert.equal(run(o), "");
 });
+
+test("Aufnahme: Stimme zählt auch ohne Pegelmesser, Stille und ein kurzes Klopfen nicht", async () => {
+    const { spoken } = await import("../js/voice.js"), f = new Float32Array(16000);
+    assert.equal(spoken(f), false);
+    f.fill(0.5, 100, 800); assert.equal(spoken(f), false);
+    for (let i = 0; i < 8000; i++) f[i] = 0.1 * Math.sin(i / 10);
+    assert.equal(spoken(f), true);
+});

@@ -20,7 +20,8 @@ export class Player {
         $("queueToggle").onclick = () => { this.open = !this.open; this.draw(); };
         $("videoShow").onclick = () => this.video(!document.body.classList.contains("mitvideo"));
         // Jedes erste Tippen irgendwo in der App gibt den Player für später frei, auch für Lieder auf Zuruf
-        document.addEventListener("click", () => this.prime(), true);
+        // Nicht beim Mikrofon: Ein Player, der gerade anläuft, nimmt ihm auf dem iPhone den Ton weg.
+        document.addEventListener("click", (e) => { if (!e.target.closest || !e.target.closest("#talk, #mic, #eyeTalk")) this.prime(); }, true);
         // Ausschläge rund um den Kreis, dazu drei Ringe, die nach außen wandern
         for (let k = 0; k < 48; k++) { const i = this.el("i"), b = this.el("b"); i.style.transform = `rotate(${k * 7.5}deg)`; b.style.background = COLORS[Math.floor(k / 6) % 4]; b.style.animationDuration = `${(0.7 + ((k * 37) % 11) / 10).toFixed(1)}s`; b.style.animationDelay = `-${(((k * 53) % 29) / 10).toFixed(1)}s`; i.append(b); $("musicBars").append(i); }
         for (let k = 0; k < 3; k++) { const u = this.el("u"); u.style.borderColor = COLORS[k]; u.style.animationDelay = `-${k * 2.4}s`; $("musicBars").append(u); }
