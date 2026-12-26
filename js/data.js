@@ -49,6 +49,9 @@ export function normalize(raw) {
             const q = (Array.isArray(o.quellen) ? o.quellen : []).filter((x) => x && /^https:\/\/[^\s]{4,900}$/.test(x.u) && clean(x.t, 80)).slice(0, 6).map((x) => ({ t: clean(x.t, 80), u: x.u }));
             if (q.length) e.quellen = q;
             if (clean(o.tat, 160)) e.tat = clean(o.tat, 160);
+            if (Number.isInteger(o.foto) && o.foto > 0 && o.foto < 10) e.foto = o.foto;
+            if (clean(o.bild, 400)) e.bild = clean(o.bild, 400);
+            if (o.selbst === true) e.selbst = true;
             return e;
         })
     };
@@ -76,6 +79,7 @@ const form = (raw) => { const o = obj(raw); return { name: SHAPES.indexOf(o.name
 const order = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const later = (a, b) => (b > a ? b : a);
 
+// Beim Gespräch gewinnt der Eintrag, der mehr weiß, etwa die später ergänzte Beschreibung eines Fotos.
 // Beide Eingaben sind normalisiert. Das Ergebnis ist unabhängig von der Reihenfolge, nichts geht verloren, Gelöschtes bleibt gelöscht.
 export function merge(a, b) {
     const weg = { ...a.weg };
@@ -88,7 +92,7 @@ export function merge(a, b) {
         version: 3, ...inner, denken: pick(a.denken, b.denken), gestalt: pick(a.gestalt, b.gestalt), stand: later(a.stand, b.stand), seele: { ...pick(rest(a.seele), rest(b.seele)), mood: pick(a.seele.mood, b.seele.mood) },
         weg: Object.fromEntries(Object.entries(weg).sort((x, y) => (x[0] < y[0] ? -1 : 1))), geleert,
         erinnerungen: join(a.erinnerungen, b.erinnerungen, (n, o) => n.at > o.at || (n.at === o.at && n.text > o.text)),
-        gespraech: join(a.gespraech, b.gespraech, (n, o) => JSON.stringify(n) > JSON.stringify(o)).filter((e) => e.at > geleert).slice(-KEEP)
+        gespraech: join(a.gespraech, b.gespraech, (n, o) => { const x = JSON.stringify(n), y = JSON.stringify(o); return x.length === y.length ? x > y : x.length > y.length; }).filter((e) => e.at > geleert).slice(-KEEP)
     };
 }
 

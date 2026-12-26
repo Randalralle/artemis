@@ -30,7 +30,7 @@ python3 -m http.server      # lokal ansehen
 
 1. Seele, Gedächtnis, Chat und Google Drive (fertig)
 2. Denken, Träume, Lernen und Seelenbild
-3. Sprache, Standort, Wetter und Kalender
+3. Sprache, Standort, Wetter, Kalender, Musik, Wege, Sehen und eigenes Handeln
 4. Umzug vom Spiegel
 
 ## Dienste

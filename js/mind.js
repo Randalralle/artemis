@@ -36,7 +36,7 @@ export function innerLines(d) {
 
 export class Mind {
     // may() sagt, ob gerade gedacht werden darf (App sichtbar, Schlüssel da, Netz da)
-    constructor(state, soul, ask, save, may) { Object.assign(this, { state, soul, ask, save, may, busy: "", error: "", quiet: 0, weather: () => "" }); }
+    constructor(state, soul, ask, save, may) { Object.assign(this, { state, soul, ask, save, may, busy: "", error: "", quiet: 0, weather: () => "", free: () => false, follow: null }); }
     get d() { return this.state.data; }
 
     form() {
@@ -127,11 +127,16 @@ export class Mind {
             if (open.length) { Object.assign(props, { vorhaben_id: S, vorhaben_stand: { type: "STRING", enum: ["offen", "geschafft", "verworfen"] }, vorhaben_notiz: S }); L.push("vorhaben_id, vorhaben_stand, vorhaben_notiz: nur wenn dich dieser Gedanke bei einem Vorhaben weiterbringt. „geschafft“ nur, wenn deine Gedanken es wirklich zeigen."); }
         }
         if (this.mayChoose()) { props.gestalt = { type: "STRING", enum: Object.keys(FORMS) }; props.gestalt_grund = S; L.push(`gestalt und gestalt_grund: Aus deinem Wissen wächst ein Bild von dir, gerade als ${FORMS[this.form()]}. Du darfst eine andere Gestalt wählen, die besser zu dir passt, sonst lass beides weg.`); }
+        if (!seed && this.free()) { props.tun = S; L.push("tun: wenn du nach diesem Gedanken wirklich etwas tun möchtest, das zu Tageszeit und Lage passt, in einem Satz: deinem Menschen etwas sagen, etwas nachsehen, Musik anmachen, dein Aussehen ändern oder dich umsehen. Etwa bei jedem dritten Gedanken, sonst leer."); }
         return [L.join("\n"), { type: "OBJECT", properties: props, required: ["gedanke"] }];
     }
     mayChoose() { return this.d.denken.gestalt === "selbst" && this.d.gelernt.length > 0 && Date.now() - Date.parse(this.d.gestalt.at) > 7 * 86400000; }
 
-    think({ slot, seed } = {}) {
+    async think(what = {}) {
+        this.wish = ""; const g = await this.reflect(what);
+        if (g && this.wish && this.follow) await this.follow(g.text, this.wish); return g;
+    }
+    reflect({ slot, seed }) {
         return this.work("denkt nach", async () => {
             const [text, schema] = this.prompt(seed), a = (await this.ask(this.who(), [{ role: "user", parts: [{ text }] }], schema)) || {}, d = this.d, c = d.denken, at = now(), t = clean(a.gedanke, 900);
             if (!t) throw Object.assign(new Error("Gemini hat eine leere Antwort geschickt."), { friendly: true });
@@ -150,7 +155,7 @@ export class Mind {
             if (c.vorhaben && fresh && d.vorhaben.filter((v) => v.stand === "offen").length < 3) d.vorhaben.push({ id: id(), at, text: fresh, stand: "offen" });
             if (this.mayChoose() && FORMS[a.gestalt] && a.gestalt !== d.gestalt.name) d.gestalt = { name: a.gestalt, warum: clean(a.gestalt_grund, 200), at };
             this.soul.feel(Math.max(-2, Math.min(2, Number(a.laune) || 0)), clean(a.laune_grund, 120));
-            this.random = "";
+            this.random = ""; if (!seed) this.wish = clean(a.tun, 200);
             await this.save();
             return g;
         });

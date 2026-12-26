@@ -26,7 +26,7 @@
     <button id="talk" type="button"><i class="orb"></i><span><b id="homeName"></b><span id="homeState" role="status"></span></span></button>
     <div id="homeInfo"><button id="homeWeather" type="button" data-panel="wetter" hidden></button><button id="homeEvents" type="button" data-panel="termine" hidden></button></div>
     <button id="homeMoreBtn" type="button" aria-label="Mehr zeigen" aria-expanded="false"><i></i><i></i><i></i></button>
-    <div id="homeMore" hidden><button type="button" data-panel="laune"></button><button type="button" data-panel="nachrichten">Nachrichten</button><button type="button" data-panel="abfahrten">Abfahrten</button></div>
+    <div id="homeMore" hidden><button type="button" data-panel="laune"></button><button type="button" data-panel="nachrichten">Nachrichten</button><button type="button" data-panel="abfahrten">Abfahrten</button><button type="button" data-panel="verbindung">Weg</button><button type="button" id="eyeBtn">Kamera</button></div>
     <div id="homePanel" hidden></div>
     <button id="homeThought" type="button" hidden><p></p></button>
     <canvas id="voiceWave" aria-hidden="true"></canvas>
@@ -35,12 +35,17 @@
   <section id="chat" class="view">
     <div id="log" role="log" aria-live="polite"></div>
     <div id="remind" hidden><span></span><button type="button"></button></div>
+    <div id="pics" hidden></div>
     <form id="send">
+      <input id="photo" type="file" accept="image/*" multiple hidden>
+      <button id="photoBtn" class="round still" type="button" aria-label="Foto aufnehmen oder auswählen"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
       <textarea id="text" rows="1" maxlength="8000" placeholder="Nachricht" aria-label="Nachricht"></textarea>
       <button id="mic" class="round" type="button" aria-label="Sprechen"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
       <button class="round" type="submit" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
   </section>
+
+  <div id="eye" role="dialog" aria-label="Artemis sieht" hidden><video id="eyeVideo" playsinline muted></video><div class="row"><button id="eyeAsk" type="button">Was siehst du?</button><button id="eyeFlip" type="button">Drehen</button><button id="eyeOff" type="button">Schließen</button></div></div>
 
   <section id="music" class="view" hidden>
     <div id="musicDeck">
@@ -71,6 +76,14 @@
     <details><summary>Gelernt</summary><div id="listLearned"></div></details>
     <details><summary>Meinungen</summary><div id="listOpinions"></div></details>
     <details><summary>Vorhaben</summary><div id="listGoals"></div></details>
+    <details><summary>Was es von selbst darf</summary>
+      <form id="willForm">
+        <label class="switch">Von selbst handeln<input type="checkbox" name="an"></label>
+        <div id="willList"></div>
+        <label>Höchstens am Tag<select name="proTag"><option value="3">3-mal</option><option value="8">8-mal</option><option value="15">15-mal</option><option value="30">30-mal</option></select><small id="willToday"></small></label>
+        <p class="hint">Artemis handelt nur, solange es offen ist, mit mindestens 20 Minuten Abstand. Jedes Mal braucht es ein bis vier Anfragen bei Gemini. Diese Schalter gelten für dieses Gerät.</p>
+      </form>
+    </details>
     <details><summary>Wie es denkt</summary>
       <form id="mindForm">
         <label class="switch">Von selbst denken<input type="checkbox" name="an"></label>
@@ -148,7 +161,9 @@
       <p class="hint">Deine Aufnahme geht zum Aufschreiben an Gemini. Das ist jedes Mal eine zusätzliche Anfrage. Aufgenommen wird nur, nachdem du getippt hast.</p>
     </form>
     </details>
-    <details class="sec"><summary>Wetter</summary>
+    <details class="sec"><summary>Standort und Wetter</summary>
+    <label class="switch">Standort beim Öffnen abfragen<input type="checkbox" id="geoAuto"></label>
+    <p class="hint">Damit kennt Artemis deinen Ort, das Wetter dort und den Startpunkt für Wege.</p>
     <p class="hint" id="weatherState"></p>
     <button id="weatherOn" type="button">Standort benutzen</button>
     <button id="weatherOff" type="button">Wetter ausschalten</button>

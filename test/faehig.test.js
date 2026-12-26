@@ -10,8 +10,8 @@ const world = (replies) => { const state = { data: normalize(null) }, soul = new
 
 test("Nachsehen: erst holen, dann antworten, Quellen bleiben", async () => {
     const w = world([{ antwort: "Moment", aktion: "abfahrten", aktion_text: "Markt", merken: [{ text: "Der Nutzer fährt oft mit der Bahn" }] }, { antwort: "Um 14:05." }]); await w.chat.send("Wann fährt die Bahn?");
-    assert.deepEqual(w.chat.asked, ["abfahrten", "Markt", ""]); assert.equal(w.chat.log.at(-1).text, "Um 14:05."); assert.deepEqual(normalize(w.state.data).gespraech.at(-1).quellen, [{ t: "Quelle", u: "https://x.de" }]);
-    assert.match(w.seen[1].c.at(-1).parts.at(-1).text, /ERGEBNIS[^]*S3 nach Halle/); assert.ok(!w.seen[1].f.properties.aktion); assert.match(w.seen[0].s, /FÄHIGKEITEN/); assert.ok(!/FÄHIGKEITEN/.test(w.seen[1].s)); assert.equal(w.soul.memories.length, 1); assert.equal(w.chat.doing, "");
+    assert.deepEqual(w.chat.asked, ["abfahrten", "Markt", "", ""]); assert.equal(w.chat.log.at(-1).text, "Um 14:05."); assert.deepEqual(normalize(w.state.data).gespraech.at(-1).quellen, [{ t: "Quelle", u: "https://x.de" }]);
+    assert.match(w.seen[1].c.at(-1).parts.at(-1).text, /ERGEBNIS[^]*S3 nach Halle/); assert.match(w.seen[0].s, /FÄHIGKEITEN/); assert.equal(w.soul.memories.length, 1); assert.equal(w.chat.doing, "");
 });
 test("Nachsehen scheitert ehrlich, Musik und unbekannte Aktionen", async () => {
     let w = world([{ antwort: "x", aktion: "suche" }, { antwort: "Ging nicht." }]); w.chat.tools.look = async () => { throw Object.assign(new Error("Kein Netz."), { friendly: true }); }; await w.chat.send("Such"); assert.match(w.seen[1].c.at(-1).parts.at(-1).text, /nicht geklappt: Kein Netz/); assert.equal(w.chat.error, null);

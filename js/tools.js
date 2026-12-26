@@ -9,6 +9,9 @@ async function json(url, what) {
 const hm = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }), late = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 60000);
 const line = (l) => clean(String(l.displayName || l.routeShortName || l.routeLongName || "").replace(/\s*\(.*\)$/, ""), 20) || "Zug";
 const bus = (m) => /BUS|COACH/.test(m || "") ? "Bus" : /TRAM/.test(m || "") ? "Tram" : /SUBWAY/.test(m || "") ? "U-Bahn" : /FERRY/.test(m || "") ? "Fähre" : "Bahn";
+const DIRECT = { CAR: "Auto", BIKE: "Fahrrad", WALK: "Zu Fuß" };
+export const span = (m) => (m < 60 ? `${m} Min.` : `${Math.floor(m / 60)} Std.${m % 60 ? ` ${m % 60} Min.` : ""}`);
+const far = (a, b) => { const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos(((a.lat + b.lat) / 2) * r), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371; };
 
 export class Transit {
     // here() liefert { lat, lon }, home() die eigene Haltestelle { id, name, lat, lon } oder null
@@ -33,13 +36,31 @@ export class Transit {
         return { name: s.name, list };
     }
     static text(d) { return d.list.length ? [`Abfahrten ab ${d.name}:`, ...d.list.map((x) => `- ${hm(x.ab)} ${x.linie} nach ${x.ziel}${x.gleis ? `, Gleis ${x.gleis.replace(/^Gl\.?\s*/, "")}` : ""}${x.aus ? ", fällt aus" : x.live ? (late(x.ab, x.plan) > 0 ? `, ${late(x.ab, x.plan)} Min. später` : ", pünktlich") : ", laut Fahrplan"}`)].join("\n") : `Ab ${d.name} fährt laut Auskunft gerade nichts.`; }
-    async route(from, to) {
-        const place = async (t) => { if (!t || /^(hier|standort)$/i.test(t)) return { ...(await this.here()), name: "hier" }; const p = (await this.find(t))[0]; if (!p) throw fail(`„${clean(t, 80)}“ habe ich nicht gefunden.`); return p; };
-        const a = await place(clean(from, 100)), b = await place(clean(to, 100)), q = new URLSearchParams({ fromPlace: `${a.lat},${a.lon}`, toPlace: `${b.lat},${b.lon}`, numItineraries: "3", language: "de" });
-        const list = ((await json(`${BAHN}/v5/plan?${q}`, "Die Fahrplanauskunft")).itineraries || []).slice(0, 4);
-        if (!list.length) return `Von ${a.name} nach ${b.name} gibt es laut Auskunft gerade keine Verbindung.`;
-        return [`Verbindungen von ${a.name} nach ${b.name}${b.ort && b.ort !== b.name ? ` (${b.ort})` : ""}:`, ...list.map((i) => `- ${hm(i.startTime)} bis ${hm(i.endTime)}, ${Math.round(i.duration / 60)} Min., ${i.transfers || 0} Umstiege: ${i.legs.filter((l) => l.mode !== "WALK" || late(l.endTime, l.startTime) > 4).map((l) => l.mode === "WALK" ? `${late(l.endTime, l.startTime)} Min. zu Fuß` : `${line(l)} ab ${clean(l.from.name, 60)} ${hm(l.startTime)}${l.realTime && late(l.startTime, l.scheduledStartTime) > 0 ? ` (${late(l.startTime, l.scheduledStartTime)} Min. später)` : ""}${l.cancelled ? " (fällt aus)" : ""} bis ${clean(l.to.name, 60)} ${hm(l.endTime)}`).join(", dann ")}`)].join("\n");
+    // Der schnellste Weg: Bus und Bahn neben Auto, Rad und zu Fuß. when: „ab 2026-01-31T08:00“ oder „an …“
+    async plan(from, to, when) {
+        const place = async (t) => { if (!t || /^(hier|(mein |dein )?standort)$/i.test(t)) return { ...(await this.here()), name: "hier" }; const p = (await this.find(t))[0]; if (!p) throw fail(`„${clean(t, 80)}“ habe ich nicht gefunden.`); return p; };
+        if (!clean(to, 100)) throw fail("Wohin soll es gehen?");
+        const a = await place(clean(from, 100)), b = await place(clean(to, 100)), m = /^(an|ab)?\s*(\d{4}-\d\d-\d\dT\d\d:\d\d)/.exec(when || ""), d = m ? new Date(m[2]) : null, at = d && Date.parse(d) > 0 && Date.parse(d) > Date.now() - 60000 ? d : null, there = Boolean(at) && m[1] === "an", km = far(a, b);
+        const base = { fromPlace: `${a.lat},${a.lon}`, toPlace: `${b.lat},${b.lon}`, language: "de", ...(at ? { time: at.toISOString(), arriveBy: String(there) } : {}) }, get = (more) => json(`${BAHN}/v5/plan?${new URLSearchParams({ ...base, ...more })}`, "Die Fahrplanauskunft");
+        const [x, y] = await Promise.allSettled([get({ numItineraries: "4" }), get({ transitModes: "", directModes: ["CAR", ...(km < 60 ? ["BIKE"] : []), ...(km < 12 ? ["WALK"] : [])].join(","), maxDirectTime: "36000" })]);
+        if (x.status === "rejected" && y.status === "rejected") throw x.reason;
+        const bahn = ((x.value || {}).itineraries || []).slice(0, 4).map((i) => ({ ab: i.startTime, an: i.endTime, min: Math.round(i.duration / 60), um: i.transfers || 0, aus: i.legs.some((l) => l.cancelled), teile: i.legs.filter((l) => l.mode !== "WALK" || late(l.endTime, l.startTime) > 4).map((l) => l.mode === "WALK" ? { fuss: late(l.endTime, l.startTime) } : { linie: line(l), von: clean(l.from.name, 60), nach: clean(l.to.name, 60), ab: l.startTime, an: l.endTime, spaet: l.realTime ? Math.max(0, late(l.startTime, l.scheduledStartTime)) : 0, aus: Boolean(l.cancelled) }) }));
+        const direkt = ((y.value || {}).direct || []).filter((i) => DIRECT[i.legs[0] && i.legs.at(-1).mode] || i.legs.some((l) => DIRECT[l.mode])).map((i) => { const l = i.legs.find((q) => q.mode === "CAR" || q.mode === "BIKE") || i.legs[0]; return { art: DIRECT[l.mode], min: Math.round(i.duration / 60), km: Math.round(i.legs.reduce((n, q) => n + (q.distance || 0), 0) / 100) / 10 }; }).filter((i) => i.art).sort((p, q) => p.min - q.min);
+        // Ohne Zeitwunsch zählt, wer zuerst da ist, sonst die kürzere Fahrt
+        const cost = (i) => (i.ab && !at ? (Date.parse(i.an) - Date.now()) / 60000 : i.min); let best = [...bahn.filter((i) => !i.aus), ...direkt].sort((p, q) => cost(p) - cost(q))[0];
+        // Um die Ecke lohnt kein Auto
+        const walk = direkt.find((i) => i.art === "Zu Fuß"); if (walk && walk.min <= 10) best = walk;
+        for (const i of [...bahn, ...direkt]) i.best = i === best;
+        return { von: a.name, nach: b.name, ort: b.ort && b.ort !== b.name ? b.ort : "", lat: b.lat, lon: b.lon, bahn, direkt, zeit: at ? at.toISOString() : "", da: there };
     }
+    static way(w) {
+        if (!w.bahn.length && !w.direkt.length) return `Von ${w.von} nach ${w.nach} gibt es laut Auskunft gerade keine Verbindung.`;
+        const leg = (l) => l.fuss ? `${l.fuss} Min. zu Fuß` : `${l.linie} ab ${l.von} ${hm(l.ab)}${l.spaet ? ` (${l.spaet} Min. später)` : ""}${l.aus ? " (fällt aus)" : ""} bis ${l.nach} ${hm(l.an)}`, all = [...w.bahn, ...w.direkt], b = all.find((i) => i.best);
+        return [`Verbindungen von ${w.von} nach ${w.nach}${w.ort ? ` (${w.ort})` : ""}${w.zeit ? `, ${w.da ? "Ankunft bis" : "ab"} ${new Date(w.zeit).toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : ", ab jetzt"}:`,
+            ...w.bahn.map((i) => `- ${hm(i.ab)} bis ${hm(i.an)}, ${span(i.min)}, ${i.um} Umstiege: ${i.teile.map(leg).join(", dann ")}`), ...w.direkt.map((i) => `- ${i.art}: ${span(i.min)}, ${String(i.km).replace(".", ",")} km${i.art === "Auto" ? ", ohne Stau gerechnet" : ""}`),
+            ...(b ? [`${b.art === "Zu Fuß" && b.min <= 10 ? "Am einfachsten" : "Am schnellsten"}: ${b.art || `Bus und Bahn, Abfahrt ${hm(b.ab)}, Ankunft ${hm(b.an)}`}.`] : [])].join("\n");
+    }
+    async route(from, to, when) { return Transit.way(await this.plan(from, to, when)); }
 }
 export const departed = (x) => { const m = Math.max(0, Math.round((Date.parse(x.ab) - Date.now()) / 60000)); return x.aus ? "fällt aus" : m < 1 ? "jetzt" : m < 60 ? `${m} Min.` : hm(x.ab); };
 

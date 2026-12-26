@@ -8,6 +8,8 @@ import { World } from "./world.js";
 import { Voice } from "./voice.js";
 import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
 import { Transit } from "./tools.js";
+import { Eye, photo } from "./eye.js";
+import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
 import { isSafe, lock, unlock, pack, unpack, validKey } from "./safe.js";
 import { Player } from "./player.js";
@@ -15,7 +17,7 @@ import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.12.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.13.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -46,6 +48,10 @@ const world = new World(() => local, setLocal), voice = new Voice(() => { home.d
 const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { place(); if (current() === "music") tunes.draw(); },
     started: () => { for (const v of ["home", "music"]) $(v).scrollTo({ top: 0, behavior: "smooth" }); },
     help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
+const eye = new Eye($("eye"), $("eyeVideo"));
+let pics = [];
+// Alle Bilder für die nächste Nachricht: angehängte Fotos und, wenn die Kamera offen ist, ihr Bild von jetzt
+const views = () => { const l = [...pics, ...(eye.on ? [eye.frame()] : [])]; pics = []; picView(); return l; };
 const transit = new Transit((quiet) => world.here(quiet), () => local.halt || null);
 // ---- Fähigkeiten, die Artemis im Gespräch und die Startseite nutzen
 async function news(about) {
@@ -58,15 +64,31 @@ chat.tools = {
     changed: () => { paint(); home.draw(); },
     loud: () => speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
     design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS)].join(", "),
-    look: async (kind, text, goal) => (kind === "suche" ? search(local, text) : kind === "nachrichten" ? news(text) : kind === "abfahrten" ? { text: Transit.text(await transit.departures(text)) } : { text: await transit.route(text, goal) }),
+    after: (m) => { if (current() === "home") home.said(m.text); },
+    look: async (kind, text, goal, when) => {
+        if (kind === "suche") return search(local, text);
+        if (kind === "sehen") { const was = eye.on; await eye.open(/vorn|selfie|mensch/i.test(text) ? "user" : eye.on ? eye.side : "environment"); const pic = eye.frame(); if (!was) setTimeout(() => eye.close(), 4000); return { text: "Das Bild der Kamera von jetzt.", pic }; }
+        // Was es nachsieht, blendet es auf der Startseite auch gleich ein
+        const value = kind === "nachrichten" ? await news(text) : kind === "abfahrten" ? await transit.departures(text) : await transit.plan(text, goal, when); if (kind !== "nachrichten") home.want = kind === "abfahrten" ? text : home.want;
+        if (current() === "home") home.open(kind, value); else home.data[kind] = { at: Date.now(), value };
+        return kind === "nachrichten" ? value : { text: kind === "abfahrten" ? Transit.text(value) : Transit.way(value) };
+    },
     act: async (kind, text) => {
         if (kind === "musik" || kind === "radio") return tunes.play(kind, text);
+        if (kind === "zeigen") {
+            const p = ["wetter", "termine", "laune", "nachrichten", "abfahrten"].find((x) => text.toLowerCase().includes(x)); show("home"); if (!p) { home.shut(); return "Startseite aufgeräumt"; }
+            if ((p === "wetter" && !world.now) || (p === "termine" && !world.events.length)) throw fail(p === "wetter" ? "Das Wetter ist noch nicht da." : "Es stehen keine Termine an.");
+            home.open(p); return `${PARTS[p]} eingeblendet`;
+        }
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
         const w = text.toLowerCase().split(/[^a-zäöüß-]+/), o = {}; for (const [k, list] of [["farbe", COLORS], ["grund", BACKS], ["uhr", CLOCKS], ["schrift", FONTS], ["zeichen", SYMBOLS]]) { const hit = Object.keys(list).find((x) => w.includes(x)); if (hit) o[k] = hit; }
         if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
     }
 };
-const home = new Home({ $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, fetch: (p) => (p === "abfahrten" ? transit.departures("") : news("")), about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+const home = new Home({ $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+const idle = () => Boolean(local.apiKey) && navigator.onLine && !document.hidden && !chat.busy && !voice.state && !$("text").value && !pics.length;
+const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
+mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
 soul.world = () => world.lines(); mind.weather = () => world.weatherLine();
 mind.changed = () => { paint(); inner.draw(); home.draw(); };
 const refresh = () => (document.hidden || !navigator.onLine ? undefined : world.refresh().then(() => { home.draw(); if (current() === "settings") worldView(); }));
@@ -86,14 +108,18 @@ function paint(end) {
     $("orb").classList.toggle("think", busy || Boolean(mind.busy));
     $("send").querySelector("[type=submit]").disabled = busy;
     remind();
-    const now = JSON.stringify([shown, all.length, busy, chat.error, local.apiKey ? 1 : 0, name]);
+    const now = JSON.stringify([shown, chat.pics.size, all.length, busy, chat.error, local.apiKey ? 1 : 0, name]);
     if (now === sign) return down();
     sign = now;
     const parts = [];
     if (all.length > limit) { const b = el("button", "", "Ältere Nachrichten"); b.onclick = () => { const h = log.scrollHeight; limit += 100; paint(); log.scrollTop = log.scrollHeight - h; }; parts.push(b); }
     if (!all.length) parts.push(el("p", "empty", local.apiKey ? `Sag ${name} etwas. Es lernt dich mit jedem Gespräch besser kennen.` : "Trag zuerst unter „Mehr“ deinen Gemini-Schlüssel ein."));
     shown.forEach((m, i) => {
+        // Fotos zeigt das Gespräch, bis die App neu startet, danach bleibt die Beschreibung
+        const photos = chat.pics.get(m.id); if (photos) { const d = el("div", "photos"); d.append(...photos.map((x) => x.canvas)); parts.push(d); }
+        if (m.selbst) parts.push(el("p", "note", "Von sich aus"));
         parts.push(el("div", "msg " + m.who, m.text));
+        if (m.bild) parts.push(el("p", "note" + (m.who === "du" ? " mine" : ""), `Gesehen: ${m.bild}`));
         if (m.quellen) parts.push(links(el, m.quellen));
         if (m.tat) parts.push(el("p", "note", m.tat));
         if (m.learned) parts.push(el("p", "note", "Gemerkt: " + m.learned.join(" · ")));
@@ -123,7 +149,7 @@ async function turns() {
         let text; try { text = await transcribe(ask, audio); } finally { voice.set(""); }
         if (!text) throw fail("Ich habe nichts verstanden. Versuch es noch einmal.");
         home.said(text);
-        const sent = talk(chat.send(text)); home.draw(); await sent; home.draw();
+        const sent = talk(chat.send(text, views())); home.draw(); await sent; home.draw();
         const go = await answered(true);
         if (!go || !speech().weiter || document.hidden) return;
     }
@@ -155,7 +181,7 @@ function show(view) {
     if (view === "chat") { sign = ""; paint(true); }
     if (view === "home") home.draw();
     if (view === "music") { tunes.draw(); player.draw(); warm(); }
-    if (view === "inner") inner.draw(true);
+    if (view === "inner") { inner.draw(true); willView(); }
     if (view === "memory") memories();
     if (view === "soul" && !soulDirty) fillSoul(soul.soul);
     if (view === "settings") settings();
@@ -257,7 +283,7 @@ async function settings() {
     if (local.apiKey) await run(null, async () => fill(await models(local)));
 }
 function worldView() {
-    const w = local.wetter, d = local.drive, k = d && d.kal;
+    const w = local.wetter, d = local.drive, k = d && d.kal; $("geoAuto").checked = local.ort !== false;
     $("weatherState").textContent = w ? `Das Wetter an deinem Ort${w.at ? `, Stand ${ago(w.at)}` : ""}. Artemis kennt es auch im Gespräch.${world.error ? " " + world.error : ""}` : "Zeigt das Wetter dort, wo du bist. Dein ungefährer Standort geht dafür an Open-Meteo, auf etwa einen Kilometer gerundet.";
     $("weatherOn").textContent = w ? "Standort erneuern" : "Standort benutzen"; $("weatherOff").hidden = !w;
     $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an Gemini mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
@@ -276,9 +302,33 @@ function lookView() {
     v.stimme.replaceChildren(...[["Natürlich, von Gemini", Object.entries(VOICES).map(([k, n]) => [n, "gemini:" + k])], ["Vom Gerät", [["Automatisch", "geraet"], ...voice.voices.map((x) => [x.name, x.voiceURI])]]].map(([n, l]) => { const g = document.createElement("optgroup"); g.label = n; g.append(...l.map((x) => new Option(...x))); return g; })); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "geraet";
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
 }
+// ---- Was Artemis von selbst darf
+for (const k in RIGHTS) { const l = el("label", "switch", RIGHTS[k]), i = el("input"); i.type = "checkbox"; i.name = k; l.append(i); $("willList").append(l); }
+function willView() { const c = will(local.eigen), f = $("willForm").elements; for (const k of ["an", ...Object.keys(RIGHTS)]) f[k].checked = c[k]; f.proTag.value = c.proTag; $("willList").hidden = !c.an; $("willToday").textContent = `Heute schon ${urge.today.n}-mal`; }
+$("willForm").onchange = () => run(null, async () => { const f = $("willForm").elements, c = { proTag: Number(f.proTag.value) }; for (const k of ["an", ...Object.keys(RIGHTS)]) c[k] = f[k].checked; await setLocal({ eigen: c }); willView(); });
+$("willForm").onsubmit = (e) => e.preventDefault();
+$("geoAuto").onchange = (e) => run(e.target, async () => { await setLocal({ ort: e.target.checked }); if (e.target.checked) await arrive(); else world.place = ""; });
+// Fragt beim Öffnen nach dem Standort. Ein Nein wird nur einmal erwähnt.
+let arrived = 0;
+async function arrive() {
+    if (!local.apiKey || Date.now() - arrived < 600000 && world.place) return; arrived = Date.now();
+    try { await world.arrive(); if (local.ortNein) await setLocal({ ortNein: false }); } catch (e) {
+        if (!e.friendly) console.error(e);
+        // Eine andere Meldung nicht überdecken, dann eben beim nächsten Mal
+        if (!local.ortNein && !$("toast").classList.contains("on")) { toast(e.friendly ? e.message : "Den Standort habe ich nicht bekommen."); await setLocal({ ortNein: true }); }
+    }
+    home.draw(); if (current() === "settings") worldView();
+}
 function redraw() { paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
 
-$("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if (!text.trim() || chat.busy) return; t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text)); await answered(false); }); };
+$("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if ((!text.trim() && !pics.length) || chat.busy) return; let seen = []; try { seen = views(); } catch (x) { toast(x.message); } t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text, seen)); await answered(false); }); };
+// ---- Sehen: Fotos und Kamera
+function picView() { const box = $("pics"); box.hidden = !pics.length; box.replaceChildren(...pics.map((x) => { const b = el("button"); b.type = "button"; b.setAttribute("aria-label", "Foto entfernen"); b.append(x.canvas, el("span", "", "×")); b.onclick = () => { pics = pics.filter((y) => y !== x); picView(); }; return b; })); }
+$("photoBtn").onclick = () => $("photo").click();
+$("photo").onchange = (e) => { const files = [...e.target.files].slice(0, 3); e.target.value = ""; run($("photoBtn"), async () => { for (const f of files) pics = [...pics, await photo(f)].slice(-3); picView(); $("text").focus(); }); };
+$("eyeBtn").onclick = (e) => run(e.target, () => (eye.on ? eye.close() : eye.open("environment")));
+$("eyeFlip").onclick = (e) => run(e.target, () => eye.flip()); $("eyeOff").onclick = () => eye.close();
+$("eyeAsk").onclick = (e) => run(e.target, async () => { if (chat.busy) return; if (!local.apiKey) throw fail("Trag zuerst deinen Gemini-Schlüssel ein."); if (speech().lesen === "immer") voice.unlock(); await talk(chat.send("Was siehst du?", views())); await answered(false); });
 $("talk").onclick = $("mic").onclick = () => run(null, converse);
 $("homeClock").onclick = () => inner.open();
 function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
@@ -302,7 +352,7 @@ $("keyForm").onsubmit = (e) => {
         await setLocal({ apiKey }); $("apiKey").value = "";
         // Bittet den Browser, das Gedächtnis nicht von selbst zu löschen
         if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-        await settings(); toast("Der Schlüssel funktioniert"); mind.tick();
+        await settings(); toast("Der Schlüssel funktioniert"); arrive(); mind.tick();
     });
 };
 $("model").onchange = () => run(null, async () => { await setLocal({ model: $("model").value }); toast("Modell gespeichert"); });
@@ -387,7 +437,7 @@ $("file").onchange = (e) => {
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => show(b.dataset.view);
-document.addEventListener("visibilitychange", () => { if (document.hidden) { player.away(); if (voice.stop) voice.stop(true); return; } player.back(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); await mind.tick(); }); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { eye.close(); player.away(); if (voice.stop) voice.stop(true); return; } player.back(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); arrive(); await urge.greet(); await mind.tick(); }); });
 addEventListener("online", autoSync);
 
 (async function start() {
@@ -406,5 +456,7 @@ addEventListener("online", autoSync);
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
     setInterval(() => { mind.tick(); inner.clock(); refresh(); }, 60000);
     refresh();
-    mind.tick();
+    // Erst der Ort, dann meldet es sich: So weiß es, wo ihr seid
+    await Promise.race([arrive(), new Promise((ok) => setTimeout(ok, 8000))]);
+    await urge.greet(); mind.tick();
 })();

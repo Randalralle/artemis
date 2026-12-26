@@ -1,10 +1,10 @@
 // Die Startseite: Uhr, Artemis, Wetter, Termine und Gedanken, ruhig bewegt wie auf dem Spiegel
 import { clean } from "./data.js";
 import { sky, icon, forecastDay } from "./world.js";
-import { departed } from "./tools.js";
+import { departed, span } from "./tools.js";
 import { symbol } from "./look.js";
 export const BACKS = { flecken: "Farbflecken", wechsel: "Jeden Tag anders", nordlicht: "Nordlicht", wellen: "Wellen", sterne: "Sterne", ruhig: "Ruhig" }, CLOCKS = { ring: "Mit Tagesring", schlicht: "Schlicht" };
-export const PARTS = { wetter: "Wetter", termine: "Termine", laune: "Laune", nachrichten: "Nachrichten", abfahrten: "Abfahrten", gedanken: "Gedanken" };
+export const PARTS = { wetter: "Wetter", termine: "Termine", laune: "Laune", nachrichten: "Nachrichten", abfahrten: "Abfahrten", verbindung: "Weg suchen", gedanken: "Gedanken" };
 export const COLORS = { rosa: "#ff8ec6", lime: "#c5e67a", tuerkis: "#78d9c6", blau: "#8ab4f8", flieder: "#c5a3f5", gold: "#fdd663", rot: "#ff6b6b", weiss: "#f4f3f6" };
 const NS = "http://www.w3.org/2000/svg", svg = (tag, a, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); e.append(...kids); return e; };
 const two = (n) => String(n).padStart(2, "0"), RING = ["#f28bb8", "#c5a3f5", "#8ab4f8", "#78d9c6"];
@@ -21,7 +21,7 @@ export class Home {
             ring.append(svg("path", { d: `M${p(r)}L${p(r + l)}`, stroke: RING[Math.floor(i / 5) % 4], "stroke-width": big ? 2.4 : 1.6, "stroke-linecap": "round" }));
         }
         ring.append(svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", stroke: "#33333b", "stroke-width": 2.5 }), this.arc = svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", class: "arc", "stroke-width": 2.5, "stroke-linecap": "round", transform: "rotate(-90 150 150)", pathLength: 100, "stroke-dasharray": "0 100" }));
-        for (const b of $("home").querySelectorAll("[data-panel]")) b.onclick = () => this.toggle(b.dataset.panel);
+        for (const b of $("home").querySelectorAll("[data-panel]")) b.onclick = () => { if (this.want) { this.want = ""; delete this.data.abfahrten; } this.toggle(b.dataset.panel); };
         $("homeThought").onclick = () => this.show(this.reply ? "chat" : "inner");
         $("homeMoreBtn").onclick = () => { const on = $("homeMore").hidden; $("homeMore").hidden = !on; $("homeMoreBtn").setAttribute("aria-expanded", on); if (!on && this.panel) this.toggle(this.panel); };
         setInterval(() => { if (this.on && !document.hidden) { this.spot++; this.thought(); } }, 25000);
@@ -31,9 +31,34 @@ export class Home {
     toggle(p) {
         this.panel = this.panel === p ? "" : p; this.signs.p = ""; this.draw();
         if (!this.panel) return;
+        if (p === "verbindung") this.wayForm();
         const see = () => { if (this.panel === p) this.$("homePanel").scrollIntoView({ block: "nearest", behavior: "smooth" }); };
         if (p === "abfahrten" || p === "nachrichten") this.load(p).then(see);
         see();
+    }
+    // Zeigt etwas Bestimmtes, wenn Artemis es einblenden will. Fertige Ergebnisse kommen gleich mit.
+    open(p, value) {
+        if (value) this.data[p] = { at: Date.now(), value }; this.signs.p = "";
+        if (["laune", "nachrichten", "abfahrten", "verbindung"].includes(p)) { this.$("homeMore").hidden = false; this.$("homeMoreBtn").setAttribute("aria-expanded", true); }
+        if (this.panel === p) this.draw(); else this.toggle(p);
+    }
+    shut() { this.panel = ""; this.signs.p = ""; this.$("homeMore").hidden = true; this.$("homeMoreBtn").setAttribute("aria-expanded", false); this.draw(); }
+    // Das Formular bleibt stehen, damit beim Tippen nichts verschwindet
+    wayForm() {
+        if (this.form) return this.form;
+        const { el } = this, f = el("form"), field = (name, hint) => { const i = el("input"); i.name = name; i.maxLength = 100; i.placeholder = hint; i.setAttribute("aria-label", hint); i.autocomplete = "off"; return i; }, go = el("button", "", "Weg suchen"); go.type = "submit";
+        f.append(field("nach", "Wohin?"), field("von", "Von: mein Standort"), go);
+        f.onsubmit = (e) => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); this.load("verbindung", true); }; return (this.form = f);
+    }
+    wayView(w) {
+        const { el } = this, hm = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }), u = el("ul", "ways"), all = [...w.bahn, ...w.direkt];
+        u.append(...[...all].sort((a, b) => Boolean(b.best) - Boolean(a.best)).map((i) => {
+            const li = el("li", i.best ? "best" : i.aus ? "aus" : ""), d = el("div"); d.append(el("b", "", i.art || `${hm(i.ab)} bis ${hm(i.an)}`), el("span", "dim", i.art ? `${String(i.km).replace(".", ",")} km${i.art === "Auto" ? ", ohne Stau" : ""}` : i.teile.map((t) => (t.fuss ? `${t.fuss} Min. zu Fuß` : `${t.linie} ab ${t.von} ${hm(t.ab)}${t.spaet ? ` (+${t.spaet})` : ""}${t.aus ? ", fällt aus" : ""}`)).join(" · ")));
+            if (i.best) d.append(el("span", "tag", i.art === "Zu Fuß" && i.min <= 10 ? "Am einfachsten" : "Am schnellsten")); li.append(d, el("b", "", span(i.min))); return li;
+        }));
+        const best = all.find((i) => i.best), a = el("a", "", "In Apple Karten öffnen"); a.href = `https://maps.apple.com/?daddr=${w.lat},${w.lon}&dirflg=${{ Auto: "d", Fahrrad: "b", "Zu Fuß": "w" }[best && best.art] || "r"}`; a.target = "_blank"; a.rel = "noopener noreferrer";
+        const box = el("div", "links"); box.append(a);
+        return [el("h3", "", `${w.von === "hier" ? "Von hier" : w.von} nach ${w.nach}${w.ort ? `, ${w.ort}` : ""}`), all.length ? u : el("p", "hint", "Dafür habe ich keinen Weg gefunden."), box];
     }
     // Holt Abfahrten oder Nachrichten und zeigt so lange einen Hinweis
     async load(p, force) {
@@ -47,7 +72,7 @@ export class Home {
     panelView() {
         const { $, el, world } = this, p = this.panel, box = $("homePanel"), d = this.data[p], minute = Math.floor(Date.now() / 60000);
         for (const b of $("home").querySelectorAll("[data-panel]")) b.setAttribute("aria-expanded", b.dataset.panel === p);
-        const m = this.soul.mood(), sign = JSON.stringify([p, this.loading, d, minute, p === "wetter" ? world.days : p === "termine" ? world.events : 0, p === "laune" ? [m, this.state.data.launen.length] : 0]);
+        const m = this.soul.mood(), sign = JSON.stringify([p, this.loading, d, p === "verbindung" ? 0 : minute, p === "wetter" ? world.days : p === "termine" ? world.events : 0, p === "laune" ? [m, this.state.data.launen.length] : 0]);
         if (this.signs.p === sign) return; this.signs.p = sign;
         const list = (rows) => { const u = el("ul"); u.append(...rows); return u; }, out = [], hint = (x) => el("p", "hint", x), again = () => { const b = el("button", "pick", "Neu laden"); b.type = "button"; b.onclick = () => this.load(p, true); return b; };
         if (!p) { box.replaceChildren(); box.hidden = true; return; }
@@ -56,6 +81,7 @@ export class Home {
             const c = hint("Wetterdaten von "), a = el("a", "", "Open-Meteo"); a.href = "https://open-meteo.com/"; a.target = "_blank"; a.rel = "noopener noreferrer"; c.append(a); out.push(c);
         } else if (p === "termine") out.push(list(world.events.slice(0, 12).map((x) => this.row(x.titel, `${world.day(x)}, ${world.time(x)}`))));
         else if (p === "laune") out.push(...moodView(el, m, this.state.data.launen.slice(-5).reverse()));
+        else if (p === "verbindung") out.push(this.wayForm(), ...(this.loading === p ? [hint("Artemis sucht den Weg …")] : d && d.error ? [hint(d.error)] : d ? this.wayView(d.value) : []));
         else if (this.loading === p) out.push(hint(p === "nachrichten" ? "Artemis sieht nach …" : "Fragt den Fahrplan …"));
         else if (d && d.error) out.push(hint(d.error), again());
         else if (p === "abfahrten" && d) {
@@ -105,7 +131,7 @@ export class Home {
             $("homeWeather").hidden = !w; $("homeEvents").hidden = !next;
             if (w) { const k = sky(w.code, w.tag), t = world.days[0]; $("homeWeather").replaceChildren(icon(k.icon), el("b", "", `${w.grad}°`), el("span", "", t ? `${k.text}, ${t.min}° bis ${t.max}°` : k.text)); }
             if (next) $("homeEvents").replaceChildren(el("b", "", next.titel), el("span", "", next.von <= Date.now() && !next.ganz ? "läuft gerade" : `${world.day(next)}, ${world.time(next)}`));
-            for (const b of $("homeMore").children) { b.hidden = !show[b.dataset.panel]; if (b.dataset.panel === "laune") b.textContent = `Laune ${m.score}`; }
+            for (const b of $("homeMore").querySelectorAll("[data-panel]")) { b.hidden = !show[b.dataset.panel]; if (b.dataset.panel === "laune") b.textContent = `Laune ${m.score}`; }
             if (this.panel && (!show[this.panel] || (this.panel === "wetter" && !w) || (this.panel === "termine" && !next))) this.panel = "";
         }
         this.panelView();
