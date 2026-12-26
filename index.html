@@ -108,6 +108,7 @@
   <section id="settings" class="view" hidden>
     <h2>Einstellungen</h2>
     <p id="homeHint" class="card" hidden>Leg Artemis zuerst auf deinen Home-Bildschirm: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Öffne es danach von dort und trag erst dann den Schlüssel ein. Die App dort hat ein eigenes Gedächtnis.</p>
+    <div id="newHere" class="card" hidden><p>Hast du eine Umzugsdatei? Dann sind Schlüssel, Drive und Einstellungen gleich wieder da.</p><button id="moveIn2" type="button">Umzugsdatei laden</button></div>
     <details class="sec"><summary>Gemini</summary>
     <form id="keyForm">
       <p class="hint" id="keyState"></p>
@@ -201,7 +202,11 @@
     <button id="driveNow" type="button">Jetzt abgleichen</button>
     <button id="driveOff" type="button">Verbindung trennen</button>
     </details>
-    <details class="sec"><summary>Sicherung als Datei</summary>
+    <details class="sec"><summary>Umzug und Sicherung</summary>
+    <p class="hint">Die Umzugsdatei enthält alles: Gemini-Schlüssel, Drive-Verbindung, Einstellungen, Lieblingsmusik und Gedächtnis. Sie ist mit deinem Passwort verschlüsselt.</p>
+    <button id="moveOut" type="button">Umzugsdatei speichern</button>
+    <button id="moveIn" type="button">Umzugsdatei laden</button>
+    <h3>Nur das Gedächtnis</h3>
     <button id="backup" type="button">Sicherung speichern</button>
     <button id="restore" type="button">Sicherung einspielen</button>
     <input id="file" type="file" accept=".json,application/json" hidden>
@@ -213,6 +218,13 @@
     <p class="hint"><a href="datenschutz.html">Datenschutz</a></p>
     <p class="hint" id="version"></p>
   </section>
+
+  <dialog id="safe" aria-labelledby="safeTitle"><form id="safeForm">
+    <h2 id="safeTitle"></h2><p class="hint" id="safeText"></p>
+    <label>Passwort<input id="safeWord" type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
+    <p class="note bad" id="safeError" role="alert"></p>
+    <div class="row"><button id="safeNo" type="button">Abbrechen</button><button class="main" id="safeGo" type="submit"></button></div>
+  </form></dialog>
 
   <div id="player" hidden><div id="video"></div><button id="playerInfo" type="button" data-view="music"><b id="playerTitle"></b><small id="playerWho"></small></button><div id="playerKeys"></div></div>
 

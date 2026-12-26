@@ -9,12 +9,13 @@ import { Voice } from "./voice.js";
 import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
 import { Transit } from "./tools.js";
 import { Music, stored } from "./music.js";
+import { isSafe, lock, unlock, pack, unpack, validKey } from "./safe.js";
 import { Player } from "./player.js";
 import { FONTS, SYMBOLS, symbol } from "./look.js";
 import { askJson, models, search, say, VOICES, DEFAULT_MODEL } from "./gemini.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.7.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.8.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -236,6 +237,7 @@ function driveView() {
 async function settings() {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     $("homeHint").hidden = !ios || navigator.standalone === true || Boolean(local.apiKey);
+    $("newHere").hidden = Boolean(local.apiKey);
     $("keyState").textContent = local.apiKey ? "Ein Schlüssel ist auf diesem Gerät gespeichert. Er wird hier nie angezeigt." : "Es ist noch kein Schlüssel gespeichert. Du kannst denselben wie beim Spiegel nehmen.";
     $("homeAddr").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
     driveView(); worldView(); lookView();
@@ -284,7 +286,7 @@ $("keyForm").onsubmit = (e) => {
     e.preventDefault();
     run(e.submitter, async () => {
         const apiKey = $("apiKey").value.trim();
-        if (!/^[\w.-]{20,200}$/.test(apiKey)) throw fail("Das sieht nicht wie ein Gemini-Schlüssel aus.");
+        if (!validKey(apiKey)) throw fail("Das sieht nicht wie ein Gemini-Schlüssel aus.");
         await models({ apiKey });
         await setLocal({ apiKey }); $("apiKey").value = "";
         // Bittet den Browser, das Gedächtnis nicht von selbst zu löschen
@@ -328,18 +330,41 @@ $("sendWidget").onclick = () => run(null, async () => {
 $("driveForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { const c = $("client").value.trim(); if (!drive.validClient(c)) throw fail("Eine Client-ID endet auf „.apps.googleusercontent.com“."); await login(c, false); }); };
 $("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(local.drive)) return login(local.drive.client, true); await sync(); await world.calendar(true); worldView(); toast("Mit Google Drive abgeglichen"); });
 $("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client }, kalender: null }); driveError = ""; driveView(); worldView(); await drive.revoke(d); }); };
-$("backup").onclick = (e) => run(e.target, async () => {
-    const stand = Math.max(changedAt(state.data), innerAt(state.data)), day = new Date().toLocaleDateString("sv-SE"), file = new File([JSON.stringify(state.data)], `Artemis-Sicherung-${day}.json`, { type: "application/json" });
-    if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (x) { if (x.name === "AbortError") return; throw x; } }
-    else { const a = el("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-    await setLocal({ sicherung: Date.now(), stand });
+// Gibt eine Datei heraus: auf dem Handy über „Teilen“, sonst als Download. Falsch, wenn abgebrochen wurde.
+async function hand(name, inhalt) {
+    const file = new File([JSON.stringify(inhalt)], `${name}-${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" });
+    if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (x) { if (x.name === "AbortError") return false; if (x.name !== "NotAllowedError") throw x; } }
+    const a = el("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
+}
+const saved = async (job) => { const stand = Math.max(changedAt(state.data), innerAt(state.data)); if (await job()) await setLocal({ sicherung: Date.now(), stand }); };
+$("backup").onclick = (e) => run(e.target, () => saved(() => hand("Artemis-Sicherung", state.data)));
+// Fragt nach dem Passwort und schließt erst, wenn job(passwort) geklappt hat
+function word(title, text, go, job) {
+    $("safeTitle").textContent = title; $("safeText").textContent = text; $("safeGo").textContent = go; $("safeError").textContent = ""; $("safeWord").value = ""; $("safe").showModal();
+    $("safeForm").onsubmit = async (e) => {
+        e.preventDefault(); $("safeGo").disabled = true; $("safeError").textContent = "";
+        try { const next = await job($("safeWord").value); $("safe").close(); if (next) await run(null, next); }
+        catch (x) { if (!x.friendly) console.error(x); $("safeError").textContent = x.friendly ? x.message : "Das hat nicht geklappt."; }
+        finally { $("safeGo").disabled = false; }
+    };
+}
+$("safeNo").onclick = () => $("safe").close(); $("safe").onclose = () => { $("safeWord").value = ""; };
+$("moveOut").onclick = () => word("Umzugsdatei speichern", "Denk dir ein Passwort mit mindestens 8 Zeichen aus und merk es dir gut. Ohne das Passwort lässt sich die Datei nicht mehr öffnen.", "Speichern", async (w) => { const x = await lock(pack(local, state.data), w); return () => saved(() => hand("Artemis-Umzug", x)); });
+$("moveIn").onclick = $("moveIn2").onclick = () => $("file").click();
+const moveIn = (x) => word("Umzugsdatei laden", "Gib das Passwort ein, das du beim Speichern gewählt hast. Dein Gedächtnis hier bleibt erhalten und wird ergänzt.", "Laden", async (w) => {
+    const { teil, daten } = unpack(await unlock(x, w), local);
+    await setLocal(teil); state.data = merge(state.data, daten); soulDirty = false; await save();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    applyLook(); redraw(); await settings(); toast("Alles übernommen");
+    if (teil.drive) return async () => { if (confirm("Alles übernommen. Jetzt mit Google Drive verbinden? Google fragt vielleicht einmal nach deinem Konto.")) await login(teil.drive.client, true); };
 });
 $("restore").onclick = () => $("file").click();
 $("file").onchange = (e) => {
     const f = e.target.files[0]; e.target.value = "";
     if (f) run($("restore"), async () => {
         let raw = null; try { raw = JSON.parse(await f.text()); } catch (x) {}
-        if (!raw || !raw.seele || !Array.isArray(raw.gespraech)) throw fail("Das ist keine Sicherung von Artemis.");
+        if (isSafe(raw)) return moveIn(raw);
+        if (!raw || !raw.seele || !Array.isArray(raw.gespraech)) throw fail("Das ist keine Datei von Artemis.");
         const b = normalize(raw);
         if (!confirm(`Sicherung einspielen? Sie enthält ${b.erinnerungen.length} Erinnerungen und ${b.gespraech.length} Nachrichten. Dein Gedächtnis hier bleibt erhalten, die Seele kommt aus der Sicherung.`)) return;
         // Bewusst zurückgeholt: Was die Sicherung enthält, gilt nicht mehr als gelöscht

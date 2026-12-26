@@ -145,3 +145,5 @@ input[type=color]{width:60px;height:44px;padding:4px;flex:none}
 /* Vom Home-Bildschirm geöffnet reicht die Seite bis unter die Dynamic Island */
 @media(display-mode:standalone){html,body{height:100vh}#app{height:100vh}}
 body:has(#app.start){background:#000}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(420px,calc(100vw - 32px));box-sizing:border-box}dialog::backdrop{background:#000b}dialog h2{margin-top:0}#safeError:empty{display:none}#newHere p{margin:0 0 10px}
+#newHere button,#safeNo{background:#2a2a30}#safeError{text-align:left}
