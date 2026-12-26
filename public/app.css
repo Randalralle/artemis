@@ -8,6 +8,7 @@ button,input,textarea,select,.button{font:inherit;color:inherit}
 input,textarea,select{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 14px;resize:vertical}
 label{display:block;color:var(--dim);font-size:15px}label>input,label>textarea,label>select{margin-top:5px;color:var(--text);font-size:17px}
 button,.button{display:inline-block;min-height:46px;padding:10px 18px;border:0;border-radius:12px;background:var(--card);cursor:pointer;text-decoration:none}
+a{color:var(--accent)}.button{color:var(--text)}
 button:disabled{opacity:.45;cursor:default}
 .main{background:var(--accent);color:var(--on);font-weight:600}
 .hint,small{color:var(--dim);font-size:15px}.error{color:#ff9b93;min-height:1.5em}

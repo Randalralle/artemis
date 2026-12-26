@@ -1,6 +1,6 @@
 {
   "name": "artemis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Eine KI mit Seele, Gedächtnis und eigener Weboberfläche",
   "private": true,
   "type": "commonjs",

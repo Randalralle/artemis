@@ -41,6 +41,12 @@ for i in $(seq 1 12); do
   sleep 1
 done
 if [ -z "$READY" ]; then echo "Artemis startet nicht. Die letzten Meldungen:"; $CTL status artemis --no-pager -n 20 || true; exit 1; fi
-echo; echo "Artemis läuft. Öffne auf deinem Handy im WLAN:  http://$(hostname -I | awk '{print $1}'):$PORT"
-if [ -f "$HOME/.artemis/einrichtungscode.txt" ]; then echo "Einrichtungscode:  $(cat "$HOME/.artemis/einrichtungscode.txt")"; fi
+URL="http://$(hostname -I | awk '{print $1}'):$PORT/"; VERSION="$("$NODE" -p 'require("./package.json").version')"
+echo
+if [ -f "$HOME/.artemis/einrichtungscode.txt" ]; then
+  echo "Artemis $VERSION läuft. Öffne diesen Link im WLAN und leg dein Passwort fest:"
+  echo "$URL#code=$(cat "$HOME/.artemis/einrichtungscode.txt")"
+else
+  echo "Artemis $VERSION läuft: $URL"
+fi
 if [ "$TARGET" = default.target ]; then echo "Hinweis: Ohne sudo-Rechte startet Artemis erst, wenn $WHO am Raspberry Pi angemeldet ist."; fi

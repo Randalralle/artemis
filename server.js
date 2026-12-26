@@ -23,7 +23,7 @@ function create({ dir, fetcher } = {}) {
         "POST /api/memories/forget": (c) => { soul.forget([String(c.body.id)]); return { memories: soul.memories.slice().reverse() }; },
         "GET /api/soul": () => soul.view(),
         "POST /api/soul": (c) => { soul.update(c.body); return soul.view(); },
-        "GET /api/settings": () => ({ hasKey: Boolean(config.apiKey), keyFromEnv: !config.apiKey && Boolean(process.env.GEMINI_API_KEY), model: config.model }),
+        "GET /api/settings": () => ({ hasKey: Boolean(config.apiKey), keyFromEnv: !config.apiKey && Boolean(process.env.GEMINI_API_KEY), model: config.model, version: require("./package.json").version }),
         "POST /api/settings": (c) => {
             if (typeof c.body.apiKey === "string") { const k = c.body.apiKey.trim(); if (k && !/^[\w.\-]{20,200}$/.test(k)) throw fail(400, "Das sieht nicht wie ein Gemini-Schlüssel aus."); config.apiKey = k; }
             if (typeof c.body.model === "string") { if (!/^gemini-[\w.\-]{1,80}$/.test(c.body.model)) throw fail(400, "Unbekanntes Modell."); config.model = c.body.model; }

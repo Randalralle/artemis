@@ -17,16 +17,20 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 // Führt eine Aktion aus, sperrt solange den Knopf und zeigt Fehler an
 async function run(button, job) { if (button) button.disabled = true; try { await job(); } catch (e) { toast(e.message); } finally { if (button) button.disabled = false; } }
 
+// Der Link aus dem Terminal bringt den Code gleich mit. Der Teil nach # verlässt das Handy nie.
+const linkCode = (/^#code=(\d{8})$/.exec(location.hash) || [])[1] || "";
+if (linkCode) history.replaceState(null, "", location.pathname);
+
 function gate(ready) {
     $("app").hidden = true; $("gate").hidden = false;
     $("gateTitle").textContent = ready ? "Willkommen zurück" : "Hallo";
-    $("gateText").textContent = ready ? "Melde dich mit deinem Passwort an." : "Den Einrichtungscode zeigt der Raspberry Pi am Ende der Installation. Denk dir dazu ein Passwort mit mindestens 10 Zeichen aus.";
-    $("codeRow").hidden = ready; $("pass").autocomplete = ready ? "current-password" : "new-password";
+    $("gateText").textContent = ready ? "Melde dich mit deinem Passwort an." : linkCode ? "Denk dir ein Passwort mit mindestens 10 Zeichen aus. Damit meldest du dich auf allen Geräten an." : "Öffne am besten den Link, den der Raspberry Pi am Ende der Installation zeigt, oder gib den Code von dort ein. Denk dir dazu ein Passwort mit mindestens 10 Zeichen aus.";
+    $("codeRow").hidden = ready || Boolean(linkCode); $("code").value = linkCode; $("pass").autocomplete = ready ? "current-password" : "new-password";
     $("gateForm").onsubmit = async (e) => {
         e.preventDefault(); $("gateError").textContent = "";
         const b = e.target.querySelector("button"); b.disabled = true;
         try { await api(ready ? "login" : "setup", { code: $("code").value, password: $("pass").value }); $("pass").value = ""; await enter(); }
-        catch (x) { $("gateError").textContent = x.message; }
+        catch (x) { $("gateError").textContent = x.message; if (!ready && /Einrichtungscode/.test(x.message)) $("codeRow").hidden = false; }
         b.disabled = false;
     };
 }
@@ -102,6 +106,7 @@ function fillSoul(s) {
 async function settings() {
     const s = await api("settings"), sel = $("model");
     $("keyState").textContent = s.hasKey ? "Ein Schlüssel ist gespeichert. Er wird hier nie angezeigt." : s.keyFromEnv ? "Der Schlüssel kommt aus den Einstellungen des Raspberry Pi." : "Es ist noch kein Schlüssel gespeichert. Du kannst denselben wie beim Spiegel nehmen.";
+    $("version").textContent = "Artemis " + s.version;
     const fill = (list) => { sel.replaceChildren(...[...new Set([s.model, ...list])].map((m) => new Option(m, m))); sel.value = s.model; };
     fill([]);
     if (s.hasKey || s.keyFromEnv) fill((await api("models")).models);
