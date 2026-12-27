@@ -22,7 +22,7 @@ import { askJson, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.19.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.19.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -444,8 +444,26 @@ $("eyeTake").onclick = (e) => run(e.target, () => { if (eye.taken) eye.taken(eye
 $("eyeAsk").onclick = (e) => run(e.target, async () => { if (chat.busy) return; if (!brains.any) throw fail("Trag zuerst unter „Mehr“ einen Schlüssel ein."); if (speech().lesen === "immer") voice.unlock(); await talk(chat.send("Was siehst du?", views())); await answered(false); });
 $("talk").onclick = $("eyeTalk").onclick = $("mic").onclick = () => run(null, converse);
 $("homeClock").onclick = () => inner.open();
-function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight + 2) + "px"; }
-$("text").oninput = grow;
+function grow() { const t = $("text"); t.style.height = "auto"; t.style.height = Math.min(150, t.scrollHeight) + "px"; $("send").classList.toggle("voll", Boolean(t.value.trim())); }
+// Beim Schreiben am Handy gehört der Platz dem Gespräch: Leiste weg, letzte Nachricht bleibt sichtbar
+let typing = 0;
+const bottom = () => { $("log").scrollTop = $("log").scrollHeight; };
+function typed(on) {
+    clearTimeout(typing);
+    typing = setTimeout(() => { if ($("app").classList.toggle("tippt", on && matchMedia("(pointer:coarse)").matches)) bottom(); }, on ? 0 : 200);
+}
+$("text").onfocus = () => typed(true); $("text").onblur = () => typed(false);
+$("log").addEventListener("click", (e) => { if (!e.target.closest("button, a, summary") && !String(getSelection())) $("text").blur(); });
+// Manche Geräte schließen die Tastatur, ohne das Feld zu verlassen. Dann kommt die Leiste trotzdem zurück.
+if (window.visualViewport) {
+    let tall = visualViewport.height;
+    visualViewport.addEventListener("resize", () => {
+        const h = visualViewport.height, open = h < tall - 120; tall = Math.max(tall, h);
+        if (document.activeElement !== $("text")) return;
+        typed(open); if (open) { $("send").scrollIntoView({ block: "end" }); bottom(); }
+    });
+}
+$("text").oninput = () => { const l = $("log"), end = l.scrollHeight - l.scrollTop - l.clientHeight < 40; grow(); if (end) bottom(); };
 // Am Computer sendet Enter, am Handy macht es eine neue Zeile
 $("text").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); $("send").requestSubmit(); } };
 $("addMemory").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { if (!soul.remember($("newMemory").value)) throw fail("Das geht so nicht. Vielleicht ist es schon bekannt, zu kurz oder enthält etwas Geheimes wie ein Passwort."); $("newMemory").value = ""; await save(); memories(); }); };
