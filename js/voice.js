@@ -2,9 +2,9 @@
 const fail = (m) => Object.assign(new Error(m), { friendly: true }), RATE = 16000, QUIET = 1600, MAX = 60000;
 
 // Fertige Aufnahme als WAV mit 16 kHz, das versteht Gemini von jedem Gerät
-export function wav(f) {
+export function wav(f, rate = RATE) {
     const b = new DataView(new ArrayBuffer(44 + f.length * 2)), s = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0)));
-    s(0, "RIFF"); b.setUint32(4, 36 + f.length * 2, true); s(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, RATE, true); b.setUint32(28, RATE * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, "data"); b.setUint32(40, f.length * 2, true);
+    s(0, "RIFF"); b.setUint32(4, 36 + f.length * 2, true); s(8, "WAVEfmt "); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, "data"); b.setUint32(40, f.length * 2, true);
     f.forEach((x, i) => b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
     return new Uint8Array(b.buffer);
 }
@@ -50,20 +50,32 @@ export class Voice {
     set(s) { this.state = s; if (!s) this.level = 0; this.changed(); }
     get voices() { return window.speechSynthesis ? speechSynthesis.getVoices().filter((v) => /^de/i.test(v.lang)) : []; }
     // Das iPhone erlaubt Ton nur, wenn beim Tippen einmal gesprochen wurde
-    unlock() { if (window.speechSynthesis && !this.open) { this.open = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; this.quiet = new Promise((ok) => { u.onend = u.onerror = ok; }); speechSynthesis.speak(u); }
-        if (!this.out) this.out = new AudioContext();
-        this.out.resume().catch(() => {}); const s = this.out.createBufferSource(); s.buffer = this.out.createBuffer(1, 1, 24000); s.connect(this.out.destination); s.start();
+    unlock() {
+        if (this.open) return; this.open = true; const wait = [];
+        if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; wait.push(new Promise((ok) => { u.onend = u.onerror = ok; })); speechSynthesis.speak(u); }
+        const a = this.out = new Audio(); a.src = this.url = URL.createObjectURL(new Blob([wav(new Float32Array(800))], { type: "audio/wav" }));
+        wait.push(new Promise((ok) => { a.onended = a.onerror = ok; a.play().catch(ok); }));
+        this.quiet = Promise.all(wait);
     }
+    // Sagt dem iPhone, wofür der Ton gerade da ist. Nach dem Mikrofon hängen Kopfhörer sonst im Telefonmodus fest.
+    way(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
 
-    // Spielt die Aufnahme von Gemini: rohe 16-Bit-Töne
+    // Spielt die Aufnahme von Gemini als normale Tondatei, denn die folgt Kopfhörern und Lautsprechern von selbst
     async play(got) {
-        const { f, rate } = sound(got.raw, got.rate), n = f.length, ctx = this.out; if (!n) return;
-        await Promise.race([ctx.resume(), new Promise((ok) => setTimeout(ok, 1500))]); if (ctx.state !== "running") throw fail("Der Ton ist gesperrt.");
-        const b = ctx.createBuffer(1, n, rate), an = ctx.createAnalyser(), v = new Float32Array(an.fftSize = 512), s = ctx.createBufferSource();
-        b.copyToChannel(f, 0);
-        s.buffer = b; s.connect(an); an.connect(ctx.destination);
-        const timer = setInterval(() => { an.getFloatTimeDomainData(v); this.level = Math.min(1, Math.sqrt(v.reduce((x, y) => x + y * y, 0) / v.length) * 5); }, 80);
-        await new Promise((ok) => { this.halt = () => { try { s.stop(); } catch (e) {} ok(); }; s.onended = ok; setTimeout(ok, (n / rate) * 1000 + 3000); s.start(); }); clearInterval(timer); this.halt = null;
+        const { f, rate } = sound(got.raw, got.rate), n = f.length, a = this.out; if (!n) return;
+        URL.revokeObjectURL(this.url); this.url = URL.createObjectURL(new Blob([wav(f, rate)], { type: "audio/wav" }));
+        let timer, limit;
+        try {
+            await new Promise((ok, no) => {
+                const locked = () => no(fail("Der Ton ist gesperrt.")); let begun = false;
+                this.halt = () => { a.pause(); ok(); }; a.onended = ok; a.onerror = locked;
+                // Zieht jemand die Kopfhörer ab, hält das iPhone an. Dann soll es nicht laut weiterreden.
+                a.onpause = () => { if (begun && !a.ended && this.stop) this.stop(); };
+                limit = setTimeout(locked, 4000); a.src = this.url;
+                a.play().then(() => { begun = true; clearTimeout(limit); limit = setTimeout(ok, (n / rate) * 1000 + 3000); }, locked);
+                timer = setInterval(() => { const o = Math.floor(a.currentTime * rate), v = f.subarray(o, o + 512); this.level = v.length ? Math.min(1, Math.sqrt(v.reduce((x, y) => x + y * y, 0) / v.length) * 5) : 0; }, 80);
+            });
+        } finally { clearInterval(timer); clearTimeout(limit); a.onpause = a.onended = a.onerror = null; this.halt = null; }
     }
 
     async listen() {
@@ -74,7 +86,7 @@ export class Voice {
         // „hört zu“ erscheint erst, wenn wirklich Ton ankommt. Beim ersten Mal braucht das iPhone dafür einen Moment.
         this.stop = () => { cancelled = true; }; this.set("Mikrofon startet");
         try {
-            await Promise.race([this.quiet, pause(700)]); this.quiet = null;
+            await Promise.race([this.quiet, pause(700)]); this.quiet = null; this.way("play-and-record");
             for (let n = 0; n < 2 && !live && !cancelled; n++) {
                 // Bleibt das Mikrofon stumm, wird es einmal frisch geöffnet
                 if (n) { release(); await pause(150); ctx = new AudioContext(); ctx.resume().catch(() => {}); }
@@ -110,7 +122,7 @@ export class Voice {
             if (!heard && !spoken(f)) { if (live) return null; throw mute(); }
             return base64(wav(f));
         } catch (e) { throw e.friendly ? e : (console.error(e), fail("Die Aufnahme hat nicht geklappt.")); }
-        finally { this.stop = null; release(); this.set(""); }
+        finally { this.stop = null; release(); this.way("auto"); this.set(""); }
     }
 
     // natural(stück) holt eine Aufnahme mit natürlicher Stimme. Klappt das nicht, liest das Gerät weiter.
@@ -125,7 +137,7 @@ export class Voice {
     async say(text, { stimme, tempo } = {}, natural, note) {
         if (!window.speechSynthesis && !natural) return;
         const voice = this.voices.find((v) => v.voiceURI === stimme) || this.voices[0];
-        if (window.speechSynthesis) speechSynthesis.cancel(); this.set("spricht");
+        if (window.speechSynthesis) speechSynthesis.cancel(); this.way("playback"); this.set("spricht");
         let go = true; this.stop = () => { go = false; if (window.speechSynthesis) speechSynthesis.cancel(); if (this.halt) this.halt(); if (this.leave) this.leave(); };
         try {
             let rest = pieces(text);
@@ -148,7 +160,7 @@ export class Voice {
                     speechSynthesis.speak(u);
                 });
             }
-        } finally { this.stop = null; this.set(""); }
+        } finally { this.stop = null; this.way("auto"); this.set(""); }
         return go;
     }
 }
