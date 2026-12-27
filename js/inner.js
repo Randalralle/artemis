@@ -1,26 +1,35 @@
 // Die Seite „Innenleben“ und das Seelenbild im Vollbild
-import { clean, remove, STYLES, SHAPES } from "./data.js";
-import { FORMS, growSvg } from "./grow.js";
+import { clean, DREAMS, LIFE, remove, STYLES, SHAPES } from "./data.js";
+import { FORMS, FULL, growSvg, growWorld } from "./grow.js";
+import { addSaying, ago, form, hits, material, monthName, monthOf, own, sayingBy, TASTE } from "./life.js";
 import { moodView } from "./home.js";
 import { Stage } from "./stage.js";
-const STYLE_NAMES = { normal: "Normal", laune: "Nach Laune", zufall: "Zufällig", verrueckt: "Verrückt", witzig: "Witzig", philosophisch: "Philosophisch", poetisch: "Poetisch", staunend: "Staunend", mystisch: "Mystisch" };
+const STYLE_NAMES = { normal: "Normal", laune: "Nach Laune", zufall: "Zufällig", verrueckt: "Verrückt", witzig: "Witzig", philosophisch: "Philosophisch", poetisch: "Poetisch", staunend: "Staunend", mystisch: "Mystisch", frech: "Frech", wissenschaftlich: "Wissenschaftlich", traeumerisch: "Verträumt", seele: "Artemis entscheidet" }, DREAM_NAMES = { neutral: "Neutral", verrueckt: "Verrückt", ernst: "Ernst", realistisch: "Realistisch", assoziativ: "Assoziativ", seele: "Artemis entscheidet" };
+const LIFE_NAMES = { zeichen: ["Eigene Zeichensprache", "Zu jedem Gedanken ein gezeichnetes Bild"], neugier: ["Eigene Fragen nachschlagen", "In der Wikipedia, ohne KI-Anfrage"], momente: ["Buch der Momente", "Hält fest, was euch verbindet"], frage: ["Eine große Frage"], vermutung: ["Vermutungen anstellen"], tagesform: ["Tagesform", "An stillen Tagen denkt es weniger"], geschmack: ["Eigener Geschmack"], monat: ["Monatsrückblick", "Eine Anfrage am Monatsanfang"], spruch: ["Sprüche sammeln"] }, DAYS = { wach: "Wach und neugierig", verspielt: "Verspielt", nachdenklich: "Nachdenklich", still: "Ein stiller Tag" };
 const SHAPE_NAMES = { selbst: "Artemis entscheidet", zufall: "Zufall", wechsel: "Jeden Tag anders", ...FORMS }, PER_DAY = [1, 2, 3, 4, 6, 8, 12, 16, 24, 36, 48];
 const SAMPLE = Array.from({ length: 24 }, (_, i) => ({ id: "beispiel" + i, depth: 1 + ((i * 7) % 6) }));
+const SWITCHES = ["an", "traeume", "lernen", "meinungen", "vorhaben", "zeigen", ...LIFE];
 const clock = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const date = (t) => { const d = new Date(t), days = Math.round((new Date().setHours(12, 0, 0, 0) - new Date(d).setHours(12, 0, 0, 0)) / 86400000); return `${days === 0 ? "Heute" : days === 1 ? "Gestern" : d.toLocaleDateString("de-DE", { day: "numeric", month: "long" })}, ${clock(t)}`; };
 
 export class Inner {
     constructor(state, mind, tools) {
         const stage = new Stage({ mind, data: () => state.data, date, ...tools });
-        Object.assign(this, { state, mind, stage, ...tools, shown: { gedanken: 8, traeume: 5, gelernt: 10, meinungen: 10, vorhaben: 10 }, signs: {}, spot: 0 });
+        Object.assign(this, { state, mind, stage, ...tools, shown: { gedanken: 8, traeume: 5, gelernt: 10, meinungen: 10, vorhaben: 10, fragen: 4, momente: 10, sprueche: 10, vermutungen: 8, zeichen: 12, geschmack: 20, neugier: 8, monate: 3 }, signs: {}, spot: 0 });
         const { $ } = this, f = $("mindForm").elements;
         for (const n of PER_DAY) f.proTag.append(new Option(n, n));
         for (const s of STYLES) f.denkart.append(new Option(STYLE_NAMES[s], s));
+        for (const s of DREAMS) f.traumart.append(new Option(DREAM_NAMES[s], s));
+        for (const k of LIFE) { const l = this.el("label", "switch"), n = this.el("span", "", LIFE_NAMES[k][0]), i = this.el("input"); i.type = "checkbox"; i.name = k; if (LIFE_NAMES[k][1]) n.append(this.el("small", "", LIFE_NAMES[k][1])); l.append(n, i); $("lifeList").append(l); }
         for (const s of SHAPES) f.gestalt.append(new Option(SHAPE_NAMES[s], s));
         for (const s in FORMS) { const b = this.el("button", ""); b.type = "button"; b.dataset.form = s; b.innerHTML = growSvg(s, SAMPLE, 3); b.append(FORMS[s]); b.onclick = () => { f.gestalt.value = s; this.saveForm(); }; $("shapes").append(b); }
         $("mindForm").onsubmit = (e) => e.preventDefault();
         $("mindForm").onchange = () => this.saveForm();
         $("seedForm").onsubmit = (e) => { e.preventDefault(); const seed = clean($("seed").value, 300); this.run(e.submitter, async () => { const g = await this.mind.think({ seed }); $("seed").value = ""; if (!g) throw Object.assign(new Error("Diesmal kam nur ein alter Gedanke. Versuch es noch einmal."), { friendly: true }); }); };
+        const w = $("sayForm").elements, stop = () => { this.editing = ""; $("sayForm").reset(); $("sayStop").hidden = true; $("sayForm").querySelector("[type=submit]").textContent = "Aufschreiben"; }; $("sayStop").onclick = stop;
+        $("sayForm").onsubmit = (e) => { e.preventDefault(); this.run(e.submitter, async () => { addSaying(this.d, w.text.value, clean(w.von.value, 60) || "du", { edit: this.editing }); stop(); await this.save(); this.draw(); }); };
+        this.edit = (x) => { this.editing = x.id; w.text.value = x.text; w.von.value = x.von === "du" ? "" : x.von === "es" ? mind.soul.soul.name : x.von; $("sayStop").hidden = false; $("sayForm").querySelector("[type=submit]").textContent = "Ändern"; w.text.focus(); };
+        $("monthNow").onclick = (e) => this.run(e.currentTarget, () => mind.review(monthOf(), true));
         $("growBox").onclick = $("orb").onclick = () => this.open();
         // Tippen schließt, zur Seite wischen zeigt das nächste Bild
         let x = 0, swiped = false;
@@ -32,8 +41,8 @@ export class Inner {
     get d() { return this.state.data; }
 
     saveForm() {
-        const f = this.$("mindForm").elements, v = { at: new Date().toISOString(), proTag: Number(f.proTag.value), von: f.von.value || this.d.denken.von, bis: f.bis.value || this.d.denken.bis, denkart: f.denkart.value, gestalt: f.gestalt.value };
-        for (const k of ["an", "traeume", "lernen", "meinungen", "vorhaben"]) v[k] = f[k].checked;
+        const f = this.$("mindForm").elements, v = { at: new Date().toISOString(), proTag: Number(f.proTag.value), von: f.von.value || this.d.denken.von, bis: f.bis.value || this.d.denken.bis, denkart: f.denkart.value, traumart: f.traumart.value, gestalt: f.gestalt.value };
+        for (const k of SWITCHES) v[k] = f[k].checked;
         // Beim Einschalten zählt es ab jetzt
         if (v.an && !this.d.denken.an) this.d.stand = v.at;
         this.d.denken = v; this.mind.random = "";
@@ -47,18 +56,21 @@ export class Inner {
         if ($("inner").hidden) return;
         if (all) this.signs = {};
         const once = (k, v, job) => { const s = JSON.stringify(v); if (this.signs[k] !== s) { this.signs[k] = s; job(); } }, g = mind.growth();
-        once("bild", g, () => { $("growBox").innerHTML = growSvg(...g); });
+        const look = this.cfg().wuchsStile, stil = look.length ? look[new Date().getDate() % look.length] : "klassisch", old = g[1].length - 1; if (!this.pictures.lib) this.pictures.load().then(() => this.draw(true)).catch((e) => console.error(e));
+        once("bild", [g, stil], () => { $("growBox").innerHTML = growWorld(...g, stil); });
+        const day = form(d), z = own(d); $("dayState").hidden = !day; if (day) $("dayState").textContent = `Heute: ${DAYS[day.form]} (${day.warum})`;
+        once("ich", [z, Boolean(this.pictures.lib)], () => { $("selfBox").hidden = !z; if (z) $("selfBox").replaceChildren(this.pic(z.bild), Object.assign(this.el("p"), { textContent: z.text }), this.el("small", "", "Sein eigenes Zeichen")); });
         const n = d.gelernt.length;
-        $("growText").textContent = !d.denken.lernen && !n ? "Lernen ist ausgeschaltet." : n ? `${FORMS[g[0]]} aus ${n === 1 ? "einem gelernten Thema" : n + " gelernten Themen"}. Tippe für das Vollbild.${d.denken.gestalt === "selbst" && d.gestalt.warum ? ` Artemis hat die Gestalt gewählt: ${d.gestalt.warum}` : ""}` : "Noch ein Keim. Mit jedem gelernten Thema wächst er.";
+        $("growText").textContent = !d.denken.lernen && !n ? "Lernen ist ausgeschaltet." : n ? `${FORMS[g[0]]} aus ${n === 1 ? "einem gelernten Thema" : n + " gelernten Themen"}. Tippe für das Vollbild.${old ? ` ${old === 1 ? "Ein volles Bild steht" : `${old} volle Bilder stehen`} im Hintergrund, nach je ${FULL} Themen beginnt ein neues.` : ""}${d.denken.gestalt === "selbst" && d.gestalt.warum ? ` Artemis hat die Gestalt gewählt: ${d.gestalt.warum}` : ""}` : "Noch ein Keim. Mit jedem gelernten Thema wächst er.";
         const next = mind.next();
         $("mindState").textContent = mind.busy ? `Es ${mind.busy} …` : mind.error ? mind.error : next ? `Nächster Gedanke gegen ${clock(next)}, wenn die App offen ist` : "Es denkt nur, wenn du es bittest";
         $("seedForm").querySelector("button").disabled = Boolean(mind.busy);
         once("form", d.denken, () => {
             const f = $("mindForm").elements, c = d.denken;
             if (![...f.proTag.options].some((o) => Number(o.value) === c.proTag)) f.proTag.append(new Option(c.proTag, c.proTag));
-            for (const k of ["proTag", "von", "bis", "denkart", "gestalt"]) if (f[k].value !== String(c[k])) f[k].value = c[k];
-            for (const k of ["an", "traeume", "lernen", "meinungen", "vorhaben"]) f[k].checked = c[k];
-            $("cost").textContent = `Höchstens ${c.proTag + (c.traeume ? 1 : 0)} Anfragen an die KI am Tag, wenn alles beim ersten Mal klappt.`;
+            for (const k of ["proTag", "von", "bis", "denkart", "gestalt", "traumart"]) if (f[k].value !== String(c[k])) f[k].value = c[k];
+            for (const k of SWITCHES) f[k].checked = c[k];
+            $("cost").textContent = `Höchstens ${c.proTag + (c.traeume ? 1 : 0)} Anfragen an die KI am Tag, wenn alles beim ersten Mal klappt.${c.monat ? " Dazu eine am Monatsanfang." : ""}`;
             for (const b of $("shapes").children) b.setAttribute("aria-pressed", b.dataset.form === c.gestalt);
         });
         const m = mind.soul.mood();
@@ -69,15 +81,30 @@ export class Inner {
             $("moodBox").replaceChildren(...view);
         });
         const small = (t) => this.el("small", "", t);
-        this.list("gedanken", "listThoughts", "Noch keine Gedanken.", (g) => [this.el("p", "", g.text), small(date(g.at) + (g.zu ? ` · zu „${g.zu}“` : ""))], (g) => [["Darüber reden", () => this.talkAbout(`Du hast gedacht: „${g.text}“ `)]]);
+        this.list("gedanken", "listThoughts", "Noch keine Gedanken.", (g) => [...(g.bild ? [this.pic(g.bild)] : []), this.el("p", "", g.text), ...(g.sinn ? [small(`${this.names("symbole", g.bild)}: ${g.sinn}${g.ausbild ? " (angeregt vom Seelenbild)" : ""}`)] : []), small(date(g.at) + (g.zu ? ` · zu „${g.zu}“` : g.moment ? ` · erinnert an „${g.moment}“` : g.frage ? ` · nachgesehen: ${g.frage}` : ""))], (g) => [["Darüber reden", () => this.talkAbout(`Du hast gedacht: „${g.text}“ `)]]);
         this.list("traeume", "listDreams", "Noch keine Träume.", (t) => this.dream(t), (t) => [[t.deutung ? "Neu deuten" : "Deuten", () => this.mind.interpret(t.id)], ["Darüber reden", () => this.talkAbout(`Du hast geträumt: „${t.titel}“ `)]]);
         this.list("gelernt", "listLearned", "Noch nichts gelernt.", (g) => [this.el("h4", "", g.thema), this.el("p", "", g.text), small(g.tiefe > 1 ? `${g.tiefe}-mal vertieft, zuletzt ${date(g.neu || g.at)}` : date(g.at))]);
         this.list("meinungen", "listOpinions", "Noch keine Meinungen.", (m) => [this.el("h4", "", m.thema), this.el("p", "", m.text), small(date(m.neu || m.at))]);
         this.list("vorhaben", "listGoals", "Noch keine Vorhaben.", (v) => [this.el("p", "", v.text), ...(v.notiz ? [small(v.notiz)] : []), small(`${{ offen: "Offen", geschafft: "Geschafft", verworfen: "Verworfen" }[v.stand]} · ${date(v.neu || v.at)}`)]);
+        // Eigenes Leben
+        const day2 = (t) => new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), pics = (x) => (x.bild ? [this.pic(x.bild)] : []), name = mind.soul.soul.name;
+        this.list("fragen", "listQuestions", "Noch keine. Nach ein paar Gedanken wählt es eine.", (q) => [...pics(q), this.el("h4", "", q.text), ...(q.warum ? [this.el("p", "", q.warum)] : []), ...(q.antwort ? [this.el("p", "hint", `${q.stand === "geklaert" ? "Seine Antwort" : "Losgelassen"}: ${q.antwort}`)] : []), ...this.more(`${q.spuren.length} ${q.spuren.length === 1 ? "Spur" : "Spuren"}`, q.spuren.slice().reverse().map((s) => `${day2(s.at)}: ${s.text}`)), small(`${q.stand === "offen" ? "Begleitet es seit" : "Gestellt am"} ${day2(q.at)}`)], (q) => [["Darüber reden", () => this.talkAbout(`Zu deiner großen Frage „${q.text}“: `)]]);
+        this.list("momente", "listMoments", "Noch keine gemeinsamen Momente.", (m) => [...pics(m), this.el("h4", "", m.titel), this.el("p", "", m.text), small(`${day2(m.war)}, ${ago(m.war)}${m.zurueck ? ` · ${m.zurueck}-mal daran zurückgedacht` : ""}`)], (m) => [["Darüber reden", () => this.talkAbout(`Weißt du noch, „${m.titel}“? `)]]);
+        this.list("sprueche", "listSayings", "Noch keine Sprüche.", (s) => [this.el("p", "", `„${s.text}“`), small(sayingBy(s, name) + (s.selbst ? " · von sich aus notiert" : ""))], (s) => [["Ändern", () => this.edit(s)]]);
+        const r = hits(d); $("guessSum").textContent = Object.keys(r).length ? `Bisher richtig: ${Object.entries(r).map(([k, x]) => `${k} ${x[0]} von ${x[1]}`).join(", ")}` : ""; $("guessSum").hidden = !Object.keys(r).length;
+        this.list("vermutungen", "listGuesses", "Noch keine Vermutungen.", (v) => [...pics(v), this.el("p", "", v.text), ...(v.ergebnis ? [this.el("p", "hint", v.ergebnis)] : []), small(`${{ offen: `Offen bis ${day2(v.bis + "T12:00:00")}`, richtig: "Lag richtig", falsch: "Lag falsch", unklar: "Ließ sich nicht klären" }[v.stand]} · ${v.thema}, zu ${v.sicher} % sicher`)]);
+        this.list("zeichen", "listSigns", "Noch keine Zeichen.", (s) => [this.pic(s.bild), this.el("h4", "", this.names("symbole", s.bild)), this.el("p", "", s.text), small(s.zahl === 1 ? "einmal gezeichnet" : `${s.zahl}-mal gezeichnet`)]);
+        this.list("geschmack", "listTaste", "Noch hat es keine Vorlieben.", (g) => [...(g.art === "symbole" ? [this.pic(g.text)] : []), this.el("h4", "", this.names(g.art, g.text)), ...(g.warum ? [this.el("p", "", g.warum)] : []), small(g.seit ? `${TASTE[g.art]} · mag es seit ${day2(g.seit)}` : `${TASTE[g.art]} · hat sich daran sattgesehen`)], () => [], (g) => g.seit || g.satt);
+        this.list("neugier", "listCurious", "Noch keine eigenen Fragen.", (q) => [this.el("h4", "", q.text), ...(q.antwort ? [this.el("p", "", q.antwort)] : []), small(q.antwort ? q.quelle || "" : q.versuche >= 3 ? "Nichts dazu gefunden" : "Schlägt es bei einem der nächsten Gedanken nach")]);
+        this.list("monate", "listMonths", "Noch kein Rückblick.", (m) => [...pics(m), this.el("h4", "", monthName(m.monat) + (m.teil ? ", bisher" : "")), this.el("p", "", m.text), small(date(m.neu || m.at))], (m) => [["Darüber reden", () => this.talkAbout(`Zu deinem Rückblick auf ${monthName(m.monat)}: `)]]);
+        $("monthNow").disabled = Boolean(mind.busy) || material(d, monthOf()).n < 3; $("monthNow").hidden = !d.denken.monat;
     }
 
-    list(key, box, none, body, acts = () => []) {
-        const b = this.$(box), all = this.d[key], items = all.slice(-this.shown[key]).reverse(), s = JSON.stringify([items, all.length, Boolean(this.mind.busy), new Date().getDate()]);
+    pic(id) { const i = this.el("i", "bildchen"), lib = this.pictures.lib; i.setAttribute("aria-hidden", "true"); if (lib) i.innerHTML = lib.motif(id); return i; }
+    more(title, lines) { if (!lines.length) return []; const d = this.el("details", "spuren"); d.append(this.el("summary", "", title), ...lines.map((x) => this.el("p", "hint", x))); return [d]; }
+
+    list(key, box, none, body, acts = () => [], keep = () => true) {
+        const b = this.$(box), all = this.d[key].filter(keep), items = all.slice(-this.shown[key]).reverse(), s = JSON.stringify([items, all.length, Boolean(this.mind.busy), new Date().getDate(), Boolean(this.pictures.lib)]);
         // Nicht neu zeichnen, solange dort gerade jemand schreibt
         if (this.signs[key] === s || (b.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA")) return;
         this.signs[key] = s;
@@ -91,7 +118,7 @@ export class Inner {
     }
 
     dream(t) {
-        const out = [this.el("h4", "", t.titel), this.el("p", "", t.text), this.el("small", "", date(t.at))];
+        const out = [this.el("h4", "", t.titel), this.el("p", "", t.text), this.el("small", "", date(t.at) + (t.art ? ` · ${DREAM_NAMES[t.art]}${t.artwarum ? `: ${t.artwarum}` : ""}` : ""))];
         if (t.deutung) out.push(this.el("p", "hint", "Seine Deutung: " + t.deutung));
         const x = this.el("textarea"); x.rows = 2; x.maxLength = 600; x.placeholder = "Was siehst du darin?"; x.setAttribute("aria-label", `Deine Sicht auf den Traum „${t.titel}“`); x.value = t.sicht || "";
         x.onchange = () => { const e = this.d.traeume.find((y) => y.id === t.id); if (!e) return; const v = clean(x.value, 600); if (v) e.sicht = v; else delete e.sicht; e.neu = new Date().toISOString(); this.run(null, this.save); };
@@ -100,7 +127,7 @@ export class Inner {
     }
 
     // ---- Seelenbild im Vollbild. Der Bildschirm bleibt an, damit Artemis dabei weiterdenken kann.
-    open() { const s = this.$("stage"); if (!s.hidden) return; s.hidden = false; this.back = document.activeElement; this.stage.open(); s.focus(); this.awake(); }
+    open(want = "") { const s = this.$("stage"); if (!s.hidden) return; s.hidden = false; this.back = document.activeElement; this.stage.open(want); s.focus(); this.awake(); }
     close() { this.$("stage").hidden = true; this.stage.close(); if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (this.back) this.back.focus({ preventScroll: true }); this.draw(); }
     async awake() {
         if (this.$("stage").hidden || !navigator.wakeLock || (this.lock && !this.lock.released)) return;

@@ -1,10 +1,11 @@
 // Das Gespräch
 import { clean, id } from "./data.js";
+import { SAYING, takeSaying } from "./life.js";
 const CONTEXT = 24, CONTEXT_CHARS = 14000;
 const SCHEMA = { type: "OBJECT", properties: { antwort: { type: "STRING" }, merken: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, statt: { type: "STRING" } }, required: ["text"] } }, vergessen: { type: "ARRAY", items: { type: "STRING" } }, laune: { type: "INTEGER" }, laune_grund: { type: "STRING" } }, required: ["antwort"] };
 const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Drück Gefühl nur mit Worten und Satzzeichen aus, ohne Regieangaben oder Klammern. Nimm deutsche Wörter statt englischer, wo es geht.";
 const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen"], DO = ["musik", "radio", "musik_aus", "design", "zeigen", "liste", "helfer"], ROUNDS = 4;
-const withDeeds = (may) => ({ ...SCHEMA, properties: { ...SCHEMA.properties, aktion: { type: "STRING", enum: ["keine", ...may] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" }, aktion_zeit: { type: "STRING" }, weiter: { type: "BOOLEAN" } } });
+const withDeeds = (may, base) => ({ ...base, properties: { ...base.properties, aktion: { type: "STRING", enum: ["keine", ...may] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" }, aktion_zeit: { type: "STRING" }, weiter: { type: "BOOLEAN" } } });
 const SKILL = {
     suche: "im Internet nachsehen. aktion_text = Suchfrage. Für alles Aktuelle oder was du nicht sicher weißt. Ohne persönliche Angaben über Menschen.",
     nachrichten: "aktuelle Nachrichten. aktion_text = Thema oder leer.", abfahrten: "nächste Busse und Bahnen. aktion_text = Haltestelle samt Ort, „hier“ für die nächste, leer für die eigene.",
@@ -95,6 +96,7 @@ export class Chat {
             // Vergessen nur, wenn der Mensch es wirklich wollte
             const wants = /vergiss|vergessen|lösch|streich|merk dir (?:das )?nicht/i.test(mine.text);
             const gone = wants && Array.isArray(a.vergessen) ? this.soul.forget(a.vergessen.slice(0, 10).map(String)) : [];
+            const said = takeSaying(this.state.data, a, this.log.filter((m) => m.who === "du").slice(-3).map((m) => m.text), wants, this.soul.soul.name); if (said) msg.tat = clean([...deeds, said].join(" · "), 160);
             const learned = (Array.isArray(a.merken) ? a.merken : []).slice(0, 3).map((m) => m && this.soul.remember(m.text, m.statt)).filter(Boolean);
             if (learned.length) msg.learned = learned;
             if (gone.length) msg.forgot = gone.length;
@@ -109,10 +111,10 @@ export class Chat {
 
     // Bis zu vier Runden: Artemis nutzt eine Fähigkeit, sieht das Ergebnis und entscheidet, ob es noch etwas braucht
     async steps(ask, talk, may, aloud, pics, ctx = {}) {
-        const t = this.tools, got = [], did = new Set(), found = [], deeds = []; let a, first, seen = false, full = talk, end = !may.length;
+        const t = this.tools, got = [], did = new Set(), found = [], deeds = []; const base = this.state.data.denken.spruch ? { ...SCHEMA, properties: { ...SCHEMA.properties, ...SAYING } } : SCHEMA; let a, first, seen = false, full = talk, end = !may.length;
         for (let i = 1; i <= ROUNDS; i++) {
             if (i === ROUNDS) end = true;
-            const look = pics || seen, plain = look ? { ...SCHEMA, properties: { ...SCHEMA.properties, bild: { type: "STRING" } } } : SCHEMA, shape = end ? plain : { ...withDeeds(may), properties: { ...plain.properties, ...withDeeds(may).properties } };
+            const look = pics || seen, plain = look ? { ...base, properties: { ...base.properties, bild: { type: "STRING" } } } : base, shape = end ? plain : withDeeds(may, plain);
             full = got.length ? [...talk.slice(0, -1), { role: "user", parts: [...talk.at(-1).parts, ...got] }] : talk;
             a = await this.ask(ask(end ? [] : SKILLS(t.design, may)) + (look ? "\n" + SEEN : ""), full, aloud(shape), ctx);
             first = first || a; if (end || !a) break;

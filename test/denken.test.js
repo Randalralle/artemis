@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert";
-import { normalize, merge, same, remove, STYLES } from "../js/data.js";
+import { LIFE, normalize, merge, same, remove, STYLES } from "../js/data.js";
 import { Soul } from "../js/soul.js";
 import { Mind, slots, innerLines } from "../js/mind.js";
 import { FORMS, growSvg } from "../js/grow.js";
@@ -50,7 +50,7 @@ test("Lernen, Meinung, Vorhaben, Gestalt und Laune entwickeln sich", async () =>
     assert.equal(w.d.gelernt.length, 1); assert.equal(w.d.gelernt[0].tiefe, 2); assert.equal(w.d.gelernt[0].text, "Netze, die teilen."); assert.equal(w.d.vorhaben[0].stand, "geschafft");
     assert.equal(w.d.gestalt.name, "galaxie"); assert.equal(w.mind.form(), "galaxie"); assert.equal(w.d.gedanken[1].zu, "Was denkst du über Pilze?"); assert.match(w.seen[1].text, /Was denkst du über Pilze/);
     assert.equal(await w.mind.think(), null); assert.equal(w.d.gedanken.length, 2);
-    Object.assign(w.d.denken, { lernen: false, meinungen: false, vorhaben: false, gestalt: "baum" }); next = { gedanke: "Still.", lernen_thema: "X", lernen_text: "Y", meinung_thema: "X", meinung_text: "Y", vorhaben_neu: "Z" }; await w.mind.think();
+    Object.assign(w.d.denken, { lernen: false, meinungen: false, vorhaben: false, gestalt: "baum" }, Object.fromEntries(LIFE.map((k) => [k, false]))); next = { gedanke: "Still.", lernen_thema: "X", lernen_text: "Y", meinung_thema: "X", meinung_text: "Y", vorhaben_neu: "Z" }; await w.mind.think();
     assert.deepEqual(Object.keys(w.seen.at(-1).f.properties), ["gedanke", "laune", "laune_grund"]); assert.deepEqual([w.d.gelernt.length, w.d.meinungen.length, w.d.vorhaben.length], [1, 1, 1]);
     next = { gedanke: "" }; await assert.rejects(w.mind.think(), /Antwort war leer/);
     assert.match(innerLines(w.d).join("\n"), /Pilze/); assert.match(w.soul.prompt.toString(), /innerLines/);

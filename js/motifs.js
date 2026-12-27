@@ -1,5 +1,6 @@
 // Große Symbole: fein gezeichnete Motive im Feld 200 × 200, wie im Seelenbild des Spiegels.
 // Wird erst geladen, wenn eines gebraucht wird. „wann“ sagt, zu welchem Anlass ein Motiv passt (ohne = immer).
+import { ART, STILE, lagen, stilisiert } from "./styles.js";
 export const KINDS = { himmel: "Himmel und Natur", feste: "Feste und Winter", pflanzen: "Pflanzen", tiere: "Tiere", dinge: "Dinge", geometrie: "Heilige Geometrie", buddhistisch: "Buddhistisch", nordisch: "Nordisch", slawisch: "Slawisch", mystik: "Mystik und Kosmos" };
 const COL = { blau: "var(--accent)", rosa: "#F28BB8", gelb: "#FDD663", flieder: "#C5A3F5", tuerkis: "#78D9C6", weiss: "#F5F5F4" };
 export const MOTIFS = {
@@ -517,16 +518,28 @@ const MOVES = {
 };
 const HEAD = 'viewBox="0 0 200 200" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"', LAYER = /\u0001(\w+)\|([^\u0002]*)\u0002/g;
 // Als ein ruhiges Bild, etwa für die Auswahl
-export const motif = (id) => (Object.hasOwn(MOTIFS, id) ? `<svg ${HEAD}>${draw(id).replace(LAYER, (_, k, t) => (k === "gal" ? `<g transform="rotate(-24 100 100) translate(0 40) scale(1 .6)">${t}</g>` : t))}</svg>` : "");
-// In Ebenen, die sich einzeln drehen. enter: "zeichnen", "wirbel" oder "wende" für den Auftritt.
-export function moving(id, enter) {
+export function motif(id, stil = "klassisch") {
     if (!Object.hasOwn(MOTIFS, id)) return "";
-    const s = draw(id), how = Object.keys(MOVES).find((k) => MOVES[k].split(" ").includes(id)) || "tanz", parts = []; let from = 0;
-    for (const m of s.matchAll(LAYER)) { parts.push(["", s.slice(from, m.index)], [m[1], m[2]]); from = m.index + m[0].length; }
-    parts.push([parts.length ? "" : how === "drehen" ? "r1" : how === "flattern" ? "flug" : "", s.slice(from)]);
+    const part = (lage) => { const g = stilisiert(stil, draw(id), lage); return g.defs + g.svg.replace(LAYER, (_, k, t) => (k === "gal" ? `<g transform="rotate(-24 100 100) translate(0 40) scale(1 .6)">${t}</g>` : t)); };
+    return `<svg ${HEAD}>${stil === "neon" ? part(2) : ""}${part(1)}</svg>`;
+}
+export const enters = (stil) => ART[Object.hasOwn(STILE, stil) ? stil : "klassisch"].auf;
+// In Ebenen, die sich einzeln drehen. enter: wie es auftritt, siehe ART in styles.js
+export function moving(id, enter, stil = "klassisch") {
+    if (!Object.hasOwn(MOTIFS, id)) return "";
+    if (!Object.hasOwn(STILE, stil)) stil = "klassisch";
+    const plain = stil === "klassisch", raw = draw(id), own = Object.keys(MOVES).find((k) => MOVES[k].split(" ").includes(id)), how = own || (plain ? "tanz" : ART[stil].bew);
     // Mit pathLength 1 zeichnet sich jede Linie gleich schnell. Gestrichelte Linien behalten ihr Muster.
     const lines = (t) => (enter === "zeichnen" ? t.replace(/<path [^>]*fill="none" stroke="[^>]*>/g, (p) => (/dasharray|pathLength/.test(p) ? p : p.replace("<path ", '<path pathLength="1" '))) : t);
-    return `<div class="gm gm-${how}"><div class="gm-auf gm-${enter}">${parts.filter((p) => p[1]).map(([k, t]) => `<svg class="${k ? `gm-${k}` : "gm-fest"}" ${HEAD}>${lines(t)}</svg>`).join("")}</div></div>`;
+    const sheet = (lage) => {
+        const { svg: s, defs } = stilisiert(stil, raw, lage), parts = []; let from = 0;
+        for (const m of s.matchAll(LAYER)) { parts.push(["", s.slice(from, m.index)], [m[1], m[2]]); from = m.index + m[0].length; }
+        parts.push([parts.length ? "" : how === "drehen" ? "r1" : how === "flattern" ? "flug" : "", s.slice(from)]);
+        // Zwei Lagen mal viele Ebenen wären zu viel: Dann dreht sich das Symbol als Ganzes
+        const l = parts.filter((p) => p[1]);
+        return (!plain && l.length > 3 ? [["r1", l.map((p) => p[1]).join("")]] : l).map(([k, t]) => `<svg class="${k ? `gm-${k}` : "gm-fest"}" ${HEAD}>${defs}${lage === 2 ? t : lines(t)}</svg>`).join("");
+    };
+    return `<div class="gm gm-${how}"><div class="gm-auf gm-${enter}">${plain ? sheet(1) : lagen(stil, sheet(1), sheet(2))}</div></div>`;
 }
 
 // Uhrzeit, Jahreszeit, Wetter und Laune. weather: { code, tag } nach WMO oder nichts.

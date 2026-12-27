@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://api.anthropic.com https://api.openai.com wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://api.audius.co https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://de.wikipedia.org https://api.anthropic.com https://api.openai.com wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://api.audius.co https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Artemis</title>
 <link rel="manifest" href="app.webmanifest">
@@ -53,7 +53,7 @@
 
   <section id="music" class="view" hidden>
     <div id="musicDeck">
-  <div id="musicDisc"><div id="musicBars" aria-hidden="true"></div><button id="musicRing" type="button" aria-label="Im Lied springen"><svg viewBox="0 0 248 248" aria-hidden="true"><circle cx="124" cy="124" r="120" fill="none" stroke="#26262b" stroke-width="3"/><circle id="musicArc" cx="124" cy="124" r="120" fill="none" class="arc" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 124 124)"/></svg><span id="musicTime">0:00</span><small id="musicTotal"></small></button></div>
+  <div id="musicDisc"><canvas id="musicBars" aria-hidden="true"></canvas><button id="musicRing" type="button" aria-label="Im Lied springen"><svg viewBox="0 0 248 248" aria-hidden="true"><circle cx="124" cy="124" r="120" fill="none" stroke="#26262b" stroke-width="3"/><circle id="musicArc" cx="124" cy="124" r="120" fill="none" class="arc" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 124 124)"/></svg><span id="musicTime">0:00</span><small id="musicTotal"></small></button></div>
     <h2 id="musicTitle"></h2><p id="musicWho" class="hint center"></p>
     <div id="musicKeys"></div>
     <div id="musicMore"><button id="queueToggle" type="button" hidden></button><button id="videoShow" type="button" aria-pressed="false" hidden>Video zeigen</button></div>
@@ -72,6 +72,8 @@
     <button id="growBox" type="button" aria-label="Seelenbild im Vollbild zeigen"></button>
     <p class="hint center" id="growText"></p>
     <p class="hint center" id="mindState" role="status"></p>
+    <p class="hint center" id="dayState"></p>
+    <div id="selfBox"></div>
     <form id="seedForm" class="row"><input id="seed" maxlength="300" placeholder="Einen Gedanken mitgeben" aria-label="Einen Gedanken mitgeben"><button type="submit">Denken</button></form>
     <div class="row"><button data-view="memory" type="button">Gedächtnis</button><button data-view="soul" type="button">Seele bearbeiten</button></div>
     <details open><summary>Zufriedenheit</summary><div id="moodBox"></div></details>
@@ -80,6 +82,15 @@
     <details><summary>Gelernt</summary><div id="listLearned"></div></details>
     <details><summary>Meinungen</summary><div id="listOpinions"></div></details>
     <details><summary>Vorhaben</summary><div id="listGoals"></div></details>
+    <details><summary>Große Frage</summary><p class="hint">Eine Frage, die es über Wochen begleitet. Gedanken hinterlassen Spuren, bis es eine Antwort findet oder sie loslässt.</p><div id="listQuestions"></div></details>
+    <details><summary>Buch der Momente</summary><p class="hint">Was ihr gemeinsam erlebt habt und woran es sich noch lange erinnern möchte. Höchstens einer am Tag.</p><div id="listMoments"></div></details>
+    <details><summary>Sprüche</summary><p class="hint">Sätze, die bleiben sollen. Sag im Gespräch „Merk dir den Spruch“ oder schreib hier selbst einen auf. Sie erscheinen ab und zu im Seelenbild.</p>
+      <form id="sayForm"><label>Spruch<textarea name="text" rows="2" maxlength="260"></textarea></label><label>Von wem?<input name="von" maxlength="60" placeholder="leer: von dir" autocomplete="off"></label><div class="row"><button type="submit">Aufschreiben</button><button type="button" id="sayStop" hidden>Abbrechen</button></div></form><div id="listSayings"></div></details>
+    <details><summary>Vermutungen</summary><p class="hint">Es legt sich fest und sieht später am Wetter, an Schlagzeilen und an deiner Musik nach, ob es richtig lag.</p><p class="hint" id="guessSum"></p><div id="listGuesses"></div></details>
+    <details><summary>Zeichensprache</summary><p class="hint">Welches gezeichnete Bild was für es bedeutet. Die Bedeutung wächst mit jedem Gedanken.</p><div id="listSigns"></div></details>
+    <details><summary>Geschmack</summary><p class="hint">Was ihm gerade gefällt. Es wächst mit schönen Momenten und verblasst wieder.</p><div id="listTaste"></div></details>
+    <details><summary>Neugier</summary><p class="hint">Eigene Fragen, die es in der Wikipedia nachschlägt.</p><div id="listCurious"></div></details>
+    <details><summary>Monatsrückblick</summary><p class="hint">Am Monatsanfang blickt es zurück, wie es sich verändert hat. Das braucht eine Anfrage.</p><button type="button" id="monthNow">Auf diesen Monat blicken</button><div id="listMonths"></div></details>
     <details><summary>Was es von selbst darf</summary>
       <form id="willForm">
         <label class="switch">Von selbst handeln<input type="checkbox" name="an"></label>
@@ -95,9 +106,12 @@
         <div class="row"><label>Frühestens ab<input type="time" name="von" required></label><label>Spätestens bis<input type="time" name="bis" required></label></div>
         <label>Denkart<select name="denkart"></select></label>
         <label class="switch">Nachts träumen<input type="checkbox" name="traeume"></label>
+        <label>Traumstil<select name="traumart"></select></label>
         <label class="switch">Lernen und wachsen<input type="checkbox" name="lernen"></label>
         <label class="switch">Eigene Meinungen<input type="checkbox" name="meinungen"></label>
         <label class="switch">Eigene Vorhaben<input type="checkbox" name="vorhaben"></label>
+        <div id="lifeList"></div>
+        <label class="switch"><span>Momente im Vollbild zeigen<small>Sonst bleiben gemeinsame Momente in diesem Buch und im Gespräch</small></span><input type="checkbox" name="zeigen"></label>
         <label>Gestalt des Seelenbilds<select name="gestalt"></select></label>
         <div id="shapes"></div>
         <p class="hint">Das iPhone hält Apps im Hintergrund an. Artemis denkt deshalb, solange es offen ist, und holt beim Öffnen höchstens drei Gedanken und den Traum der Nacht nach.</p>
@@ -186,22 +200,7 @@
     </form>
     </details>
     <details class="sec"><summary>Seelenbild</summary>
-    <form id="stageForm">
-      <p class="hint">Das Vollbild, das du mit einem Tipp auf die Uhr öffnest. Wischen zeigt das nächste Bild, Tippen schließt es.</p>
-      <label class="switch">Eigene Gedanken zeigen<input type="checkbox" name="gedanken"></label>
-      <label>Gedanke erlischt nach<select name="gedankeSek"></select></label>
-      <label class="switch">Wachsendes Bild zeigen<input type="checkbox" name="wachsen"></label>
-      <label>Symbole und wachsendes Bild bleiben<select name="wechsel"></select></label>
-      <label>Symbole bewegen<select name="bewegung"></select></label>
-      <label>Uhr einblenden<select name="uhr"></select></label>
-      <label>Uhr bleibt<select name="uhrSek"></select></label>
-      <label>Muster hinter der Uhr<select name="uhrMuster"></select></label>
-      <label>Hintergrundfarben<select name="farben"></select></label>
-      <label class="switch">Muster zufällig, passend zu Wetter und Laune<input type="checkbox" name="zufall"></label>
-      <div id="patterns" class="tiles" role="group" aria-label="Muster"></div>
-      <p class="hint" id="patternHint">Die Hintergrundfarben stehen auf „Aus“, deshalb ist kein Muster zu sehen.</p>
-      <button type="button" id="stageShow">Seelenbild ansehen</button>
-    </form>
+    <form id="stageForm"></form>
     </details>
     <details class="sec"><summary>Sprache</summary>
     <form id="voiceForm">

@@ -1,6 +1,6 @@
 // Musik wie auf dem Spiegel: Lieder und Playlists über den YouTube-Player, Radio über den Browser, mit Warteschlange und Zufall
 import { wav } from "./voice.js";
-const YT = "https://www.youtube-nocookie.com", NS = "http://www.w3.org/2000/svg", COLORS = ["#f28bb8", "#c5a3f5", "#8ab4f8", "#78d9c6"];
+const YT = "https://www.youtube-nocookie.com", NS = "http://www.w3.org/2000/svg";
 const ICON = { play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", next: "M6 5l9 7-9 7zM18 5v14", prev: "M18 5l-9 7 9 7zM6 5v14", mix: "M4 7h3l9 10h4M4 17h3l2.5-2.8M13.5 9.8L16 7h4M18 4.5L20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5", herz: "M12 20C4 14 3 10.5 3 8.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 9 1.5c0 2-1 5.5-9 11.5z", close: "M6 6l12 12M18 6L6 18" };
 const clock = (s) => (s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
 export const same = (a, b) => Boolean(a && b) && a.art === b.art && (a.list || a.id || a.url) === (b.list || b.id || b.url);
@@ -22,9 +22,6 @@ export class Player {
         // Jedes erste Tippen irgendwo in der App gibt den Player für später frei, auch für Lieder auf Zuruf
         // Nicht beim Mikrofon: Ein Player, der gerade anläuft, nimmt ihm auf dem iPhone den Ton weg.
         document.addEventListener("click", (e) => { if (!e.target.closest || !e.target.closest("#talk, #mic, #eyeTalk")) this.prime(); }, true);
-        // Ausschläge rund um den Kreis, dazu drei Ringe, die nach außen wandern
-        for (let k = 0; k < 48; k++) { const i = this.el("i"), b = this.el("b"); i.style.transform = `rotate(${k * 7.5}deg)`; b.style.background = COLORS[Math.floor(k / 6) % 4]; b.style.animationDuration = `${(0.7 + ((k * 37) % 11) / 10).toFixed(1)}s`; b.style.animationDelay = `-${(((k * 53) % 29) / 10).toFixed(1)}s`; i.append(b); $("musicBars").append(i); }
-        for (let k = 0; k < 3; k++) { const u = this.el("u"); u.style.borderColor = COLORS[k]; u.style.animationDelay = `-${k * 2.4}s`; $("musicBars").append(u); }
         // Auf den Ring tippen springt im Lied
         $("musicRing").onclick = (e) => { if (!this.length || !this.now || this.now.art === "radio") return; const r = $("musicRing").getBoundingClientRect(), a = Math.atan2(e.clientX - r.left - r.width / 2, r.top + r.height / 2 - e.clientY); this.seek(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * this.length); };
         // Der YouTube-Player meldet sich über Nachrichten, ganz ohne fremdes Skript in dieser Seite
@@ -156,6 +153,11 @@ export class Player {
     // Das iPhone lässt Ton später nur von selbst starten, wenn er einmal beim Tippen lief
     unlock() { if (this.now || this.ready) return; this.ready = true; this.audio.src = URL.createObjectURL(new Blob([wav(new Float32Array(800))], { type: "audio/wav" })); this.audio.play().then(() => { if (!this.now) this.audio.pause(); }).catch(() => {}); }
 
+    // Für das Musikbild im Seelenbild
+    get info() {
+        const t = this.title, live = this.now && this.now.art === "radio"; if (!t) return null;
+        return { titel: t.titel, wer: t.wer || (live ? "Radio" : ""), playing: this.playing, zeit: live ? "Radio" : clock(this.time), laenge: !live && this.length ? "von " + clock(this.length) : "", teil: !live && this.length ? Math.min(100, (this.time / this.length) * 100) : 0 };
+    }
     progress() {
         const live = this.now && this.now.art === "radio", p = !live && this.length ? Math.min(100, (this.time / this.length) * 100) : 0;
         this.$("musicArc").setAttribute("stroke-dasharray", `${p.toFixed(2)} 100`); this.$("musicTime").textContent = live ? "Radio" : clock(this.time); this.$("musicTotal").textContent = !live && this.length ? "von " + clock(this.length) : "";

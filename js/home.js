@@ -3,6 +3,7 @@ import { clean } from "./data.js";
 import { sky, icon, forecastDay } from "./world.js";
 import { departed, span } from "./tools.js";
 import { symbol } from "./look.js";
+import { showable } from "./stage.js";
 import { TONES, fitting, mixed, pattern } from "./patterns.js";
 export const BACKS = { flecken: "Farbflecken", wechsel: "Jeden Tag anders", zufall: "Zufällig, passend zum Wetter", nordlicht: "Nordlicht", wellen: "Wellen", linien: "Linien", kreise: "Kreise", sterne: "Sterne", glut: "Glut", schnee: "Schnee", regen: "Regen", ruhig: "Ruhig" }, CLOCKS = { ring: "Mit Tagesring", schlicht: "Schlicht" };
 export const PARTS = { wetter: "Wetter", termine: "Termine", laune: "Laune", nachrichten: "Nachrichten", abfahrten: "Abfahrten", verbindung: "Weg suchen", gedanken: "Gedanken" };
@@ -148,7 +149,7 @@ export class Home {
     // Nach dem Sprechen steht hier kurz die Antwort, sonst reihum die letzten Gedanken
     said(text) { this.reply = text ? { text, until: Date.now() + 90000 } : null; this.thought(); }
     thought() {
-        const { $ } = this, all = this.state.data.gedanken.slice(-8).reverse();
+        const { $ } = this, all = showable(this.state.data).slice(-8).reverse();
         if (this.reply && this.reply.until < Date.now() && !this.voice.state) this.reply = null;
         const t = this.reply ? this.reply.text : all.length && this.cfg().zeigen.gedanken ? all[this.spot % all.length].text : "", b = $("homeThought");
         b.hidden = !t; b.classList.toggle("antwort", Boolean(this.reply));
