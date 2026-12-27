@@ -53,12 +53,15 @@ export class Chat {
     // Immer nach der letzten Nachricht einsortieren, auch wenn die Uhr eines anderen Geräts vorgeht
     now() { const last = this.log.at(-1); return new Date(Math.max(Date.now(), last ? Date.parse(last.at) + 1 : 0, Date.parse(this.state.data.geleert) + 1)).toISOString(); }
 
+    // Du gehst vor: Was es gerade von selbst tut, bricht es dafür ab
+    first() { if (this.alone) { this.alone.abort(); this.alone = null; this.doing = ""; } if (this.tools && this.tools.first) this.tools.first(); }
+
     // pics: Bilder { data, canvas }. Sie bleiben nur im Arbeitsspeicher, ins Gedächtnis kommt eine Beschreibung.
     async send(text, pics = []) {
         const t = text.trim() || (pics.length ? "Schau mal." : "");
         if (!t) throw fail("Schreib erst etwas.");
         if (this.busy) throw fail("Einen Moment, die letzte Antwort kommt noch.");
-        this.busy = true;
+        this.first(); this.busy = true;
         try {
             const e = { id: id(), at: this.now(), who: "du", text: t.slice(0, 8000) }; if (pics.length) { e.foto = pics.length; this.pics.set(e.id, pics); if (this.pics.size > 12) this.pics.delete(this.pics.keys().next().value); }
             this.log.push(e); await this.save(); } finally { this.busy = false; }
@@ -71,7 +74,7 @@ export class Chat {
         if (!asked || asked.who !== "du") return;
         // Nach jedem Speichern oder Abgleich kann der Eintrag ein neues Objekt sein
         const entry = () => this.log.find((m) => m.id === asked.id);
-        this.busy = true; this.error = null;
+        this.first(); this.busy = true; this.error = null;
         try {
             const about = this.log.slice(-3).map((m) => m.text).join(" "), t = this.tools, talk = this.contents();
             // Für die natürliche Stimme schreibt es sich selbst die Betonung dazu
@@ -117,6 +120,7 @@ export class Chat {
             const look = pics || seen, plain = look ? { ...base, properties: { ...base.properties, bild: { type: "STRING" } } } : base, shape = end ? plain : withDeeds(may, plain);
             full = got.length ? [...talk.slice(0, -1), { role: "user", parts: [...talk.at(-1).parts, ...got] }] : talk;
             a = await this.ask(ask(end ? [] : SKILLS(t.design, may)) + (look ? "\n" + SEEN : ""), full, aloud(shape), ctx);
+            if (ctx.signal && ctx.signal.aborted) return { a: null, found, deeds, seen, full };
             first = first || a; if (end || !a) break;
             const want = String(a.aktion), what = clean(a.aktion_text, want === "liste" ? 600 : 200), goal = clean(a.aktion_ziel, 200), key = [want, what, goal].join("|").toLowerCase(), next = "Antworte jetzt auf die letzte Nachricht oder nutze noch eine andere Fähigkeit, wenn sie wirklich nötig ist.";
             if (!may.includes(want)) break;
@@ -154,19 +158,19 @@ export class Chat {
 
     // Von selbst handeln, ohne dass jemand gefragt hat. Liefert die Nachricht oder null, wenn es lieber schweigt.
     async own(why, may) {
-        if (this.busy || !this.tools) return null;
-        this.busy = true; const geleert = this.state.data.geleert;
+        if (this.busy || this.alone || !this.tools) return null;
+        const me = this.alone = new AbortController(), geleert = this.state.data.geleert;
         try {
             const talk = this.contents(), part = { text: `DEIN EIGENER ANTRIEB (das schreibt nicht dein Mensch): ${why}\n\nDu darfst jetzt von dir aus handeln. antwort: was du deinem Menschen sagst, 1 bis 3 Sätze, konkret, nützlich oder herzlich. Lohnt es sich nicht, schreib nur „-“ und nutze keine Fähigkeit. Wiederhole nichts, was du schon gesagt hast. merken und vergessen bleiben leer.` };
             if (talk.length && talk.at(-1).role === "user") talk.at(-1).parts.push(part); else talk.push({ role: "user", parts: [part] });
-            this.tools.changed(); const ctx = { denkt: true };
+            this.tools.changed(); const ctx = { denkt: true, einzeln: true, signal: me.signal };
             const { a, found, deeds, seen } = await this.steps((s) => this.soul.prompt(why, when(), s), talk, may, (s) => s, false, ctx), t = a && typeof a.antwort === "string" ? a.antwort.trim().slice(0, 1500) : "", text = /[\p{L}\d]/u.test(t) ? t : deeds.join(" · ");
-            if (!text || this.state.data.geleert !== geleert) return null;
+            if (!text || me.signal.aborted || this.state.data.geleert !== geleert) return null;
             const msg = { id: id(), at: this.now(), who: "es", text, selbst: true }; const by = this.tools.label && this.tools.label(ctx.ki); if (by) msg.ki = by;
             if (found.length) msg.quellen = found; if (deeds.length && text === t) msg.tat = clean(deeds.join(" · "), 160); if (seen && clean(a.bild, 400)) msg.bild = clean(a.bild, 400);
             this.log.push(msg); return msg;
         } catch (e) { if (!e.friendly) console.error(e); return null; }
-        finally { this.doing = ""; try { await this.save(); } finally { this.busy = false; this.tools.changed(); } }
+        finally { if (this.alone === me) { this.doing = ""; try { await this.save(); } finally { if (this.alone === me) this.alone = null; this.tools.changed(); } } }
     }
 
     clear() { const last = this.log.at(-1); this.state.data.geleert = new Date(Math.max(Date.now(), last ? Date.parse(last.at) : 0)).toISOString(); this.state.data.gespraech = []; this.pics.clear(); return this.save(); }

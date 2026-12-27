@@ -27,8 +27,8 @@ test("Eigener Antrieb: Rechte, Grenzen, Schweigen", async () => {
     const u = new Will({ chat: w.chat, get: () => local, set: async (p) => { local = { ...local, ...p }; }, free: () => free, playing: () => false, done: (m) => done.push(m) });
     assert.ok(!u.skills().includes("sehen") && u.skills().includes("radio")); free = false; assert.equal(await u.greet(), null); free = true;
     const m = await u.greet(); assert.equal(m.selbst, true); assert.equal(w.chat.log.at(-1).selbst, true); assert.match(w.seen[0].c.at(-1).parts.at(-1).text, /EIGENER ANTRIEB/); assert.equal(local.eigenHeute.n, 1);
-    assert.equal(await u.follow("x", "y"), null); assert.equal(w.seen.length, 1); u.last = 0; assert.equal(await u.follow("x", "y"), null); assert.equal(w.chat.log.length, 1); u.last = 0; assert.equal((await u.follow("x", "y")).text, "Getan"); assert.equal(done.length, 2);
-    assert.equal(u.greet(), null); local.eigenHeute.n = 8; u.last = 0; assert.equal(u.ready(), false); local = { eigen: { an: false } }; assert.equal(u.ready(), false); local = { eigen: { nachsehen: false, musik: false, aussehen: false, kamera: true } }; assert.deepEqual(u.skills(), ["zeigen", "sehen"]);
+    assert.equal(await u.follow("x", "y"), null); assert.equal(w.seen.length, 1); u.last = local.eigenHeute.at = 0; assert.equal(await u.follow("x", "y"), null); assert.equal(w.chat.log.length, 1); u.last = local.eigenHeute.at = 0; assert.equal((await u.follow("x", "y")).text, "Getan"); assert.equal(done.length, 2);
+    assert.equal(u.greet(), null); local.eigenHeute.n = 8; u.last = local.eigenHeute.at = 0; assert.equal(u.ready(), false); local = { eigen: { an: false } }; assert.equal(u.ready(), false); local = { eigen: { nachsehen: false, musik: false, aussehen: false, kamera: true } }; assert.deepEqual(u.skills(), ["zeigen", "sehen"]);
     assert.equal(will({ kamera: "ja" }).kamera, false); assert.deepEqual(unpack(pack({ eigen: { musik: false }, ort: false }, null), {}).teil, { eigen: will({ musik: false }), ort: false });
 });
 test("Ein Gedanke kann einen Wunsch wecken, ein eingepflanzter nicht", async () => {

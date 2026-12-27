@@ -24,7 +24,7 @@ test("Denken: beginnt ab jetzt, holt begrenzt nach, denkt nichts doppelt", async
     t.mock.timers.enable({ apis: ["Date"], now: at("8:00", 10) });
     const w = world(any); w.d.denken.proTag = 12;
     await w.mind.tick(); assert.deepEqual([w.d.traeume.length, w.d.gedanken.length], [1, 0]);
-    t.mock.timers.setTime(at("20:59", 10)); await w.mind.tick(); assert.equal(w.d.gedanken.length, 3);
+    t.mock.timers.setTime(at("20:59", 10)); await w.mind.tick(); assert.equal(w.d.gedanken.length, 1); await w.mind.tick(); await w.mind.tick(); assert.equal(w.d.gedanken.length, 3);
     await w.mind.tick(); assert.equal(w.d.gedanken.length, 3); assert.equal(w.seen.length, 4);
     const twin = world(any); twin.state.data = structuredClone(w.d); await twin.mind.tick(); assert.equal(twin.seen.length, 0);
     remove(w.d, "traeume", w.d.traeume[0].id); await w.mind.tick(); assert.equal(w.d.traeume.length, 0);
@@ -37,7 +37,7 @@ test("Fehler: Pause statt Dauerfeuer, Nachgeholtes geht nicht verloren", async (
     let bad = false; const w = world((p, n) => { if (bad) throw Object.assign(new Error("Limit"), { friendly: true }); return any(p, n); });
     await w.mind.tick(); bad = true; t.mock.timers.setTime(at("13:00", 10)); const due = w.mind.due().length; assert.ok(due);
     await w.mind.tick(); await w.mind.tick(); assert.equal(w.seen.length, 2); assert.equal(w.mind.error, "Limit"); assert.equal(w.mind.busy, "");
-    bad = false; t.mock.timers.setTime(at("13:31", 10)); await w.mind.tick(); assert.ok(w.d.gedanken.length >= due); assert.equal(w.mind.error, "");
+    bad = false; t.mock.timers.setTime(at("13:31", 10)); for (let i = 0; i < due; i++) await w.mind.tick(); assert.ok(w.d.gedanken.length >= due); assert.equal(w.mind.error, "");
 });
 
 test("Lernen, Meinung, Vorhaben, Gestalt und Laune entwickeln sich", async () => {

@@ -75,12 +75,14 @@ const gpt = {
         return read(t, "ChatGPT");
     }
 };
-const APIS = { claude, gpt, gemini: { models: (apiKey) => gemini.models({ apiKey }), ask: (z, s, c, f) => gemini.askJson({ apiKey: z.key, model: z.model }, s, c, f) } };
+const APIS = { claude, gpt, gemini: { models: (apiKey) => gemini.models({ apiKey }), ask: (z, s, c, f, o) => gemini.askJson({ apiKey: z.key, model: z.model }, s, c, f, o) } };
 
 // Woran man sieht, ob eine KI richtig eingerichtet ist
 const KIND = { 403: "schluessel", 402: "guthaben", 429: "limit", 404: "modell" };
 export const LIGHT = { leer: "", neu: "warten", gut: "gut", limit: "warten", stoerung: "warten", guthaben: "fehler", schluessel: "fehler", modell: "fehler" };
 export const WORDS = { leer: "Nicht eingerichtet", neu: "Noch nicht geprüft", gut: "Bereit", limit: "Limit gerade erreicht", stoerung: "Antwortet gerade nicht richtig", guthaben: "Kein Guthaben", schluessel: "Schlüssel wird nicht angenommen", modell: "Modell nicht verfügbar" };
+
+const yields = (signal, job) => { if (!signal) return job; job.catch(() => {}); return new Promise((ok, no) => { const off = () => no(gemini.stopped()); if (signal.aborted) return off(); signal.addEventListener("abort", off); job.then(ok, no).finally(() => signal.removeEventListener("abort", off)); }); };
 
 export class Brains {
     // tools: { get() Geräteangaben, set(teil), changed() }
@@ -93,21 +95,21 @@ export class Brains {
     get thinker() { const w = this.cfg.denkt; return this.have.includes(w) ? w : this.lead; }
     get together() { return this.cfg.wer === "alle" && this.have.length > 1; }
     state(k) { const s = (this.get().kiStand || {})[k]; return !this.login(k) ? { art: "leer" } : s && Object.hasOwn(WORDS, s.art) ? s : { art: "neu" }; }
-    async note(k, art) {
+    async note(k, art, grund = "") {
         const old = this.state(k); if (old.art === "leer" || (old.art === art && Date.now() - old.at < 600000)) return;
-        await this.set({ kiStand: { ...this.get().kiStand, [k]: { art, at: Date.now() } } }); this.changed();
+        await this.set({ kiStand: { ...this.get().kiStand, [k]: { art, at: Date.now(), ...(grund ? { grund } : {}) } } }); this.changed();
     }
     // Fragt genau eine KI und merkt sich, ob es geklappt hat
-    async one(k, system, contents, schema) {
+    async one(k, system, contents, schema, opt = {}) {
         const z = this.login(k); if (!z) throw fail(`Es fehlt noch der Schlüssel für ${BRAINS[k] || "eine KI"}. Trag ihn unter „Mehr“ ein.`, 403);
-        try { const a = await APIS[k].ask(z, `${system}\n\nTECHNIK: Du denkst gerade mit ${BRAINS[k]}. Erwähne das nur, wenn jemand danach fragt.`, contents, schema); await this.note(k, "gut"); return a; }
+        try { const a = await yields(opt.signal, APIS[k].ask(z, `${system}\n\nTECHNIK: Du denkst gerade mit ${BRAINS[k]}. Erwähne das nur, wenn jemand danach fragt.`, contents, schema, opt)); await this.note(k, "gut"); return a; }
         // Ohne Netz oder bei einer abgelehnten Frage sagt der Fehler nichts über die Einrichtung
-        catch (e) { if (e.status !== 0 && e.status !== 1) await this.note(k, KIND[e.status] || "stoerung"); throw e; }
+        catch (e) { if (e.status !== 0 && e.status !== 1) await this.note(k, KIND[e.status] || "stoerung", e.grund); throw e; }
     }
-    // ctx.denkt: es denkt von selbst. In ctx.ki steht danach, wer geantwortet hat.
+    // ctx.denkt: es denkt von selbst. ctx.signal bricht ab, ctx.einzeln schont das Limit. In ctx.ki steht danach, wer geantwortet hat.
     async ask(system, contents, schema, ctx = {}) {
         const k = ctx.ki || (ctx.denkt ? this.thinker : this.lead), order = [k, ...(this.cfg.ersatz ? this.have.filter((x) => x !== k) : [])]; let first;
-        for (const x of order) { try { const a = await this.one(x, system, contents, schema); ctx.ki = x; return a; } catch (e) { first = first || e; if (e.status === 0) break; } }
+        for (const x of order) { try { const a = await this.one(x, system, contents, schema, ctx); ctx.ki = x; return a; } catch (e) { first = first || e; if (e.status === 0) break; } }
         throw first;
     }
     models(k, key) { return APIS[k].models(key || (this.login(k) || {}).key); }

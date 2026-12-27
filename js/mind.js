@@ -66,26 +66,29 @@ export class Mind {
         return calm(this.d, around(this.d.denken, t)).filter((s) => s.at <= t && s.at > Math.max(stand, t - 86400000) && !this.known("gedanken", s.id)).slice(-MAX_CATCHUP);
     }
 
-    // Wird jede Minute gerufen
+    // Eine Weile nichts von selbst denken, etwa während ihr sprecht
+    rest(ms) { this.quiet = Math.max(this.quiet, Date.now() + ms); }
+
+    // Wird jede Minute gerufen und tut höchstens eines auf einmal, damit das Limit bei Gemini für dich frei bleibt
     async tick() {
         const cfg = this.d.denken;
         if (!cfg.an || this.busy || Date.now() < this.quiet || !this.may()) return;
         // Zum ersten Mal wach: ab jetzt zählen, nichts nachholen
         if (Date.parse(this.d.stand) === 0) { this.d.stand = now(); await this.save(); }
+        this.auto = true;
         try {
             if ([wake(this.d, this.soul.mood().score, (this.sky() || {}).text || ""), logWeather(this.d, this.sky())].some(Boolean)) await this.save();
             const h = new Date().getHours(), night = `t-${dayKey(new Date())}`;
-            if (cfg.traeume && h >= 5 && !this.known("traeume", night)) await this.dream(night);
-            const month = this.tries < 3 ? reviewDue(this.d) : ""; if (month && !this.d.weg["m-" + month]) { this.tries++; await this.review(month); this.tries = 0; }
+            if (cfg.traeume && h >= 5 && !this.known("traeume", night)) return void await this.dream(night);
+            const month = this.tries < 3 ? reviewDue(this.d) : ""; if (month && !this.d.weg["m-" + month]) { this.tries++; await this.review(month); this.tries = 0; return; }
             const list = this.due();
             if (list.length) this.d.stand = new Date(Math.max(Date.parse(this.d.stand), list[0].at - 1)).toISOString();
-            for (const s of list) {
-                if (!this.may() || !this.d.denken.an) break;
+            for (const s of list.slice(0, 1)) {
                 await this.think({ slot: s.id });
                 this.d.stand = new Date(Math.max(Date.parse(this.d.stand), s.at)).toISOString();
                 await this.save();
             }
-        } catch (e) { this.quiet = Date.now() + PAUSE; if (!e.friendly) console.error(e); }
+        } catch (e) { if (e.abbruch) this.rest(60000); else { this.quiet = Date.now() + PAUSE; this.held(this.quiet); } if (!e.friendly) console.error(e); } finally { this.auto = false; }
     }
 
     // Führt eine Anfrage aus und merkt sich, womit Artemis gerade beschäftigt ist
@@ -93,9 +96,11 @@ export class Mind {
         if (this.busy) throw Object.assign(new Error("Einen Moment, es denkt gerade noch."), { friendly: true });
         this.busy = what; this.error = "";
         this.changed();
-        try { return await job(); } catch (e) { this.error = e.friendly ? e.message : "Da ist etwas schiefgegangen."; throw e; } finally { this.busy = ""; this.changed(); }
+        try { return await job(); } catch (e) { this.error = e.abbruch ? "" : e.friendly ? e.message : "Da ist etwas schiefgegangen."; throw e; } finally { this.busy = ""; this.changed(); }
     }
     changed() {}
+    // Merkt sich die Pause nach einem Fehler, sonst ginge es beim nächsten Öffnen gleich wieder los
+    held() {}
 
     who() { const s = this.soul.soul; return `Du bist ${s.name}, ein Es, weder Mann noch Frau. ${s.whoAmI} ${s.whatAmI} Das bleibt immer: ${s.fixedCharacterTraits.join(", ")}. Außerdem: ${s.characterTraits.join(", ")}. Deine Laune: ${this.soul.mood().label}. Du bist gerade für dich, niemand hört zu. Antworte nur als JSON.`; }
     when() { return new Date().toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " Uhr"; }

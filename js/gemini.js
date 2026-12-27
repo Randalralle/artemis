@@ -3,18 +3,22 @@ import { plain } from "./voice.js";
 const HOST = "https://generativelanguage.googleapis.com/v1beta";
 export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const FALLBACKS = ["gemini-3.6-flash", "gemini-2.5-flash-lite"];
-const fail = (message, status) => Object.assign(new Error(message), { friendly: true, status });
+const fail = (message, status) => Object.assign(new Error(message), { friendly: true, status }), oops = fail;
 
-async function call(cfg, path, body, ms) {
+// Der Mensch hat etwas gefragt, eigene Anfragen im Hintergrund machen dafür Platz
+export const stopped = () => Object.assign(fail("Unterbrochen, du bist dran.", 0), { abbruch: true });
+async function call(cfg, path, body, ms, signal) {
     if (!cfg.apiKey) throw fail("Es fehlt noch der Gemini-Schlüssel. Trag ihn unter „Mehr“ ein.", 403);
-    let res, data;
+    if (signal && signal.aborted) throw stopped();
+    let res, data, late = false; const ctl = new AbortController(), off = () => ctl.abort(), timer = setTimeout(() => { late = true; off(); }, ms); if (signal) signal.addEventListener("abort", off);
     try {
-        res = await fetch(HOST + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ms), referrerPolicy: "strict-origin-when-cross-origin" });
+        res = await fetch(HOST + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal, referrerPolicy: "strict-origin-when-cross-origin" });
         data = await res.json().catch(() => null);
-    } catch (e) { throw fail(e.name === "TimeoutError" ? "Gemini hat zu lange nicht geantwortet." : "Keine Verbindung zu Gemini. Hast du gerade Internet?", 0); }
+        if (!data && (late || (signal && signal.aborted))) throw new Error("abgebrochen");
+    } catch (e) { if (signal && signal.aborted) throw stopped(); throw fail(late ? "Gemini hat zu lange nicht geantwortet." : "Keine Verbindung zu Gemini. Hast du gerade Internet?", 0); } finally { clearTimeout(timer); if (signal) signal.removeEventListener("abort", off); }
     if (res.ok && data) return data;
-    const text = String((data && data.error && data.error.message) || "");
-    if (res.status === 429) throw fail("Das Limit bei Gemini ist gerade erreicht. Versuch es später noch einmal.", 429);
+    const text = String((data && data.error && data.error.message) || ""), more = JSON.stringify((data && data.error && data.error.details) || ""), fail = (m, s) => Object.assign(oops(m, s), { grund: text.slice(0, 240) });
+    if (res.status === 429) throw fail(/PerDay/.test(more) ? "Das Tageslimit bei Gemini ist erreicht. Google setzt es gegen 9 Uhr morgens zurück." : /PerMinute/.test(more) ? "Das waren gerade zu viele Anfragen an Gemini auf einmal. Warte etwa eine Minute." : "Das Limit bei Gemini ist gerade erreicht. Versuch es später noch einmal.", 429);
     if (res.status === 401 || res.status === 403 || /api key/i.test(text)) throw fail("Gemini nimmt den Schlüssel nicht an. Prüfe ihn unter „Mehr“.", 403);
     if (res.status === 404) throw fail("Dieses Gemini-Modell gibt es nicht. Wähle unter „Mehr“ ein anderes.", 404);
     throw fail(res.status >= 500 ? "Gemini ist gerade überlastet. Versuch es gleich noch einmal." : "Gemini hat die Anfrage abgelehnt.", res.status);
@@ -27,19 +31,20 @@ export async function models(cfg) {
 }
 
 // Fragt der Reihe nach, bis ein Modell richtig antwortet
-async function chain(cfg, list, body, read, ms = 35000) {
+async function chain(cfg, list, body, read, ms = 35000, signal) {
     const end = Date.now() + 60000;
     let first;
     for (const model of [...new Set(list)]) {
         const left = end - Date.now();
         if (left < 3000) break;
         try {
-            const data = await call(cfg, `/models/${encodeURIComponent(model)}:generateContent`, body, Math.min(ms, left)), cand = (data.candidates || [])[0], parts = (cand && cand.content && cand.content.parts) || [];
+            const data = await call(cfg, `/models/${encodeURIComponent(model)}:generateContent`, body, Math.min(ms, left), signal), cand = (data.candidates || [])[0], parts = (cand && cand.content && cand.content.parts) || [];
             const out = read(parts, cand);
             if (out === null) throw fail(data.promptFeedback || (cand && /SAFETY|PROHIBITED/.test(cand.finishReason)) ? "Darauf wollte Gemini nicht antworten. Formuliere es vielleicht anders." : "Gemini hat eine leere Antwort geschickt.", 1);
             return out;
         } catch (e) {
             first = first || e;
+            if (e.abbruch) throw e;
             // Ohne Netz oder mit falschem Schlüssel hilft auch ein anderes Modell nicht
             if (e.status === 403 || (e.status === 0 && /Verbindung/.test(e.message))) throw e;
         }
@@ -49,11 +54,17 @@ async function chain(cfg, list, body, read, ms = 35000) {
 const words = (parts) => parts.filter((p) => !p.thought).map((p) => p.text || "").join("");
 const mine = (cfg) => [cfg.model || DEFAULT_MODEL, ...FALLBACKS];
 
-export const askJson = (cfg, system, contents, schema) => chain(cfg, mine(cfg), { system_instruction: { parts: [{ text: system }] }, contents, generationConfig: { responseMimeType: "application/json", responseSchema: schema } }, (parts) => {
-    const t = words(parts);
-    if (!t) return null;
-    try { return JSON.parse(t); } catch (e) { throw fail("Gemini hat unvollständig geantwortet.", 1); }
-});
+// opt.einzeln: nur das gewählte Modell fragen. So verbraucht eigenes Nachdenken nicht auch noch die Reserve fürs Gespräch.
+export async function askJson(cfg, system, contents, schema, opt = {}) {
+    const list = opt.einzeln ? mine(cfg).slice(0, 1) : mine(cfg), go = (text, extra) => chain(cfg, list, { system_instruction: { parts: [{ text }] }, contents, generationConfig: { responseMimeType: "application/json", ...extra } }, (parts) => {
+        const t = words(parts);
+        if (!t) return null;
+        try { return JSON.parse(t); } catch (e) { throw fail("Gemini hat unvollständig geantwortet.", 1); }
+    }, 35000, opt.signal);
+    try { return await go(system, { responseSchema: schema }); }
+    // Manche Vorgaben sind Gemini zu verschachtelt. Dann steht die Form im Text statt in der Vorgabe.
+    catch (e) { if (e.status !== 400) throw e; return go(`${system}\n\nAntworte mit genau einem JSON-Objekt in dieser Form: ${JSON.stringify(schema)}`, {}); }
+}
 
 // Sieht über Googles Suche nach. Liefert den Text und woher er stammt.
 export const search = (cfg, question) => chain(cfg, mine(cfg), { system_instruction: { parts: [{ text: `Heute ist ${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}. Sieh immer mit der Google-Suche nach. Antworte auf Deutsch, knapp und sachlich, ohne Formatierungszeichen. Erfinde nichts.` }] }, contents: [{ role: "user", parts: [{ text: question }] }], tools: [{ googleSearch: {} }] }, (parts, cand) => {

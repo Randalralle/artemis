@@ -121,13 +121,13 @@ export class Home {
     draw() {
         const { $, el, world, voice, mind } = this, c = this.cfg();
         if (!this.on) return;
-        const busy = voice.state || this.busy() || mind.busy; symbol($("talk").firstElementChild, c.zeichen, this.soul.soul.name, c.schrift, voice.state === "hört zu" ? "hoert" : voice.state === "spricht" ? "spricht" : busy ? "denkt" : "", c.zeichenStil);
+        const busy = voice.state || this.busy(); symbol($("talk").firstElementChild, c.zeichen, this.soul.soul.name, c.schrift, voice.state === "hört zu" ? "hoert" : voice.state === "spricht" ? "spricht" : busy ? "denkt" : "", c.zeichenStil);
         const pic = $("homeSign"), wanted = this.wish && this.wish === this.pictures.id; if (this.wish && !wanted) this.wish = "";
         pic.hidden = !(c.bild === "beide" || wanted) || !this.pictures.paint(pic); if (!pic.hidden) pic.setAttribute("aria-label", `${this.pictures.name()}, anderes Symbol zeigen`);
         $("home").classList.toggle("schlicht", c.uhr === "schlicht");
         this.background(); this.clock();
         $("homeName").textContent = this.soul.soul.name;
-        const s = voice.state || (this.busy() ? this.doing() || "denkt nach" : mind.busy || "bereit"); $("homeState").textContent = s;
+        const s = voice.state || (this.busy() ? this.doing() || "denkt nach" : this.musing() || "bereit"); $("homeState").textContent = s;
         $("talk").classList.toggle("think", s !== "bereit"); $("talk").setAttribute("aria-label", voice.state === "hört zu" ? "Fertig gesprochen" : voice.state === "spricht" ? "Vorlesen beenden" : `Mit ${this.soul.soul.name} sprechen`);
         $("home").classList.toggle("laut", voice.state === "hört zu" || voice.state === "spricht"); if (voice.state) this.move();
         const show = c.zeigen, w = show.wetter && world.now, e = show.termine ? world.events : [], next = e.find((x) => !x.ganz) || e[0], m = this.soul.mood(), sign = JSON.stringify([w, e, show, m, c.farbe, new Date().getMinutes()]);
