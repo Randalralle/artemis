@@ -22,7 +22,7 @@ import { askJson, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.18.3", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.19.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -425,9 +425,15 @@ function access() {
     return new Promise((ok) => { box.onclose = async () => { await setLocal({ gefragt: true }); if (current() === "settings") worldView(); ok(); }; });
 }
 $("accessOpen").onclick = () => run(null, async () => { await access(); arrived = 0; if (world.allowed) await arrive(); });
-function redraw() { helpers.draw(); paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
+function redraw() { loudView(); helpers.draw(); paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
 
 $("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if ((!text.trim() && !pics.length) || chat.busy) return; let seen = []; try { seen = views(); } catch (x) { toast(x.message); } t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text, seen)); await answered(false); }); };
+// Der Lautsprecher im Gespräch ist derselbe Schalter wie „Antworten vorlesen: Immer“ unter Mehr
+function loudView() { $("loud").setAttribute("aria-pressed", speech().lesen === "immer"); }
+$("loud").onclick = () => run(null, async () => {
+    const s = speech(), on = s.lesen !== "immer"; if (on) voice.unlock(); else if (voice.state === "spricht" && voice.stop) voice.stop();
+    await setLocal({ sprache: { ...s, lesen: on ? "immer" : s.sonst || "sprache", sonst: on ? s.lesen : "" } }); loudView(); toast(on ? "Artemis liest jetzt jede Antwort vor" : "Getippte Fragen bleiben jetzt still");
+});
 // ---- Sehen: Fotos und Kamera
 function picView() { const box = $("pics"); box.hidden = !pics.length; box.replaceChildren(...pics.map((x) => { const b = el("button"); b.type = "button"; b.setAttribute("aria-label", "Foto entfernen"); b.append(x.canvas, el("span", "", "×")); b.onclick = () => { pics = pics.filter((y) => y !== x); picView(); }; return b; })); }
 $("photoBtn").onclick = () => $("photo").click();
@@ -522,7 +528,7 @@ $("stopForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () 
     $("stopList").replaceChildren(...list.map((x) => { const b = el("button", "", x.ort && !x.name.includes(x.ort) ? `${x.name}, ${x.ort}` : x.name); b.type = "button"; b.onclick = () => run(b, async () => { await setLocal({ halt: { id: x.id, name: x.name, lat: x.lat, lon: x.lon } }); $("stopText").value = ""; $("stopList").replaceChildren(); home.data = {}; worldView(); }); return b; }));
 }); };
 $("stopOff").onclick = (e) => run(e.target, async () => { await setLocal({ halt: null }); home.data = {}; worldView(); });
-$("voiceForm").onchange = () => run(null, async () => { const f = $("voiceForm").elements; await setLocal({ sprache: { lesen: f.lesen.value, stimme: f.stimme.value, tempo: Number(f.tempo.value) || 1, weiter: f.weiter.checked } }); });
+$("voiceForm").onchange = () => run(null, async () => { const f = $("voiceForm").elements; await setLocal({ sprache: { lesen: f.lesen.value, stimme: f.stimme.value, tempo: Number(f.tempo.value) || 1, weiter: f.weiter.checked } }); loudView(); });
 $("lookForm").onsubmit = $("voiceForm").onsubmit = (e) => e.preventDefault();
 $("voiceTest").onclick = () => run(null, () => { if (voice.state === "spricht") { if (voice.stop) voice.stop(); return; } voice.unlock(); return speakUp(`Hallo, ich bin ${soul.soul.name}. So klinge ich.`); });
 if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", () => { if (current() === "settings") lookView(); });
@@ -600,7 +606,7 @@ addEventListener("online", autoSync);
     // Einmalig auf die schlichte Startseite umstellen, danach gilt wieder die eigene Wahl
     if (local.optik && !local.optik.stand) await setLocal({ optik: { ...local.optik, grund: "flecken", uhr: "schlicht", stand: 1 } });
     if (local.optik && local.optik.stand === 1) await setLocal({ optik: { ...local.optik, zeichen: OLD[local.optik.zeichen] || local.optik.zeichen, stand: 2 } });
-    applyLook(); $("app").hidden = false;
+    applyLook(); loudView(); $("app").hidden = false;
     const page = new URLSearchParams(location.search).get("seite");
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
     $("keyForm").parentElement.open = !local.apiKey;
