@@ -1,12 +1,12 @@
 // Google-Anmeldung und Google Drive: eine sichtbare Datei im eigenen Drive. Artemis darf nur Dateien sehen, die es selbst angelegt hat.
 import { normalize, same } from "./data.js";
-const FILE = "Artemis-Gedächtnis.json", SCOPE = "https://www.googleapis.com/auth/drive.file", CALENDAR = "https://www.googleapis.com/auth/calendar.readonly", API = "https://www.googleapis.com/drive/v3", UP = "https://www.googleapis.com/upload/drive/v3";
+const FILE = "Artemis-Gedächtnis.json", SCOPE = "https://www.googleapis.com/auth/drive.file", CALENDAR = "https://www.googleapis.com/auth/calendar.readonly", WRITE = "https://www.googleapis.com/auth/calendar.events", API = "https://www.googleapis.com/drive/v3", UP = "https://www.googleapis.com/upload/drive/v3";
 const fail = (message, code) => Object.assign(new Error(message), { friendly: true, code });
 export const validClient = (x) => /^[\w-]+\.apps\.googleusercontent\.com$/.test(x);
 export const linked = (d) => Boolean(d && d.token && d.until > Date.now() + 60000);
 
 export function loginUrl(d, home, state, silent, extra = {}) {
-    const q = new URLSearchParams({ client_id: d.client, redirect_uri: home, response_type: "token", scope: [SCOPE, extra.kal && CALENDAR].filter(Boolean).join(" "), state });
+    const q = new URLSearchParams({ client_id: d.client, redirect_uri: home, response_type: "token", scope: [SCOPE, extra.kal && CALENDAR, extra.kal && extra.schreib && WRITE].filter(Boolean).join(" "), state });
     if (d.mail) q.set("login_hint", d.mail);
     // Schon einmal erlaubt: Google leitet dann ohne Rückfrage zurück
     if (silent) q.set("prompt", "none");
@@ -19,7 +19,7 @@ export function readReturn(hash, state) {
     if (!state || q.get("state") !== state) return { error: "state" };
     if (q.has("error")) return { error: q.get("error") };
     if (!(q.get("scope") || "").split(" ").includes(SCOPE)) return { error: "scope" };
-    return { kal: q.get("scope").split(" ").includes(CALENDAR), token: q.get("access_token"), until: Date.now() + (Number(q.get("expires_in")) || 3000) * 1000 };
+    return { kal: q.get("scope").split(" ").includes(CALENDAR), schreib: q.get("scope").split(" ").includes(WRITE), token: q.get("access_token"), until: Date.now() + (Number(q.get("expires_in")) || 3000) * 1000 };
 }
 
 export async function googleCall(d, url, opt = {}, what = "Google Drive") {
@@ -29,10 +29,11 @@ export async function googleCall(d, url, opt = {}, what = "Google Drive") {
     if (res.ok) return res;
     if (res.status === 401) throw fail("Die Anmeldung bei Google ist abgelaufen.", "abgelaufen");
     const t = await res.text().catch(() => "");
+    if (/insufficientPermissions|ACCESS_TOKEN_SCOPE_INSUFFICIENT/.test(t)) throw fail(`Für ${what} fehlt die Erlaubnis.`, "recht");
     if (/accessNotConfigured|SERVICE_DISABLED/.test(t)) throw fail(`In deinem Google-Projekt ist die Schnittstelle für ${what} noch nicht aktiviert.`, "api");
     if (/storageQuotaExceeded/.test(t)) throw fail("Dein Google Drive ist voll.", "voll");
     if (/quotaExceeded/.test(t)) throw fail(`Das Tageslimit von ${what} ist erreicht.`, "limit");
-    throw fail(what + " hat die Anfrage abgelehnt.", "sonst");
+    throw Object.assign(fail(what + " hat die Anfrage abgelehnt.", "sonst"), { status: res.status });
 }
 
 export const mail = async (d) => ((await (await googleCall(d, API + "/about?fields=user(emailAddress)")).json()).user || {}).emailAddress || "";

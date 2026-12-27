@@ -1,4 +1,4 @@
-// Die Welt draußen: Wetter von Open-Meteo am ungefähren Standort und Termine aus dem Google-Kalender, nur lesend
+// Die Welt draußen: Wetter von Open-Meteo am ungefähren Standort und Termine aus dem Google-Kalender
 import { clean } from "./data.js";
 import { linked, googleCall } from "./drive.js";
 const fail = (m) => Object.assign(new Error(m), { friendly: true }), MIN = 60000, CAL = "https://www.googleapis.com/calendar/v3";

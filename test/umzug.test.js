@@ -7,7 +7,7 @@ test("Umzugsdatei: verschlüsselt hin und zurück", async () => {
     const x = JSON.parse(JSON.stringify(await lock(pack(local, normalize({ seele: { name: "Luna" }, erinnerungen: [], gespraech: [] })), "ein Päßwort"))), t = JSON.stringify(x);
     assert.ok(isSafe(x) && !isSafe({ seele: {} }) && !isSafe(null)); for (const w of [KEY, "geheim", "Luna", "example.com"]) assert.ok(!t.includes(w));
     const raw = await unlock(x, "ein Päßwort"); assert.ok(!JSON.stringify(raw).includes("geheim"));
-    const { teil, daten } = unpack(raw, {}); assert.equal(teil.apiKey, KEY); assert.deepEqual(teil.drive, { client: "1-a.apps.googleusercontent.com", mail: "a@example.com", kal: true }); assert.equal(daten.seele.name, "Luna"); assert.ok(!("kalender" in teil));
+    const { teil, daten } = unpack(raw, {}); assert.equal(teil.apiKey, KEY); assert.deepEqual(teil.drive, { client: "1-a.apps.googleusercontent.com", mail: "a@example.com", kal: true, schreib: false }); assert.equal(daten.seele.name, "Luna"); assert.ok(!("kalender" in teil));
     await assert.rejects(unlock(x, "falsches Wort"), /passt nicht/); await assert.rejects(unlock({ ...x, daten: "AAAA" }, "ein Päßwort"), /passt nicht/); await assert.rejects(unlock({ ...x, version: 9 }, "x"), /kennt/); await assert.rejects(lock({}, "kurz"), /8 Zeichen/);
 });
 test("Umzugsdatei: nur gültige Teile, bestehendes Drive bleibt", () => {

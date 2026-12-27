@@ -1,3 +1,4 @@
+import { Dates, plan, say as spell } from "./termin.js";
 import { normalize, merge, changedAt, innerAt, LISTS } from "./data.js";
 import { saveData, loadData, changeLocal } from "./store.js";
 import { Soul } from "./soul.js";
@@ -28,7 +29,7 @@ import { askJson, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.21.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.22.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -93,6 +94,24 @@ async function lookUp(text) {
     return { ...w, text: `Google war nicht möglich, das hier stammt aus der Wikipedia und kann älter sein. Nutze nur, was wirklich zur Frage passt, und erfinde nichts, vor allem keine Preise, Öffnungszeiten oder Ergebnisse.\n${w.text}` };
 }
 const tunes = new Music({ $, el, run, toast, player, cfg: player.cfg, keep: player.keep, search: (q) => search(local, q) });
+// ---- Termine eintragen
+const dates = new Dates(() => local, (x) => setLocal(x));
+async function book(text, when, place) {
+    if (!local.drive || !local.drive.client) throw fail("Der Google-Kalender ist noch nicht verbunden. Das geht unter Mehr, Google Kalender.");
+    const { e, stand } = await dates.add(plan(text, when, place)), t = spell(e); if (stand === "neu") await fresh();
+    if (stand === "wartet") return { text: `NOCH NICHT eingetragen: ${t}. ${dates.may ? "Die Anmeldung bei Google ist abgelaufen." : "Artemis braucht erst einmalig die Erlaubnis von Google."} Im Gespräch steht dafür jetzt ein Knopf. Bitte deinen Menschen, dort zu tippen, dann wird der Termin eingetragen.` };
+    return stand === "schon" ? { text: `Steht bereits im Kalender: ${t}.` } : { text: `Eingetragen: ${t}.`, tat: `Im Kalender: ${t}` };
+}
+const fresh = async () => { await world.calendar(true).catch(() => {}); home.draw(); };
+function bookings() {
+    const out = [], row = (cls, text, ...b) => { const p = el("p", cls + " book", text); p.append(el("br")); for (const [name, job] of b) { const x = el("button", "", name); x.type = "button"; x.onclick = () => run(x, async () => { try { await job(); } finally { paint(); } }); p.append(x); } out.push(p); }, d = local.drive;
+    for (const e of dates.open) row("note bad", `Noch nicht im Kalender: ${spell(e)}`, [dates.ready ? "Eintragen" : dates.may ? "Anmelden und eintragen" : "Erlauben und eintragen", async () => {
+        if (!d || !d.client) return show("settings"); if (!dates.ready) return login(d.client, dates.may, { kal: true, schreib: true });
+        await dates.send(e); await fresh(); toast("Im Kalender eingetragen");
+    }], ["Verwerfen", () => dates.drop(e.id)]);
+    if (drive.linked(d)) for (const e of dates.fresh.slice(-3)) row("note", `Neu im Kalender: ${spell(e)}`, ["Rückgängig", async () => { await dates.undo(e.id); await fresh(); toast("Wieder aus dem Kalender genommen"); }]);
+    return out;
+}
 chat.tools = {
     first: () => { back.abort(); back = new AbortController(); mind.rest(60000); },
     changed: () => { paint(); home.draw(); },
@@ -102,6 +121,7 @@ chat.tools = {
     design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(STILE).map((k) => `zeichenstil ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`)].join(", "),
     after: (m) => { $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
     look: async (kind, text, goal, when) => {
+        if (kind === "termin") return book(text, when, goal);
         if (kind === "suche") return lookUp(text);
         if (kind === "sehen") { const was = eye.on; await eye.open(/vorn|selfie|mensch/i.test(text) ? "user" : eye.on ? eye.side : "environment"); const pic = eye.frame(); if (!was) setTimeout(() => eye.close(), 4000); return { text: "Das Bild der Kamera von jetzt.", pic }; }
         // Was es nachsieht, blendet es auf der Startseite auch gleich ein
@@ -167,7 +187,7 @@ function paint(end) {
     $("orb").classList.toggle("think", busy);
     $("send").querySelector("[type=submit]").disabled = busy;
     remind();
-    const now = JSON.stringify([shown, chat.pics.size, all.length, busy, chat.error, brains.any, name]);
+    const now = JSON.stringify([shown, chat.pics.size, all.length, busy, chat.error, brains.any, name, dates.open, dates.fresh.map((e) => e.id), dates.ready, drive.linked(local.drive)]);
     if (now === sign) return down();
     sign = now;
     const parts = [];
@@ -189,6 +209,7 @@ function paint(end) {
             const p = el("p", "note bad", chat.error && chat.error.id === m.id ? chat.error.text : "Noch keine Antwort."), b = el("button", "", "Noch einmal"); b.onclick = () => talk(chat.answer()); p.append(b); parts.push(p);
         }
     });
+    if (!busy) parts.push(...bookings());
     log.replaceChildren(...parts);
     down();
 }
@@ -295,7 +316,7 @@ function autoSync() { if (drive.linked(local.drive) && navigator.onLine) return 
 // Führt kurz zu Google und wieder zurück
 async function login(client, silent, more) {
     const same = local.drive && local.drive.client === client, d = { ...(same ? local.drive : {}), client }, key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const extra = { kal: Boolean(d.kal), ...more };
+    const extra = { kal: Boolean(d.kal), schreib: Boolean(d.schreib), ...more };
     await setLocal({ drive: d, anmeldung: { key, silent: Boolean(silent && d.mail), extra, more: more || {} } });
     location.assign(drive.loginUrl(d, HOME, key, silent && d.mail, extra));
 }
@@ -306,16 +327,18 @@ async function returned() {
     await setLocal({ anmeldung: null });
     const ex = (wait && wait.extra) || {}, more = (wait && wait.more) || {};
     if (r.token) {
-        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(ex.kal) } });
+        await setLocal({ drive: { ...local.drive, token: r.token, until: r.until, kal: r.kal && Boolean(ex.kal), schreib: r.kal && r.schreib && Boolean(ex.schreib) } });
         if (!local.drive.mail) await setLocal({ drive: { ...local.drive, mail: await drive.mail(local.drive).catch(() => "") } });
-        return run(null, async () => { await sync(); if (more.kal && !r.kal) throw fail("Es fehlt noch das Häkchen für den Kalender. Verbinde ihn bitte noch einmal."); 
+        return run(null, async () => {
+            let news = ""; if (dates.ready && dates.open.length) try { const done = await dates.flush(); news = done.length > 1 ? `${done.length} Termine eingetragen` : `Im Kalender eingetragen: ${spell(done[0])}`; } catch (e) { news = e.friendly ? e.message : "Der Termin wurde nicht eingetragen."; if (!e.friendly) console.error(e); }
+            await sync(); if (more.kal && !r.kal) throw fail("Es fehlt noch das Häkchen für den Kalender. Verbinde ihn bitte noch einmal."); 
             try { await world.calendar(true); } catch (e) {
                 // Fehlt nur die Freischaltung bei Google, einmal melden und danach nur noch unter Mehr zeigen
                 if (e.code !== "api") throw e;
                 const first = !local.kalFehlt; await setLocal({ kalFehlt: true }); home.draw(); if (current() === "settings") worldView();
                 if (first || more.kal) toast("Google Kalender ist in deinem Google-Projekt noch nicht aktiviert. Den Link dazu findest du unter Mehr, Google Kalender."); return;
             }
-            home.draw(); toast(more.kal ? "Google ist verbunden" : "Mit Google Drive abgeglichen"); });
+            home.draw(); toast(news || (more.schreib && !r.schreib ? "Zum Eintragen fehlt noch das Häkchen bei „Termine bearbeiten“. Tippe unter Mehr, Google Kalender auf „Eintragen erlauben“." : "") || (more.kal ? "Google ist verbunden" : "Mit Google Drive abgeglichen")); });
     }
     // Ohne Rückfrage ging es nicht, also einmal mit
     if (wait && wait.silent && /_required$/.test(r.error)) return login(local.drive.client, false, more);
@@ -352,9 +375,9 @@ function worldView() {
     const w = local.wetter, d = local.drive, k = d && d.kal; $("geoAuto").checked = local.ort !== false;
     $("weatherState").textContent = w ? `Das Wetter an deinem Ort${w.at ? `, Stand ${ago(w.at)}` : ""}. Artemis kennt es auch im Gespräch.${world.error ? " " + world.error : ""}` : "Zeigt das Wetter dort, wo du bist. Dein ungefährer Standort geht dafür an Open-Meteo, auf etwa einen Kilometer gerundet.";
     $("weatherOn").textContent = w ? "Standort erneuern" : "Standort benutzen"; $("weatherOff").hidden = !w;
-    $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an die KI mit.${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
+    $("calState").textContent = k ? `Verbunden${local.kalender ? `, Stand ${ago(local.kalender.at)}` : ""}. Artemis kennt die Termine der nächsten 7 Tage auch im Gespräch, sie gehen dann an die KI mit.${d.schreib ? " Auf deinen Wunsch trägt es auch neue ein." : " Eintragen darf es noch nichts."}${drive.linked(d) ? "" : " Zum Erneuern unten auf „Jetzt abgleichen“ tippen."}` : d && d.client ? "Zeigt deine nächsten Termine." : "Verbinde zuerst Google Drive weiter unten.";
     if (k && local.kalFehlt) $("calState").textContent = "Es fehlt noch ein Schritt: Öffne unten den Link aus Punkt 1 und tippe dort auf „Aktivieren“. Nach etwa fünf Minuten öffnest du Artemis neu.";
-    $("calSetup").hidden = Boolean(k) && !local.kalFehlt; if (k && local.kalFehlt) $("calSetup").open = true; $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k;
+    $("calSetup").hidden = Boolean(k) && !local.kalFehlt; if (k && local.kalFehlt) $("calSetup").open = true; $("calOn").hidden = Boolean(k); $("calOn").disabled = !(d && d.client); $("calOff").hidden = !k; $("calWrite").hidden = !k || Boolean(d.schreib);
     $("stopState").textContent = local.halt ? `Deine Haltestelle: ${local.halt.name}.` : "Ohne eigene Haltestelle nimmt Artemis die nächste an deinem Standort."; $("stopOff").hidden = !local.halt;
 }
 function lookView() {
@@ -575,8 +598,9 @@ $("voiceTest").onclick = () => run(null, () => { if (voice.state === "spricht") 
 if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", () => { if (current() === "settings") lookView(); });
 $("weatherOn").onclick = (e) => run(e.target, async () => { await world.startWeather(); worldView(); toast("Das Wetter ist da"); });
 $("weatherOff").onclick = (e) => run(e.target, async () => { await setLocal({ wetter: null }); worldView(); });
-$("calOn").onclick = (e) => run(e.target, () => login(local.drive.client, false, { kal: true }));
-$("calOff").onclick = (e) => run(e.target, async () => { await setLocal({ kalender: null, drive: { ...local.drive, kal: false } }); worldView(); });
+$("calOn").onclick = (e) => run(e.target, () => login(local.drive.client, false, { kal: true, schreib: true }));
+$("calWrite").onclick = (e) => run(e.target, () => login(local.drive.client, false, { kal: true, schreib: true }));
+$("calOff").onclick = (e) => run(e.target, async () => { await setLocal({ kalender: null, terminOffen: [], terminNeu: [], drive: { ...local.drive, kal: false, schreib: false } }); worldView(); });
 // Der Code wird beim Aufklappen geladen, denn kopieren darf das iPhone nur direkt beim Tippen
 let widgetCode = "";
 $("widgetHelp").ontoggle = () => { if ($("widgetHelp").open && !widgetCode) run(null, async () => { const r = await fetch("widget/Artemis.js"); if (!r.ok) throw fail("Der Widget-Code war nicht zu laden."); widgetCode = await r.text(); }); };
@@ -589,7 +613,7 @@ $("sendWidget").onclick = () => run(null, async () => {
 });
 $("driveForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { const c = $("client").value.trim(); if (!drive.validClient(c)) throw fail("Eine Client-ID endet auf „.apps.googleusercontent.com“."); await login(c, false); }); };
 $("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(local.drive)) return login(local.drive.client, true); await sync(); await world.calendar(true); worldView(); toast("Mit Google Drive abgeglichen"); });
-$("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client }, kalender: null }); driveError = ""; driveView(); worldView(); await drive.revoke(d); }); };
+$("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client }, kalender: null, terminOffen: [], terminNeu: [] }); driveError = ""; driveView(); worldView(); await drive.revoke(d); }); };
 // Gibt eine Datei heraus: auf dem Handy über „Teilen“, sonst als Download. Falsch, wenn abgebrochen wurde.
 async function hand(name, inhalt) {
     return give(new File([JSON.stringify(inhalt)], `${name}-${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" }));
