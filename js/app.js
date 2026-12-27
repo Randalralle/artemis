@@ -22,12 +22,13 @@ import { chosen, readFree } from "./choice.js";
 import { Pulse } from "./pulse.js";
 import { STILE } from "./styles.js";
 import { lookup } from "./wiki.js";
+import { Finder } from "./find.js";
 import { FONTS, OLD, WIDE, PRESETS, Pictures, SIZES, SYMBOLS, symbol } from "./look.js";
 import { askJson, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.20.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.21.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -53,13 +54,13 @@ const soulCfg = (o) => { const c = stageCfg(o); return Object.assign(c, readFree
 const liked = () => { const m = look().motive, l = look().seele.frei.includes("gern") ? stageNow().gern : []; return l.length ? { ...m, mix: Object.fromEntries(KINDS.map((k) => [k, m.mix[k] === 0 ? 0 : l.includes(k) ? 3 : 1])) } : m; };
 const look = () => {
     const o = local.optik || {}, m = o.motive || {}, has = (list, v, or) => (Object.hasOwn(list, v) ? v : or), size = (v, min, max) => Math.max(min, Math.min(max, Number(v) || 100));
-    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), groesse: size(o.groesse, 70, 130), text: size(o.text, 85, 130), symbol: size(o.symbol, 60, 160), bild: has(SHOWN, o.bild, "beide"), seele: soulCfg(o.seele), motive: { passend: m.passend !== false, mix: Object.fromEntries(Object.entries(m.mix || {}).filter(([k, v]) => KINDS.includes(k) && [0, 1, 3].includes(v))), ohne: Array.isArray(m.ohne) ? m.ohne.filter((x) => typeof x === "string").slice(0, 200) : [] }, tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
+    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), zeichenStil: has(STILE, o.zeichenStil, "klassisch"), groesse: size(o.groesse, 70, 130), text: size(o.text, 85, 130), symbol: size(o.symbol, 60, 160), bild: has(SHOWN, o.bild, "beide"), seele: soulCfg(o.seele), motive: { passend: m.passend !== false, mix: Object.fromEntries(Object.entries(m.mix || {}).filter(([k, v]) => KINDS.includes(k) && [0, 1, 3].includes(v))), ohne: Array.isArray(m.ohne) ? m.ohne.filter((x) => typeof x === "string").slice(0, 200) : [] }, tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
 };
 const paintOf = (c) => COLORS[c] || c;
 function applyLook() {
     const o = look(), s = document.documentElement.style, c = paintOf(o.farbe), [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
     s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]); s.setProperty("--weite", WIDE[o.schrift] || 1); s.setProperty("--txt", o.text / 100); s.setProperty("--sym", o.symbol / 100); for (const k in MOVE) document.body.classList.toggle("bw-" + k, k === stageNow().bewegung);
-    document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name, o.schrift);
+    document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name, o.schrift, "", o.zeichenStil);
 }
 // Früher war die Gerätestimme Standard und als leer gespeichert. Leer heißt jetzt: natürliche Stimme.
 const NATURAL = "gemini:Sulafat";
@@ -94,7 +95,7 @@ chat.tools = {
     others: (k) => (brains.together ? brains.have.filter((x) => x !== k) : []), askOne: (k, s, c, f) => brains.one(k, s, c, f), names: BRAINS,
     label: (k, rat) => (rat ? `${rat.map((x) => x.ki).join(", ").replace(/, ([^,]+)$/, " und $1")} zusammen` : brains.have.length > 1 ? BRAINS[k] : ""),
     loud: () => Boolean(local.apiKey) && speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
-    design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`)].join(", "),
+    design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(STILE).map((k) => `zeichenstil ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`)].join(", "),
     after: (m) => { $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
     look: async (kind, text, goal, when) => {
         if (kind === "suche") return lookUp(text);
@@ -114,9 +115,13 @@ chat.tools = {
         if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
         if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
+        // „Zeichenstil Feine Linien“ herausnehmen, sonst gälte „Linien“ auch als Hintergrund
+        const said = /zeichenstil[\s:„"]+/i.exec(text), after = said ? text.slice(said.index + said[0].length).toLowerCase() : "", drawn = said && Object.keys(STILE).find((k) => after.startsWith(k) || after.startsWith(STILE[k].name.toLowerCase()));
+        if (drawn) text = `${text.slice(0, said.index)} ${after.slice(after.startsWith(drawn) ? drawn.length : STILE[drawn].name.length)}`;
         const w = text.toLowerCase().split(/[^a-zäöüß-]+/), o = {}; for (const [k, list] of [["farbe", COLORS], ["grund", BACKS], ["uhr", CLOCKS], ["schrift", FONTS]]) { const hit = Object.keys(list).find((x) => w.includes(x)); if (hit) o[k] = hit; }
         const sign = (/zeichen[\s:„"]+([a-z]+)/i.exec(text) || [])[1] || Object.keys(SYMBOLS).find((x) => !["uhr", "musik", "ohne", "regler", "gespraech", "spiegel"].includes(x) && w.includes(x)), style = Object.keys(PRESETS).find((x) => w.includes(x));
         if (sign && Object.hasOwn(SYMBOLS, sign.toLowerCase())) o.zeichen = sign.toLowerCase();
+        if (drawn) o.zeichenStil = drawn;
         if (style) { await saveLook({ ...styled(style), ...o }); return `Aussehen „${PRESETS[style].name}“ übernommen`; }
         if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
     }
@@ -352,21 +357,25 @@ function lookView() {
     const o = look(), s = speech(), f = $("lookForm").elements, v = $("voiceForm").elements;
     for (const k of ["grund", "uhr", "tempo", "groesse"]) f[k].value = o[k];
     f.ueberall.checked = o.ueberall; f.eigen.value = paintOf(o.farbe);
-    for (const [box, v] of [["fonts", o.schrift], ["symbols", o.zeichen]]) for (const b of $(box).children) b.setAttribute("aria-pressed", b.dataset.wert === v);
-    for (const b of $("symbols").children) symbol(b.firstChild, b.dataset.wert, soul.soul.name, o.schrift);
-    for (const b of $("presets").children) { const x = PRESETS[b.dataset.wert].set; symbol(b.querySelector(".orb"), x.zeichen, soul.soul.name, x.schrift); b.setAttribute("aria-pressed", Object.keys(x).every((k) => x[k] === o[k])); }
+    for (const [box, v] of [["fonts", o.schrift], ["symbols", o.zeichen], ["signStyles", o.zeichenStil]]) for (const b of $(box).children) b.setAttribute("aria-pressed", b.dataset.wert === v);
+    for (const b of $("symbols").children) symbol(b.firstChild, b.dataset.wert, soul.soul.name, o.schrift, "", o.zeichenStil);
+    // Der leere Ring hat nichts zu zeigen, dort steht ein Stern als Beispiel
+    for (const b of $("signStyles").children) symbol(b.firstChild, o.zeichen === "ohne" ? "stern" : o.zeichen, soul.soul.name, o.schrift, "", b.dataset.wert);
+    for (const b of $("presets").children) { const x = PRESETS[b.dataset.wert].set; symbol(b.querySelector(".orb"), x.zeichen, soul.soul.name, x.schrift, "", o.zeichenStil); b.setAttribute("aria-pressed", Object.keys(x).every((k) => x[k] === o[k])); }
     for (const b of $("sizes").children) { const [, g, t, s] = SIZES[b.dataset.wert]; b.setAttribute("aria-pressed", g === o.groesse && t === o.text && s === o.symbol); }
     for (const k of ["text", "symbol", "bild"]) f[k].value = o[k];
     for (const k of ["groesse", "text", "symbol"]) $("v_" + k).textContent = `${o[k]} %`;
     f.passend.checked = o.motive.passend; $("lookBack").hidden = !(local.optik && local.optik.vorher); motifView(); stageForm.view();
     for (const i of $("modules").querySelectorAll("input")) i.checked = o.zeigen[i.dataset.teil];
-    symbol($("demoSign"), o.zeichen, soul.soul.name, o.schrift);
+    symbol($("demoSign"), o.zeichen, soul.soul.name, o.schrift, "", o.zeichenStil);
     for (const b of $("colors").children) b.setAttribute("aria-pressed", b.dataset.color === o.farbe);
     v.stimme.replaceChildren(...[["Natürlich, von Gemini", Object.entries(VOICES).map(([k, n]) => [n, "gemini:" + k])], ["Vom Gerät", [["Automatisch", "geraet"], ...voice.voices.map((x) => [x.name, x.voiceURI])]]].map(([n, l]) => { const g = document.createElement("optgroup"); g.label = n; g.append(...l.map((x) => new Option(...x))); return g; })); v.stimme.value = s.stimme; if (v.stimme.selectedIndex < 0) v.stimme.value = "geraet";
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
 }
 // ---- Seelenbild einstellen
 const stageForm = new StageForm({ form: $("stageForm"), el, cfg: () => look().seele, now: stageNow, wahl: () => state.data.wahl, colors: tint, still, lib: () => pictures.load(), shape: () => mind.form(), weite: () => WIDE[look().schrift] || 1, save: (part) => saveLook({ seele: { ...look().seele, ...part } }), show: (kind) => pictures.load().then(() => inner.open(kind)) });
+new Finder({ el, input: $("seek"), hits: $("seekHits"), views: [["settings", "Mehr"], ["inner", "Innenleben"], ["soul", "Seele"]], show });
+
 // ---- Große Symbole nach Art: wie oft sie vorkommen und welche dabei sind
 function motifView() {
     const lib = pictures.lib, m = look().motive; if (!lib || !$("motifs").children.length) return;
@@ -544,7 +553,7 @@ for (const k in SIZES) { const [n, groesse, text, symbol] = SIZES[k], b = el("bu
 for (const k in SHOWN) $("lookForm").elements.bild.append(new Option(SHOWN[k], k));
 $("motifBox").ontoggle = () => { if ($("motifBox").open) run(null, motifList); };
 for (const k in COLORS) { const b = el("button"); b.type = "button"; b.dataset.color = k; b.style.background = COLORS[k]; b.setAttribute("aria-label", "Farbe " + ({ tuerkis: "Türkis" }[k] || k)); b.onclick = () => saveLook({ farbe: k }); $("colors").append(b); }
-for (const [box, list, key] of [["fonts", FONTS, "schrift"], ["symbols", SYMBOLS, "zeichen"]]) for (const k in list) {
+for (const [box, list, key] of [["fonts", FONTS, "schrift"], ["symbols", SYMBOLS, "zeichen"], ["signStyles", Object.fromEntries(Object.entries(STILE).map(([k, x]) => [k, x.name])), "zeichenStil"]]) for (const k in list) {
     const b = el("button"), top = key === "schrift" ? el("b", "", "12:45") : el("i", "orb"); if (key === "schrift") top.style.fontFamily = `"Z ${list[k]}"`;
     b.type = "button"; b.dataset.wert = k; b.append(top, el("span", "", list[k])); b.onclick = () => saveLook({ [key]: k }); $(box).append(b);
 }

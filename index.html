@@ -143,6 +143,7 @@
 
   <section id="settings" class="view" hidden>
     <h2>Einstellungen</h2>
+    <div class="suche"><input type="search" id="seek" placeholder="Einstellung suchen" aria-label="Einstellung suchen" autocomplete="off" enterkeyhint="search"><div id="seekHits" aria-live="polite"></div></div>
     <p id="homeHint" class="card" hidden>Leg Artemis zuerst auf deinen Home-Bildschirm: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Öffne es danach von dort und trag erst dann den Schlüssel ein. Die App dort hat ein eigenes Gedächtnis.</p>
     <div id="newHere" class="card" hidden><p>Hast du eine Umzugsdatei? Dann sind Schlüssel, Drive und Einstellungen gleich wieder da.</p><button id="moveIn2" type="button">Umzugsdatei laden</button></div>
     <details class="sec"><summary>Künstliche Intelligenz<small id="brainSum"></small></summary>
@@ -193,6 +194,7 @@
       <div><p class="hint">Schrift</p><div id="fonts" class="tiles" role="group" aria-label="Schrift"></div></div>
       <label class="switch">Schrift auch in den Texten<input type="checkbox" name="ueberall"></label>
       <div><p class="hint">Zeichen neben dem Namen</p><div id="symbols" class="tiles" role="group" aria-label="Zeichen"></div></div>
+      <div><p class="hint">Zeichenstil dafür</p><div id="signStyles" class="tiles" role="group" aria-label="Zeichenstil"></div></div>
       <label>Große Symbole zeigen<select name="bild"></select></label>
       <label class="switch">Passend zu Tageszeit, Jahreszeit und Wetter<input type="checkbox" name="passend"></label>
       <details id="motifBox"><summary>Große Symbole auswählen</summary><div id="motifs"></div></details>

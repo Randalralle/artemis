@@ -55,25 +55,57 @@ const SIGN = {
     // Zeigt die echte Uhrzeit. Wie weit der Tag ist, steht in --uhr.
     uhr: () => line("M26 26V17.5", 2.6, 'class="gz-stunde"') + line("M26 26V11.5", 2, 'class="gz-minute"') + dot(26, 26, 1.8),
     herzschlag: () => line(EKG, 1.6, 'opacity=".22"') + line(EKG, 2.2, 'class="gz-ekg gz-spur" pathLength="100"') + line(EKG, 2.6, 'class="gz-ekg gz-kopf" pathLength="100"'),
-    buchstabe: () => '<g class="gz-atem"><text fill="currentColor"></text></g>'
+    punkt: () => dot(26, 26, 7, "gz-punkt"),
+    // Jede Schrift ist anders groß: messen und auf dieselbe Fläche bringen
+    buchstabe: (char, font) => {
+        const cv = document.createElement("canvas").getContext("2d"); cv.font = `400 200px ${font}`; const m = cv.measureText(char), b = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, k = b > 0 && h > 0 ? Math.min(23 / h, 23 / b) : 0.13;
+        const x = 26 - ((m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2) * k, y = 26 + ((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2) * k;
+        return `<g class="gz-atem"><text transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${k.toFixed(4)})" font-family="${font.replace(/"/g, "'")}" font-size="200" font-weight="400" fill="currentColor">${char.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</text></g>`;
+    }
 };
-// Jede Schrift ist anders groß: messen und auf dieselbe Fläche bringen
-function letter(box, char, font) {
-    const t = box.querySelector("text"), cv = document.createElement("canvas").getContext("2d"); if (!t) return;
-    cv.font = `400 200px ${font}`; const m = cv.measureText(char), b = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, k = b > 0 && h > 0 ? Math.min(23 / h, 23 / b) : 0.13;
-    t.textContent = char; t.style.font = `400 200px ${font}`;
-    t.setAttribute("transform", `translate(${(26 - ((m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2) * k).toFixed(2)} ${(26 + ((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2) * k).toFixed(2)}) scale(${k.toFixed(4)})`);
+// Dieselben Zeichen in den Zeichenstilen der großen Symbole. Je Stil zwei Lagen, die sich gegeneinander bewegen (.rz-… in app.css), jede aus Strichen
+// [Füllung, ihre Deckkraft, Strichfarbe, Strichbreite aus der alten Breite (0 = war nur Fläche), Deckkraft, Verschiebung, Strichelung, ihr Versatz]
+const W = "#F5F5F4", C = "currentColor", wide = (mal, plus, neu) => (b) => (b ? b * mal + plus : neu), hair = wide(0.55, 0, 0.9);
+const RING = {
+    linien: { a: [["none", 1, C, hair, 1]], b: [["none", 1, C, hair, 1]] },
+    neon: { a: [[C, 0.22, C, wide(1, 0.5, 1.5), 0.7], ["none", 1, "#FFFFFF", wide(0.45, 0, 0.7), 1]], b: [["none", 1, C, wide(1, 4.4, 5), 0.12], ["none", 1, C, wide(1, 2.4, 2.8), 0.2]] },
+    glas: { a: [["V", 0.75, "V", wide(1.25, 0, 0.9), 1]], b: [["#FFFFFF", 0.6, "#FFFFFF", wide(1.25, 0, 0.9), 0.9]] },
+    gold: { a: [["V", 0.8, "V", wide(1.1, 0, 1), 1]], b: [["#FFF8DC", 0.9, "#FFFDF2", wide(1.2, 0, 1), 1]] },
+    aurora: { a: [["V", 0.55, "V", wide(1.15, 0, 1.1), 1]], b: [["U", 0.55, "U", wide(1.15, 0, 1.1), 1]] },
+    tusche: { a: [[W, 0.14, W, wide(1.35, 0, 1.7), 1], ["none", 1, W, wide(0.6, 0, 0.6), 0.7, "0.9 0.6"]], b: [["none", 1, W, wide(1, 3, 4), 0.14]] },
+    skizze: { a: [[C, 0.18, C, wide(0.6, 0, 0.9), 1, "0 0", "9 .5 4 .4"], ["none", 1, C, wide(0.4, 0, 0.6), 0.75, "0.8 -0.6", "6 .6 11 .4"]], b: [[C, 0.18, C, wide(0.6, 0, 0.9), 1, "-0.5 0.5", "7 .5 12 .4"], ["none", 1, C, wide(0.4, 0, 0.6), 0.75, "0.5 0.9", "10 .6 5 .4"]] },
+    punkte: { a: [[C, 0.12, C, wide(0.75, 0, 1.15), 1, "0 0", ".01 2.1"]], b: [[C, 0.12, C, wide(0.75, 0, 1.15), 1, "0 0", ".01 2.1", 1.05]] },
+    gravur: { a: [["M", 1, C, wide(0.7, 0, 0.7), 1]], b: [["M", 1, C, wide(0.7, 0, 0.7), 1], ["N", 1, "none", wide(1, 0, 0), 1]] }
+};
+const GOLD = ["#FFF1B8", "#FFD166", "#D99A2B", "#FFE08A", "#C98A1B", "#FFEFB0"], NORTH = ["#5EF0C8", "#4CC9F0", "#7B8CFF", "#C77DFF", "#FF8AC4"], NORTH2 = ["#C77DFF", "#FF8AC4", "#5EF0C8", "#4CC9F0", "#7B8CFF"], PANES = ["#8AB4F8", "#FF8EC6", "#FDD663", "#78D9C6", "#C5A3F5"];
+let count = 0;
+export function inStyle(raw, stil) {
+    const st = Object.hasOwn(RING, stil) ? RING[stil] : null; if (!st || !raw) return `<g class="gz lebt">${raw}</g>`;
+    const nr = (count = (count + 1) % 1e6), field = /translate\(([-\d.]+) ([-\d.]+)\) scale\(([\d.]+)\)/.exec(raw), thick = 1.3;   // kräftiger, damit es auch klein zu sehen ist
+    // Buchstaben und manche Zeichen stehen in einem eigenen, skalierten Feld: Verlauf und Schraffur dorthin umrechnen
+    const defs = ["", "t"].filter((t) => !t || field).map((t) => {
+        const um = t ? `scale(${1 / field[3]}) translate(${-field[1]} ${-field[2]}) ` : "", id = (k) => `rz${nr}${k}${t}`;
+        const run = (k, f, hard, across) => `<linearGradient id="${id(k)}" gradientUnits="userSpaceOnUse" gradientTransform="${um}" ${across ? 'x1="44" y1="8" x2="8" y2="44"' : 'x1="8" y1="8" x2="44" y2="44"'}>${f.map((x, i) => { const n = f.length, e = (i + 0.94) / n; return hard ? `<stop offset="${i / n}" stop-color="${x}"/><stop offset="${e}" stop-color="${x}"/><stop offset="${e}" stop-color="#000"/><stop offset="${(i + 1) / n}" stop-color="#000"/>` : `<stop offset="${i / (n - 1)}" stop-color="${x}"/>`; }).join("")}</linearGradient>`;
+        const hatch = (k, g) => `<pattern id="${id(k)}" width="1.5" height="1.5" patternUnits="userSpaceOnUse" patternTransform="${um}rotate(${g})"><path d="M0 .4H1.5" stroke="currentColor" stroke-width=".5"/></pattern>`;
+        return { gold: () => run("V", GOLD), aurora: () => run("V", NORTH) + run("U", NORTH2, false, true), glas: () => run("V", PANES, true), gravur: () => hatch("M", 40) + hatch("N", 130) }[stil]?.() || "";
+    }).join("");
+    const layer = (k) => `<g class="rz-${k}"><g class="gz lebt">${st[k].map(([fill, deep, stroke, width, o, move, dash, shift]) => `<g opacity="${o}"${move ? ` transform="translate(${move})"` : ""}>${raw.replace(/<(path|circle|rect|ellipse|text)( [^>]*?)(\/?)>/g, (_, e, a, end) => {
+        const own = /transform="translate\([^)]*\) scale/.test(a), unit = e === "text" ? 1 / Number(field[3]) : 1, area = /fill="currentColor"/.test(a), old = Number((/stroke-width="([\d.]+)"/.exec(a) || [])[1]) || 0, paint = (x) => (/^[VUMN]$/.test(x) ? `url(#rz${nr}${x}${own ? "t" : ""})` : x);
+        const rest = a.replace(/ (?:fill|stroke|stroke-width|stroke-linecap|stroke-linejoin)="[^"]*"/g, ""), line = dash && !/stroke-dasharray/.test(rest) ? ` stroke-dasharray="${dash.split(" ").map((x) => (x * unit).toFixed(2)).join(" ")}"${shift ? ` stroke-dashoffset="${(shift * unit).toFixed(2)}"` : ""}` : "";
+        return `<${e}${rest} fill="${area ? paint(fill) : "none"}" fill-opacity="${deep}" stroke="${paint(stroke)}" stroke-width="${(width(area ? 0 : old) * unit * thick).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${line}${end}>`;
+    })}</g>`).join("")}</g></g>`;
+    return `<defs>${defs}</defs><g class="rz rz-${stil} lebt">${["neon", "tusche", "linien"].includes(stil) ? layer("b") + layer("a") : layer("a") + layer("b")}</g>`;
 }
 // doing: "" bereit, "hoert", "spricht" oder "denkt". Dann zeigt der Ring das statt des Zeichens.
-export function symbol(box, kind, name, fontKey, doing = "") {
-    const char = [...name][0].toUpperCase(), font = `"Z ${FONTS[fontKey]}", sans-serif`, glow = kind === "punkt", act = glow ? "" : doing, key = [kind, act, kind === "buchstabe" ? char + font : ""].join("|");
+export function symbol(box, kind, name, fontKey, doing = "", stil = "klassisch") {
+    const char = [...name][0].toUpperCase(), font = `"Z ${FONTS[fontKey]}", sans-serif`, glow = kind === "punkt" && stil === "klassisch", act = glow ? "" : doing, key = [kind, act, stil, kind === "buchstabe" ? char + font : ""].join("|");
     if (box.dataset.key === key) return;
-    box.dataset.key = key; box.dataset.symbol = kind; box.replaceChildren(); if (glow) return;
+    box.dataset.key = key; box.dataset.symbol = kind === "punkt" && !glow ? "kugel" : kind; box.replaceChildren(); if (glow) return;
     const ring = (c) => `<circle class="${c}" cx="26" cy="26" r="24" fill="none" stroke-width="2.5"/>`;
-    const inner = act === "denkt" ? ring("gz-ring") + ring("gz-spin") : act ? ring(act === "hoert" ? "gz-ring an" : "gz-ring") + [10, 20, 14, 8].map((h, i) => `<rect class="gz-bar gz-b${i}" x="${15.5 + i * 6}" y="${26 - h / 2}" width="3" height="${h}" rx="1.5" fill="currentColor"/>`).join("") : ring("gz-ring") + SIGN[kind]();
-    box.innerHTML = `<svg viewBox="0 0 52 52" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="gz lebt">${inner}</g></svg>`;
+    const inner = act === "denkt" ? ring("gz-ring") + ring("gz-spin") : act ? ring(act === "hoert" ? "gz-ring an" : "gz-ring") + [10, 20, 14, 8].map((h, i) => `<rect class="gz-bar gz-b${i}" x="${15.5 + i * 6}" y="${26 - h / 2}" width="3" height="${h}" rx="1.5" fill="currentColor"/>`).join("") : ring("gz-ring");
+    const draw = () => { box.innerHTML = `<svg viewBox="0 0 52 52" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="gz lebt">${inner}</g>${act ? "" : inStyle(SIGN[kind](char, font), stil)}</svg>`; }; draw();
     const d = new Date(); box.style.setProperty("--uhr", `-${(d.getHours() % 12) * 3600 + d.getMinutes() * 60 + d.getSeconds()}s`);
-    if (kind === "buchstabe" && !act) { letter(box, char, font); document.fonts.load(`400 40px ${font}`, char).then(() => { if (box.dataset.key === key) letter(box, char, font); }).catch(() => {}); }
+    if (kind === "buchstabe" && !act) document.fonts.load(`400 40px ${font}`, char).then(() => { if (box.dataset.key === key) draw(); }).catch(() => {});
 }
 
 // ---- Große Symbole: suchen sich von selbst ein passendes Motiv und bleiben eine Weile dabei

@@ -121,7 +121,7 @@ export class Home {
     draw() {
         const { $, el, world, voice, mind } = this, c = this.cfg();
         if (!this.on) return;
-        const busy = voice.state || this.busy() || mind.busy; symbol($("talk").firstElementChild, c.zeichen, this.soul.soul.name, c.schrift, voice.state === "hört zu" ? "hoert" : voice.state === "spricht" ? "spricht" : busy ? "denkt" : "");
+        const busy = voice.state || this.busy() || mind.busy; symbol($("talk").firstElementChild, c.zeichen, this.soul.soul.name, c.schrift, voice.state === "hört zu" ? "hoert" : voice.state === "spricht" ? "spricht" : busy ? "denkt" : "", c.zeichenStil);
         const pic = $("homeSign"), wanted = this.wish && this.wish === this.pictures.id; if (this.wish && !wanted) this.wish = "";
         pic.hidden = !(c.bild === "beide" || wanted) || !this.pictures.paint(pic); if (!pic.hidden) pic.setAttribute("aria-label", `${this.pictures.name()}, anderes Symbol zeigen`);
         $("home").classList.toggle("schlicht", c.uhr === "schlicht");
