@@ -1,8 +1,18 @@
 name: Jobsuche
 on:
+  # GitHub weckt die Suche halbstündlich. Ob ein Agent dran ist, entscheidet sein eigener Zeitplan.
   schedule:
-    - cron: "23 4,14 * * *"
+    - cron: "12,42 * * * *"
   workflow_dispatch:
+    inputs:
+      auftrag:
+        description: "Verschlüsselter Auftrag, kommt von Artemis"
+        required: false
+        type: string
+      pruefen:
+        description: "Nur prüfen, ob die Portale antworten"
+        required: false
+        type: boolean
 permissions:
   contents: write
 concurrency: jobsuche
@@ -12,19 +22,27 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Letztes Ergebnis holen
+        run: |
+          mkdir -p ergebnis
+          if git fetch -q --depth 1 origin suche 2>/dev/null; then git archive FETCH_HEAD | tar x -C ergebnis; fi
       - name: Portale durchsuchen
         run: node .github/suche.mjs
         env:
           ARTEMIS_SUCHE: ${{ secrets.ARTEMIS_SUCHE }}
-      - name: Verschlüsseltes Ergebnis ablegen
+          AUFTRAG: ${{ inputs.auftrag }}
+          PRUEFEN: ${{ inputs.pruefen }}
+      - name: Verschlüsselt ablegen
+        if: always()
         run: |
-          [ -f ergebnis/treffer.json ] || exit 0
           cd ergebnis
+          [ -f auftrag.json ] || [ -f treffer.json ] || exit 0
+          [ -z "$(find . -name '*.json' -mmin -9)" ] && exit 0
           git init -q -b suche
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add treffer.json
-          git commit -q -m "Ergebnis der Jobsuche, verschlüsselt"
+          git add -- *.json
+          git commit -q -m "Ergebnis der Suche, verschlüsselt"
           git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" suche
         env:
           GITHUB_TOKEN: ${{ github.token }}

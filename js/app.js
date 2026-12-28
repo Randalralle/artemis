@@ -1,6 +1,6 @@
 import { Dates, plan, say as spell } from "./termin.js";
 import { normalize, merge, changedAt, innerAt, LISTS } from "./data.js";
-import { saveData, loadData, changeLocal } from "./store.js";
+import { saveData, loadData, changeLocal, loadFinds, changeFinds } from "./store.js";
 import { Soul } from "./soul.js";
 import { Chat, transcribe } from "./chat.js";
 import { Mind } from "./mind.js";
@@ -33,7 +33,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.26.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.27.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -151,6 +151,7 @@ chat.tools = {
         }
         if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
         if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele", "agenten"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
+        if (kind === "jobsuche") return helpers.agents.begin(text);
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
         // „Zeichenstil Feine Linien“ herausnehmen, sonst gälte „Linien“ auch als Hintergrund
         const said = /zeichenstil[\s:„"]+/i.exec(text), after = said ? text.slice(said.index + said[0].length).toLowerCase() : "", drawn = said && Object.keys(STILE).find((k) => after.startsWith(k) || after.startsWith(STILE[k].name.toLowerCase()));
@@ -180,7 +181,7 @@ const helpers = new Helpers({
 helpers.agents = new Agents(helpers, {
     // Der Schlüssel für das Ergebnis bleibt auf dem Gerät und in der Umzugsdatei
     fern: () => local.fern, keepFern: (x) => setLocal({ fern: { ...local.fern, ...x } }), repo: /\.github\.io$/.test(location.hostname) ? `${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}` : "Randalralle/artemis",
-    net: () => local.netz, find: netFind, ago: (t) => ago(t), rest: () => mind.rest(90000), failed: (e) => problem(e, "Agent"), setup: () => { show("settings"); const s = $("netForm").closest("details"); s.open = true; s.scrollIntoView(); $("netKey").focus(); },
+    net: () => local.netz, count: (n) => setLocal({ netz: { ...counted(local.netz), n: used(local.netz) + n } }), finds: loadFinds, keepFinds: changeFinds, find: netFind, ago: (t) => ago(t), rest: () => mind.rest(90000), failed: (e) => problem(e, "Agent"), setup: () => { show("settings"); const s = $("netForm").closest("details"); s.open = true; s.scrollIntoView(); $("netKey").focus(); },
     free: async () => { await setLocal({ netz: { ...local.netz, frei: true } }); netView(); helpers.draw(true); toast("Eingeschaltet. Leg jetzt einen Agenten an."); }
 });
 soul.world = () => [...world.lines(), ...lines(state.data, helpCfg())]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
@@ -560,7 +561,7 @@ function brainView() {
 watch.on = (x) => record("ki", x);
 { const loud = console.error.bind(console); console.error = (...a) => { loud(...a); problem(a.find((x) => x instanceof Error) || a.map(String).join(" ")); }; }
 addEventListener("error", (e) => problem(e.error || e.message, "Seite")); addEventListener("unhandledrejection", (e) => { if (!(e.reason && e.reason.abbruch)) problem(e.reason, "Seite"); });
-const secrets = () => { const d = local.drive || {}; return [local.apiKey, (local.netz || {}).key, (local.fern || {}).key, ...Object.values((local.fern || {}).ada || {}), d.token, d.client, d.mail, ...Object.values(local.kis || {}).map((x) => x && x.key)]; };
+const secrets = () => { const d = local.drive || {}; return [local.apiKey, (local.netz || {}).key, (local.fern || {}).key, (local.fern || {}).token, ...Object.values((local.fern || {}).ada || {}), d.token, d.client, d.mail, ...Object.values(local.kis || {}).map((x) => x && x.key)]; };
 async function facts() {
     const d = local.drive || {}, s = state.data, since = (t) => (t ? ago(t) : "nie"), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => ({})) : {}, caches_ = self.caches ? await caches.keys().catch(() => []) : [];
     const cfg = { model: local.model, ketten: local.ketten }, k = local.ketten, o = order(cfg), row = (x) => `${x.m}: ${x.ms} ms, ${x.ok} von ${x.n}`;
@@ -570,7 +571,7 @@ async function facts() {
         ["Modellketten", k ? [`Geprüft ${since(k.at)}, ${k.an ? "an" : "aus"}`, ...["normal", "suche"].flatMap((x) => [`${x === "normal" ? "Gespräch" : "Suche"}, bestanden: ${(k[x] || []).map(row).join("; ") || "keins"}`, ...(((k.raus || {})[x]) || []).map((y) => `  nicht dabei: ${y.m}: ${y.grund}`)])] : ["Noch nicht geprüft"]],
         ["Google", [d.client ? `Drive ${d.mail ? "verbunden" : "nicht fertig verbunden"}, Anmeldung gültig: ${drive.linked(d) ? "ja" : "nein"}, zuletzt ${since(d.at)}${driveError ? `, ${driveError}` : ""}` : "Nicht verbunden", `Kalender lesen: ${d.kal ? "ja" : "nein"}, eintragen: ${d.schreib ? "ja" : "nein"}, wartende Termine: ${dates.open.length}, Schnittstelle fehlt: ${local.kalFehlt ? "ja" : "nein"}`]],
         ["Innenleben", [`Denken: ${s.denken.an ? "an" : "aus"}, ${s.denken.proTag} am Tag, Pause bis ${mind.quiet > Date.now() ? ago(mind.quiet) : "keine"}, gerade: ${mind.busy || "nichts"}${mind.error ? `, letzter Fehler: ${mind.error}` : ""}`, `Von selbst gehandelt heute: ${(local.eigenHeute && local.eigenHeute.n) || 0}`, `Anzahl: ${Object.entries(s).filter(([, v]) => Array.isArray(v)).map(([n, v]) => `${n} ${v.length}`).join(", ")}`]],
-        ["Sonst", [`Wetter: ${local.wetter ? since(local.wetter.at) : "aus"}${world.error ? `, ${world.error}` : ""}`, `Stimme: ${speech().stimme}, vorlesen ${speech().lesen}`, `Jobsuche bei GitHub: ${helpers.agents.state()} ${JSON.stringify((local.fern || {}).portale || {})}`, `Internetsuche: ${netReady(local.netz) ? (validTavily(local.netz.key) ? "Tavily mit Schlüssel" : "Tavily ohne Schlüssel") : "aus"}, ${used(local.netz)} Suchen im Monat`, `Gesprächsfehler: ${chat.error ? chat.error.text : "keiner"}`]]
+        ["Sonst", [`Wetter: ${local.wetter ? since(local.wetter.at) : "aus"}${world.error ? `, ${world.error}` : ""}`, `Stimme: ${speech().stimme}, vorlesen ${speech().lesen}`, `Suche bei GitHub: ${helpers.agents.state()} ${JSON.stringify((local.fern || {}).portale || {})}`, `Internetsuche: ${netReady(local.netz) ? (validTavily(local.netz.key) ? "Tavily mit Schlüssel" : "Tavily ohne Schlüssel") : "aus"}, ${used(local.netz)} Suchen im Monat`, `Gesprächsfehler: ${chat.error ? chat.error.text : "keiner"}`]]
     ];
 }
 // ---- Internetsuche über Tavily
@@ -713,9 +714,10 @@ $("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen
 async function hand(name, inhalt) {
     return give(new File([JSON.stringify(inhalt)], `${name}-${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" }));
 }
-async function give(file) {
-    if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (x) { if (x.name === "AbortError") return false; if (x.name !== "NotAllowedError") throw x; } }
-    const a = el("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
+async function give(file, more = [], text = {}) {
+    const files = [file, ...more], o = { files, ...text };
+    if (matchMedia("(pointer:coarse)").matches && navigator.canShare && navigator.canShare({ files })) { try { await navigator.share(o); return true; } catch (x) { if (x.name === "AbortError") return false; if (x.name !== "NotAllowedError") throw x; } }
+    for (const f of files) { const a = el("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } return true;
 }
 const saved = async (job) => { const stand = Math.max(changedAt(state.data), innerAt(state.data)); if (await job()) await setLocal({ sicherung: Date.now(), stand }); };
 $("backup").onclick = (e) => run(e.target, () => saved(() => hand("Artemis-Sicherung", state.data)));

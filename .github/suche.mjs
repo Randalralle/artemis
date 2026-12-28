@@ -1,17 +1,28 @@
 // Läuft bei GitHub. Das Protokoll ist öffentlich, deshalb steht darin nie, wonach gesucht wurde oder was herauskam.
-import { mkdirSync, writeFileSync } from "node:fs";
-import { agentur, parsed, seal, search } from "../js/stellen.js";
-const get = async (u, headers = {}) => { for (let i = 0; ; i++) try { const r = await fetch(u, { headers: { accept: "application/json", ...headers }, signal: AbortSignal.timeout(30000) }); if (!r.ok) throw Object.assign(new Error(`Status ${r.status}`), { fest: r.status < 500 && r.status !== 429 }); return await r.json(); } catch (e) { if (e.fest || i > 1) throw new Error(/^Status/.test(e.message) ? e.message : "nicht erreichbar"); await new Promise((ok) => setTimeout(ok, 4000 * (i + 1))); } };
-const secret = (process.env.ARTEMIS_SUCHE || "").trim(), board = async () => { const out = []; for (let p = 1; p < 4; p++) out.push(...((await get(`https://www.arbeitnow.com/api/job-board-api?page=${p}`)).data || [])); return out; };
-if (!secret) {
-    // Noch kein Auftrag: nur nachsehen, ob die Portale von hier aus antworten
-    for (const [n, f] of [["Arbeitsagentur", () => agentur({ wo: "Berlin", km: 10, leih: true }, "Koch", get)], ["Arbeitnow", board]]) console.log(`${n}: ${await f().then((l) => (l.length ? "antwortet" : "leer"), (e) => e.message)}`);
-    console.log("Es fehlt noch das Geheimnis ARTEMIS_SUCHE. Den Text dafür kopierst du in Artemis unter Helfer, Agenten."); process.exit(0);
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { BUND, TECH, adzuna, agentur, himalayas, jobicy, parsed, rss, seal, search, unseal } from "../js/stellen.js";
+import { ready, tavily } from "../js/tavily.js";
+const get = async (u, headers = {}, text = false) => { for (let i = 0; ; i++) try { const r = await fetch(u, { headers: { accept: text ? "application/rss+xml, application/xml, text/xml" : "application/json", "user-agent": "Mozilla/5.0 (compatible; Jobsuche/1.0)", ...headers }, signal: AbortSignal.timeout(25000) }); if (!r.ok) throw Object.assign(new Error(`Status ${r.status}`), { fest: r.status < 500 && r.status !== 429 }); return await (text ? r.text() : r.json()); } catch (e) { if (e.fest || i > 0) throw new Error(/^Status/.test(e.message) ? e.message : "nicht erreichbar"); await new Promise((ok) => setTimeout(ok, 4000)); } };
+const stop = (m) => { console.log(`::error::${m}`); process.exitCode = 1; }, file = (n) => `ergebnis/${n}.json`, read = (n) => (existsSync(file(n)) ? JSON.parse(readFileSync(file(n), "utf8")) : null), secret = (process.env.ARTEMIS_SUCHE || "").trim(), sent = (process.env.AUFTRAG || "").trim();
+
+if (process.env.PRUEFEN === "true") {
+    // Nur nachsehen, ob die Portale von hier aus antworten, mit einem Beispiel statt eines echten Auftrags
+    const a = { wo: "Berlin", km: 10, leih: true }, count = (l) => `antwortet (${l.length})`;
+    await Promise.all([["Arbeitsagentur", () => agentur(a, "Koch", get)], ["Himalayas", () => himalayas(a, "Manager", get)], ["Jobicy", () => jobicy(a, "Manager", get)], ["Arbeitnow", async () => (await get("https://www.arbeitnow.com/api/job-board-api")).data], ["Remotive", async () => (await get("https://remotive.com/api/remote-jobs")).jobs], ["Remote OK", () => get("https://remoteok.com/api")], ["GermanTechJobs", async () => rss(await get(TECH, {}, true))], ["Bund.de", async () => { const l = rss(await get(BUND, {}, true)); console.log("Beispiel Bund.de:", JSON.stringify(l[0] || null).slice(0, 1500)); return l; }]].map(async ([n, f]) => console.log(`${n}: ${await f().then(count, (e) => e.message)}`)));
+} else if (!secret) (sent ? stop : console.log)("Es fehlt noch das Geheimnis ARTEMIS_SUCHE. Den Text dafür kopierst du in Artemis unter Helfer, Agenten.");
+else await run();
+
+async function run() {
+    let base; try { base = parsed(secret); if (!base.key || !Array.isArray(base.l)) throw 0; } catch (e) { return stop("Das Geheimnis ARTEMIS_SUCHE ist unvollständig. Kopier es in Artemis noch einmal."); }
+    // Ein mitgeschickter Auftrag gilt, bis der nächste kommt. Ohne ihn zählt der abgelegte, zuletzt der im Geheimnis.
+    let o = base, prev = {}; const open = async (x) => { const y = await unseal(x, base.key); if (!Array.isArray(y.l)) throw 0; return y; };
+    if (sent) try { o = await open(JSON.parse(sent)); } catch (e) { return stop("Der Auftrag passt nicht zum Geheimnis ARTEMIS_SUCHE. Kopier es in Artemis noch einmal."); }
+    else { const kept = await open(read("auftrag")).catch(() => null); if (kept && (kept.am || 0) >= (base.am || 0)) o = { ...kept, jetzt: [], nr: "" }; }
+    prev = (await unseal(read("treffer"), base.key).catch(() => null)) || {};
+    const r = await search(o, get, prev, ready(o.netz) ? (q) => tavily(o.netz, q.q, q) : null);
+    mkdirSync("ergebnis", { recursive: true }); const put = (n, x) => writeFileSync(file(n), JSON.stringify(x)); if (sent) put("auftrag", JSON.parse(sent));
+    if (!r.gesucht && !sent) return console.log("Gerade ist kein Agent dran.");
+    for (const [n, s] of Object.entries(r.gesucht ? r.portale : {})) console.log(`${n}: ${s.fehler || "in Ordnung"}`);
+    if (r.gesucht && !Object.values(r.portale).some((s) => s.ok)) return stop("Kein Portal hat geantwortet. Das letzte Ergebnis bleibt stehen.");
+    put("treffer", await seal({ ...r, at: r.gesucht ? new Date().toISOString() : prev.at || "", stand: o.stand, nr: o.nr || "" }, base.key)); console.log("Verschlüsselt gespeichert.");
 }
-let o; try { o = parsed(secret); if (!o.key || !Array.isArray(o.l)) throw 0; } catch (e) { console.log("::error::Das Geheimnis ARTEMIS_SUCHE ist unvollständig. Kopier es in Artemis noch einmal."); process.exit(1); }
-let all = [], bad = ""; try { all = await board(); } catch (e) { bad = e.message; }
-const r = await search(o, get, all); r.portale.Arbeitnow = { ok: all.length ? 1 : 0, fehler: bad };
-for (const [n, s] of Object.entries(r.portale)) console.log(`${n}: ${s.fehler || "in Ordnung"}`);
-if (!Object.values(r.portale).some((s) => s.ok)) { console.log("::error::Kein Portal hat geantwortet. Das letzte Ergebnis bleibt stehen."); process.exit(1); }
-mkdirSync("ergebnis", { recursive: true }); writeFileSync("ergebnis/treffer.json", JSON.stringify(await seal({ at: new Date().toISOString(), stand: o.stand, ...r }, o.key)));
-console.log("Verschlüsselt gespeichert.");

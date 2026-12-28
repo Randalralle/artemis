@@ -4,7 +4,7 @@ import { SAYING, takeSaying } from "./life.js";
 const CONTEXT = 24, CONTEXT_CHARS = 14000;
 const SCHEMA = { type: "OBJECT", properties: { antwort: { type: "STRING" }, merken: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, statt: { type: "STRING" } }, required: ["text"] } }, vergessen: { type: "ARRAY", items: { type: "STRING" } }, laune: { type: "INTEGER" }, laune_grund: { type: "STRING" } }, required: ["antwort"] };
 const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Drück Gefühl nur mit Worten und Satzzeichen aus, ohne Regieangaben oder Klammern. Nimm deutsche Wörter statt englischer, wo es geht.";
-const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin"], DO = ["musik", "radio", "musik_aus", "design", "zeigen", "liste", "helfer"], ROUNDS = 4;
+const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin"], DO = ["musik", "radio", "musik_aus", "design", "zeigen", "liste", "helfer", "jobsuche"], ROUNDS = 4;
 const withDeeds = (may, base) => ({ ...base, properties: { ...base.properties, aktion: { type: "STRING", enum: ["keine", ...may] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" }, aktion_zeit: { type: "STRING" }, weiter: { type: "BOOLEAN" } } });
 const SKILL = {
     suche: "im Internet nachsehen. aktion_text = Suchfrage. Für alles Aktuelle oder was du nicht sicher weißt. Ohne persönliche Angaben über Menschen.",
@@ -15,7 +15,8 @@ const SKILL = {
     musik: "Lieder abspielen. aktion_text = Interpret, Titel oder Richtung. Auch wenn jemand etwas Musik möchte oder es zu still ist.", radio: "Radiosender abspielen. aktion_text = Sender oder Richtung.", musik_aus: "Musik beenden.",
     zeigen: "auf der Startseite etwas einblenden. aktion_text = wetter, termine, laune, nachrichten, abfahrten, uhr (alles andere ausblenden) oder „symbol NAME“ für ein großes gezeichnetes Bild, etwa symbol Eule, Mandala, Yggdrasil, Rakete, Katze, Leuchtturm, Lotusblüte, Galaxie.",
     liste: "für deinen Menschen etwas eintragen, nur wenn er es möchte. aktion_text = „einkauf: 2 Brot, 1 l Milch“, „aufgabe: Zahnarzt anrufen | 2026-01-31“ (Datum nur, wenn genannt), „vorrat: 6 Eier“, „erledigt: Zahnarzt anrufen“ oder „wert: Gewicht 81,5“ (auch Schlaf, Schritte, Puls, Training, Wasser). Mehreres vom selben in einem.",
-    helfer: "die Seite eines Helfers öffnen. aktion_text = alltag (Aufgaben, Einkauf, Kochen, Kassenzettel), freizeit (Ausflüge mit Kosten), job (Stellen, Bewerbung, Lebenslauf), gesund (Werte, Training, Essen), seele (Tagebuch, Atmen, Meditation) oder agenten (suchen regelmäßig von selbst nach Jobs, Angeboten, Ausflügen)."
+    helfer: "die Seite eines Helfers öffnen. aktion_text = alltag (Aufgaben, Einkauf, Kochen, Kassenzettel), freizeit (Ausflüge mit Kosten), job (Stellen, Bewerbung, Lebenslauf), gesund (Werte, Training, Essen), seele (Tagebuch, Atmen, Meditation) oder agenten (suchen regelmäßig von selbst nach Jobs, Angeboten, Ausflügen).",
+    jobsuche: "eine echte Jobsuche über viele Jobportale starten, passend zum Profil, nur wenn dein Mensch es möchte. aktion_text = Beruf und Ort, wenn genannt, zum Beispiel „Lagerist | Leipzig“, sonst leer. Es dauert etwa zwei Minuten, die Treffer stehen dann unter Helfer, Agenten."
 };
 export const ALL = [...LOOK, ...DO];
 const SKILLS = (design, may) => ["", "DEINE FÄHIGKEITEN (eine je Antwort, in aktion; ohne Bedarf „keine“)", ...may.map((k) => `- ${k}: ${k === "design" ? `dein Aussehen ändern. aktion_text = gewünschte Wörter aus: ${design}.` : SKILL[k]}`),

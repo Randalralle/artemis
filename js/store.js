@@ -24,3 +24,6 @@ async function change(key, make) {
 export const saveData = (data) => change("daten", (old) => (old ? merge(normalize(old), data) : data));
 export const loadData = () => change("daten", (old) => normalize(old));
 export const changeLocal = (part) => change("lokal", (old) => ({ ...(old || {}), ...part }));
+// Anzeigentexte und noch nicht ausgewertete Suchergebnisse. Sie bleiben auf dem Gerät.
+export const loadFinds = () => change("funde", (old) => old || {});
+export const changeFinds = (make) => change("funde", (old) => make(old || {}));
