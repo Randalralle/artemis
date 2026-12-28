@@ -75,7 +75,7 @@ const gpt = {
         return read(t, "ChatGPT");
     }
 };
-const APIS = { claude, gpt, gemini: { models: (apiKey) => gemini.models({ apiKey }), ask: (z, s, c, f, o) => gemini.askJson({ apiKey: z.key, model: z.model }, s, c, f, o) } };
+const APIS = { claude, gpt, gemini: { models: (apiKey) => gemini.models({ apiKey }), ask: (z, s, c, f, o) => gemini.askJson({ apiKey: z.key, model: z.model, ketten: z.ketten }, s, c, f, o) } };
 
 // Woran man sieht, ob eine KI richtig eingerichtet ist
 const KIND = { 403: "schluessel", 402: "guthaben", 429: "limit", 404: "modell" };
@@ -88,7 +88,7 @@ export class Brains {
     // tools: { get() Geräteangaben, set(teil), changed() }
     constructor(tools) { Object.assign(this, tools); }
     get cfg() { return choice(this.get().ki); }
-    login(k) { const l = this.get(); return k === "gemini" ? (l.apiKey ? { key: l.apiKey, model: l.model || PREFER.gemini } : null) : access(l.kis)[k] || null; }
+    login(k) { const l = this.get(); return k === "gemini" ? (l.apiKey ? { key: l.apiKey, model: l.model || PREFER.gemini, ketten: l.ketten } : null) : access(l.kis)[k] || null; }
     get have() { return Object.keys(BRAINS).filter((k) => this.login(k)); }
     get any() { return this.have.length > 0; }
     get lead() { const w = this.cfg.wer, h = this.have; return h.includes(w) ? w : h[0]; }
@@ -118,9 +118,9 @@ export class Brains {
         if (!fits(k, key)) { const o = Object.keys(BRAINS).find((x) => fits(x, key) && x !== k); throw fail(o && /^sk-/.test(key) ? `Das ist ein Schlüssel für ${BRAINS[o]}. Trag ihn dort ein.` : `Das sieht nicht wie ein Schlüssel für ${BRAINS[k]} aus.`); }
         const list = await this.models(k, key), old = this.login(k), l = this.get();
         const model = [old && old.model, PREFER[k]].find((m) => list.includes(m)) || (k === "gpt" && list.find((n) => /terra|mini/.test(n))) || list[0] || PREFER[k];
-        await this.set({ ...(k === "gemini" ? { apiKey: key } : { kis: { ...access(l.kis), [k]: { key, model } } }), kiStand: { ...l.kiStand, [k]: null } });
+        await this.set({ ...(k === "gemini" ? { apiKey: key, ...(key === l.apiKey ? {} : { ketten: null }) } : { kis: { ...access(l.kis), [k]: { key, model } } }), kiStand: { ...l.kiStand, [k]: null } });
     }
-    async leave(k) { const l = this.get(), kis = access(l.kis); delete kis[k]; await this.set({ ...(k === "gemini" ? { apiKey: "" } : { kis }), kiStand: { ...l.kiStand, [k]: null } }); }
+    async leave(k) { const l = this.get(), kis = access(l.kis); delete kis[k]; await this.set({ ...(k === "gemini" ? { apiKey: "", ketten: null } : { kis }), kiStand: { ...l.kiStand, [k]: null } }); }
     async use(k, model) { const kis = access(this.get().kis); await this.set({ ...(k === "gemini" ? { model } : { kis: { ...kis, [k]: { ...kis[k], model } } }), kiStand: { ...this.get().kiStand, [k]: null } }); }
     // Eine winzige echte Frage. Nur so zeigt sich auch fehlendes Guthaben.
     async check(k) { await this.one(k, "Antworte nur als JSON.", [{ role: "user", parts: [{ text: "Schreib in ok nur: ja" }] }], { type: "OBJECT", properties: { ok: { type: "STRING" } }, required: ["ok"] }); }

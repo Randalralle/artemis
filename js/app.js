@@ -25,11 +25,12 @@ import { STILE } from "./styles.js";
 import { lookup } from "./wiki.js";
 import { Finder } from "./find.js";
 import { FONTS, OLD, WIDE, PRESETS, Pictures, SIZES, SYMBOLS, symbol } from "./look.js";
-import { askJson, search, say, VOICES } from "./gemini.js";
+import { candidates, measure } from "./ketten.js";
+import { askJson, probe, usual, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.22.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.23.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -38,7 +39,7 @@ async function save() { state.data = merge(state.data, await saveData(state.data
 const setLocal = async (part) => { local = await changeLocal(part); };
 const brains = new Brains({ get: () => local, set: (x) => setLocal(x), changed: () => brainView() });
 // Aufnahmen aufschreiben kann hier nur Gemini
-const hear = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model }, s, c, f);
+const hear = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model, ketten: local.ketten }, s, c, f);
 const soul = new Soul(state), chat = new Chat(state, soul, (s, c, f, x) => brains.ask(s, c, f, x), save);
 const pictures = new Pictures(() => liked(), () => ({ weather: world.now, gut: soul.mood().score >= 70 }), () => home.draw());
 const NAMES = { symbole: (n) => (pictures.lib && pictures.lib.MOTIFS[n] ? pictures.lib.MOTIFS[n].name.replace(/\u00ad/g, "") : n), stile: (n) => (STILE[n] || { name: n }).name, muster: (n) => PATTERNS[n] || n, musik: (n) => n }, names = (art, n) => NAMES[art](n);
@@ -522,6 +523,7 @@ $("soulForm").onsubmit = (e) => {
 // ---- Welche KI denkt
 const brainForms = [...document.querySelectorAll("form[data-ki]")];
 function brainView() {
+    chainView();
     const have = brains.have, c = brains.cfg, ready = have.filter((k) => brains.state(k).art === "gut");
     $("brainSum").textContent = have.length ? (ready.length ? `${ready.map((k) => BRAINS[k]).join(", ")} bereit` : "Bitte prüfen") : "Noch nicht eingerichtet";
     for (const f of brainForms) {
@@ -536,6 +538,35 @@ function brainView() {
     const f = $("brainForm"), g = f.elements, fill = (sel, l, v) => { sel.replaceChildren(...l.map((k) => new Option(k === "alle" ? "Alle zusammen" : BRAINS[k], k))); sel.value = v; };
     f.hidden = have.length < 2; fill(g.wer, list, now); fill(g.denkt, have, brains.thinker); g.ersatz.checked = c.ersatz;
 }
+// ---- Modellketten
+let testing = null;
+function chainView() {
+    const k = local.ketten, on = Boolean(k && k.an), sec = (ms) => (ms / 1000).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " s";
+    $("chainOn").checked = on; $("chainOn").parentElement.hidden = !k; $("chainTest").textContent = k ? "Neu prüfen" : "Modelle prüfen"; $("chainTest").hidden = Boolean(testing); $("chainStop").hidden = !testing; $("chainBar").hidden = !testing;
+    $("model").parentElement.hidden = on;
+    if (!testing) $("chainState").textContent = k ? `Geprüft: ${ago(k.at)}. ${on ? "Artemis fragt von oben nach unten, bis ein Modell antwortet." : "Ausgeschaltet, es gilt das Modell oben."}` : "Artemis misst, welche Modelle bei dir am schnellsten und zuverlässigsten antworten, und bildet daraus je eine Kette für Gespräch und Suche. Alle Modelle kommen dran, und jedes, das besteht, wird benutzt. Das dauert ein bis drei Minuten und kostet je Modell höchstens fünf kleine Anfragen aus deinem Limit.";
+    const list = (title, key) => {
+        const out = [el("h3", "", title)], l = k[key] || [], away = (k.raus && k.raus[key]) || [], ol = el("ol", "chain"); if (l.length) out.push(ol); else out.push(el("p", "hint", "Kein Modell hat bestanden. Artemis nimmt die übliche Reihenfolge."));
+        ol.append(...l.map((x) => { const li = el("li"); li.append(el("span", "", x.m.replace(/^gemini-/, "")), el("small", "", `${sec(x.ms)}, ${x.ok} von ${x.n}`)); return li; }));
+        if (away.length) { const d = el("details"); d.append(el("summary", "", `Nicht dabei: ${away.length}`), ...away.map((x) => el("p", "hint", `${x.m.replace(/^gemini-/, "")}: ${x.grund}`))); out.push(d); } return out;
+    };
+    $("chains").replaceChildren(...(k ? [...list("Kette fürs Gespräch", "normal"), ...list("Kette für die Suche", "suche")] : []));
+}
+$("chainOn").onchange = (e) => run(null, async () => { await setLocal({ ketten: { ...local.ketten, an: e.target.checked } }); chainView(); });
+$("chainStop").onclick = () => { if (testing) testing.abort(); };
+$("chainTest").onclick = () => run(null, async () => {
+    if (testing || !local.apiKey) return; const me = (testing = new AbortController()), cfg = { apiKey: local.apiKey, model: local.model }; let why = "Prüfung abgebrochen. Es bleibt alles, wie es war.";
+    // Im Hintergrund hält das iPhone die App an, dann stimmen die Zeiten nicht
+    const away = () => { if (document.hidden) { why = "Lass Artemis während der Prüfung offen. Es bleibt alles, wie es war."; me.abort(); } }; document.addEventListener("visibilitychange", away);
+    chat.first(); $("chainState").textContent = "Sieht nach, welche Modelle es gibt …"; $("chainBar").value = 0; chainView();
+    try {
+        const names = candidates(await brains.models("gemini"), usual(cfg)); if (!names.length) throw fail("Gemini nennt gerade keine passenden Modelle.");
+        const k = await measure(names, (m, kind) => probe(cfg, m, kind, me.signal), (t, part) => { mind.rest(60000); $("chainState").textContent = t.replace("gemini-", ""); $("chainBar").value = part; });
+        if (me.signal.aborted) throw fail(why); if (local.apiKey !== cfg.apiKey) return;
+        if (!k.normal.length) throw fail("Gerade hat kein Modell zuverlässig geantwortet, vielleicht ist dein Limit erreicht. Es bleibt alles, wie es war.");
+        await setLocal({ ketten: { ...k, an: true } }); toast(`Fertig. Am schnellsten: ${k.normal[0].m.replace(/^gemini-/, "")}`);
+    } catch (e) { throw e.abbruch ? fail(why) : e; } finally { me.abort(); document.removeEventListener("visibilitychange", away); testing = null; chainView(); }
+});
 const saveBrain = (part) => run(null, async () => { await setLocal({ ki: { ...brains.cfg, ...part } }); brainView(); });
 async function brainLists() {
     brainView();

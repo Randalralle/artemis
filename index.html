@@ -152,7 +152,11 @@
       <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Schlüssel bei Google holen</a>. Dort anmelden, „API-Schlüssel erstellen“ antippen und den Schlüssel kopieren. Gemini hört dir auch zu, sucht im Internet und spricht mit der natürlichen Stimme.</p>
       <label>Schlüssel für Gemini<input id="apiKey" data-key type="password" autocomplete="off" maxlength="320"></label>
       <button type="submit">Schlüssel speichern</button>
-      <div data-rest hidden><label>Modell<select id="model"></select></label><div class="row"><button type="button" data-check>Prüfen</button><button type="button" data-leave>Schlüssel löschen</button></div></div>
+      <div data-rest hidden><label>Modell<select id="model"></select></label>
+      <div id="chainBox"><h3>Modellketten</h3><p class="hint" id="chainState" role="status"></p><progress id="chainBar" max="1" value="0" aria-label="Fortschritt der Prüfung" hidden></progress>
+        <label class="switch" hidden>Ketten benutzen<input type="checkbox" id="chainOn"></label><div id="chains"></div>
+        <button type="button" id="chainTest">Modelle prüfen</button><button type="button" id="chainStop" hidden>Abbrechen</button></div>
+      <div class="row"><button type="button" data-check>Verbindung prüfen</button><button type="button" data-leave>Schlüssel löschen</button></div></div>
     </form>
     </details>
     <details class="brain"><summary><i class="dot"></i><b>Claude</b><small></small></summary>
