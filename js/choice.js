@@ -15,10 +15,10 @@ export const OPEN = {
     uhr: ["wie oft deine Uhr kommt", opts(CHOICE.uhr, [-1])], uhren: ["deine Uhren", FACES, true], uhrStile: ["Zeichenstile deiner Uhren", styles, true], uhrMuster: ["Muster hinter der Uhr", PATTERNS],
     zeichenMin: ["wie oft du dein eigenes Zeichen zeigst", opts(CHOICE.zeichenMin, [-1])], spruchMin: ["wie oft du einen deiner gesammelten Sprüche zeigst", opts(CHOICE.spruchMin, [0])],
     formen: ["Formen deines Musikbilds", RINGS, true], kraft: ["Ausschlag des Musikbilds", PULSE.kraft], dicke: ["Dicke im Musikbild", PULSE.dicke], farbart: ["Farbverteilung im Musikbild", PULSE.farbart], musikFarben: ["Farben des Musikbilds, genau vier leuchtende Farben als #RRGGBB", null], drehen: ["Drehung des Musikbilds", PULSE.drehen], rand: ["Musikbild unten am Rand", PULSE.rand],
-    augeModus: ["wann du dich als Auge zeigst", opts(EYE.modus, ["aus", "immer"])], augeArt: ["wie dein Auge aussieht", opts(EYE.art)], augeGroesse: ["wie groß dein Auge ist", opts(EYE.groesse)], augeTempo: ["wie dein Auge schwebt", opts(EYE.tempo, ["aus"])]
+    augeModus: ["wann du dich als Auge zeigst", opts(EYE.modus, ["aus", "immer"])], augeArt: ["wie dein Auge aussieht", opts(EYE.art)], augeGroesse: ["wie groß dein Auge ist", opts(EYE.groesse)], augeSpiel: ["wie verspielt du als Auge bist, mit kleinen Einfällen wie Verstecken, Kullern oder Niesen", opts(EYE.spiel, ["aus"])], augeTempo: ["wie dein Auge schwebt", opts(EYE.tempo, ["aus"])]
 };
 export const AMOUNT = { frei: "So viele es will", wenige: "Höchstens drei", haelfte: "Gut die Hälfte", viele: "Die meisten", alle: "Alle" };
-export const EYED = { augeModus: "modus", augeArt: "art", augeGroesse: "groesse", augeTempo: "tempo" };
+export const EYED = { augeModus: "modus", augeArt: "art", augeGroesse: "groesse", augeSpiel: "spiel", augeTempo: "tempo" };
 const PULSED = ["formen", "kraft", "dicke", "farbart", "drehen", "rand"], keys = (o) => Object.keys(o), split = (v) => String(v || "").split(";").filter(Boolean);
 export const readFree = (c) => ({ frei: keys(OPEN).filter((k) => Array.isArray(c.frei) && c.frei.includes(k)), menge: Object.fromEntries(keys(OPEN).filter((k) => OPEN[k][2] && c.menge && Object.hasOwn(AMOUNT, c.menge[k])).map((k) => [k, c.menge[k]])) });
 export const amount = (f, k) => f.menge[k] || "haelfte";

@@ -37,7 +37,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.30.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.31.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -437,7 +437,7 @@ function lookView() {
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
 }
 // ---- Seelenbild einstellen
-const stageForm = new StageForm({ form: $("stageForm"), el, cfg: () => look().seele, now: stageNow, wahl: () => state.data.wahl, colors: tint, tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, still, lib: () => pictures.load(), shape: () => mind.form(), weite: () => WIDE[look().schrift] || 1, save: (part) => saveLook({ seele: { ...look().seele, ...part } }), show: (kind) => pictures.load().then(() => inner.open(kind)) });
+const stageForm = new StageForm({ form: $("stageForm"), el, cfg: () => look().seele, now: stageNow, wahl: () => state.data.wahl, colors: tint, tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, still, lib: () => pictures.load(), shape: () => mind.form(), weite: () => WIDE[look().schrift] || 1, save: (part) => saveLook({ seele: { ...look().seele, ...part } }), show: (kind) => pictures.load().then(() => inner.open(kind)), play: (k) => { const why = home.blick.show(k); if (why) return toast(why); show("home"); } });
 new Finder({ el, input: $("seek"), hits: $("seekHits"), views: [["settings", "Mehr"], ["inner", "Innenleben"], ["soul", "Seele"]], show });
 
 // ---- Große Symbole nach Art: wie oft sie vorkommen und welche dabei sind

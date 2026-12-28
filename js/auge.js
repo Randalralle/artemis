@@ -1,5 +1,6 @@
 // Das Auge: Artemis zeigt sich als Auge in einer Kugel, das schaut, blinzelt und im Seelenbild zu Bildern wird.
 // motor() zeichnet nur in seine eigene kleine Fläche. Wo sie schwebt und wie groß sie ist, macht die Klasse Auge per Verschiebung, das übernimmt die Grafikkarte.
+import { Bremse, CHANCE, Einfall, PACE, pickPlay } from "./einfall.js";
 export function motor(blatt) {
     var N = 18, O = 13, J = 72, T = Math.PI * 2, g = blatt.getContext("2d");
     var mix = function(a, b, t) { return a + (b - a) * t; }, zuf = function(a, b) { return a + Math.random() * (b - a); }, rund = function(f) { return Math.round(f[0]) + "," + Math.round(f[1]) + "," + Math.round(f[2]); };
@@ -208,25 +209,29 @@ export function linesOf(e, ziel) {
 
 export const EYE = {
     modus: [["aus", "Aus"], ["zwischen", "Bilder entstehen aus dem Auge"], ["begegnung", "Nur zur Begrüßung"], ["immer", "Nur das Auge, ohne Bilder"]], art: [["astral", "Astral"], ["beides", "Astral und Technik"], ["cyber", "Technik"]],
-    groesse: [[60, "Klein"], [80, "Etwas kleiner"], [100, "Mittel"], [125, "Groß"], [150, "Sehr groß"]], sekunden: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."]], halten: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."], [300, "5 Min."]],
-    start: [["wechsel", "Immer nur eins: Auge, Uhrzeit oder Bild"], ["fest", "Uhrzeit bleibt stehen, Auge darüber"]], zeigt: [["beides", "Uhrzeit und Bilder im Wechsel"], ["uhr", "Nur die Uhrzeit"], ["bilder", "Nur Bilder"]], tempo: [["aus", "Steht still"], ["langsam", "Langsam"], ["normal", "Normal"], ["schnell", "Flott"]]
+    groesse: [[40, "Sehr klein"], [60, "Klein"], [80, "Etwas kleiner"], [100, "Mittel"], [125, "Groß"], [150, "Sehr groß"]], sekunden: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."]], halten: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."], [300, "5 Min."]],
+    start: [["wechsel", "Immer nur eins: Auge, Uhrzeit oder Bild"], ["fest", "Uhrzeit bleibt stehen, Auge darüber"]], zeigt: [["beides", "Uhrzeit und Bilder im Wechsel"], ["uhr", "Nur die Uhrzeit"], ["bilder", "Nur Bilder"]], spiel: [["aus", "Aus"], ["selten", "Selten"], ["normal", "Ab und zu"], ["oft", "Oft"]], tempo: [["aus", "Steht still"], ["langsam", "Langsam"], ["normal", "Normal"], ["schnell", "Flott"]]
 };
 export function eyeCfg(raw) {
     const o = raw && typeof raw === "object" ? raw : {}, pick = (k, or) => (EYE[k].some((x) => x[0] === o[k]) ? o[k] : or);
     // „Immer“ hieß bis Fassung 1 auf der Startseite: Auge zeigen. Seit Fassung 2 entstehen die Bilder dort aus dem Auge.
-    return { v: 2, modus: o.modus === "immer" && o.v !== 2 ? "zwischen" : pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), start: pick("start", "wechsel"), zeigt: pick("zeigt", "beides"), halten: pick("halten", 20), tempo: pick("tempo", "normal"), musik: o.musik !== false, funke: o.funke !== false, spar: o.spar === true };
+    return { v: 2, modus: o.modus === "immer" && o.v !== 2 ? "zwischen" : pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), start: pick("start", "wechsel"), zeigt: pick("zeigt", "beides"), halten: pick("halten", 20), spiel: pick("spiel", "normal"), tempo: pick("tempo", "normal"), musik: o.musik !== false, funke: o.funke !== false, spar: o.spar === true };
 }
 // So schaut es, wenn sonst nichts ist: nach Uhrzeit und Laune
 export function gaze(score, t = new Date()) { const h = t.getHours() + t.getMinutes() / 60; return h >= 23 || h < 5.5 ? (score < 60 ? "schlaf" : "muede") : h >= 22 || h < 6.5 ? "muede" : score < 35 ? "beleidigt" : score >= 75 ? "froh" : "ruhig"; }
 export const KIND = { astral: 0, beides: 1, cyber: 2 }, hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#8AB4F8"), any = (l) => l[Math.floor(Math.random() * l.length)], TIRED = /schlaf|muede|beleidigt/;
 export const aim = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.max(30, Math.min(r.width, r.height) * 0.42) }; };
 
+// Drehen und Drücken gehören zu manchen Einfällen
+export const shaped = (s, k) => { const [turn, x, y] = (s && s.shape) || [0, 1, 1]; return `${turn ? `rotate(${turn.toFixed(3)}rad) ` : ""}scale(${(k * x).toFixed(4)},${(k * y).toFixed(4)})`; };
+
 export class Auge {
     // tools: { $, el, cfg(), colors() fünf feste Farben, mood(), doing() "hoert", "denkt", "spricht" oder "", still() }
-    constructor(tools) { Object.assign(this, tools, { on: false, at: "weg", times: [], run: 0, vx: 0, vy: 0, way: Math.random() * 90, step: 0, greeted: 0, textTill: 0 }); }
+    constructor(tools) { Object.assign(this, tools, { on: false, at: "weg", times: [], run: 0, vx: 0, vy: 0, way: Math.random() * 90, step: 0, greeted: 0, textTill: 0, piece: null, brake: new Bremse() }); }
     get c() { const c = this.cfg(); return c.modus === "aus" || this.still() ? null : c; }
     after(s, fn) { const r = this.run; this.times.push(setTimeout(() => { if (this.run === r) fn(); }, s * 1000)); }
-    halt() { this.run++; this.times.forEach(clearTimeout); this.times = []; this.spark = null; this.textTill = 0; if (this.text) this.text.style.opacity = this.light.style.opacity = "0"; }
+    halt() { this.run++; this.times.forEach(clearTimeout); this.times = []; this.drop(); this.textTill = 0; if (this.text) this.text.style.opacity = "0"; }
+    drop() { if (this.piece) { this.piece.end(); this.piece = null; } }
     picture() { const s = "#stageSign,#stageClock,#stageGrow,#stageIn .klein"; return this.$("stage").querySelector(s); }
 
     // Ein neues Bild steht an. Gibt zurück, wie viele Millisekunden später es zu sehen ist, oder null, wenn das Auge sich heraushält.
@@ -245,41 +250,43 @@ export class Auge {
         if (hello) {
             this.greeted = Date.now(); this.feel("neugierig", t + 5); m.blickZiel = [0, 0]; m.naechsterBlick = m.uhr + 3; m.nah = 1;
             this.after(t + 0.9, () => { this.feel("froh", 5); this.hop = 0.9; this.say(any(this.hello()), 4.2); }); this.after(t + 5, () => { m.nah = 0; });
-        } else if (c.funke && (stay || c.sekunden >= 20) && Math.random() < 0.35 && !words && !TIRED.test(this.mood())) this.after(t + 3, () => this.play(Math.min(9, c.sekunden - 5)));
-        if (stay) { if (words) this.after(t + (hello ? 5.4 : 0.8), () => this.say(words, Math.max(10, Math.min(40, 6 + words.length / 9)))); return 0; }
+        } else if (!stay && Math.random() < (CHANCE[c.spiel] || (c.funke ? 0.35 : 0))) this.after(t + 2, () => this.play(pickPlay(c, this.mood(), c.sekunden - 3)));
+        if (stay) { this.playful(); if (words) this.after(t + (hello ? 5.4 : 0.8), () => this.say(words, Math.max(10, Math.min(40, 6 + words.length / 9)))); return 0; }
         const till = t + (hello ? Math.max(9, c.sekunden) : c.sekunden); this.after(till, () => this.become()); return (till + 2.2) * 1000;
     }
     hello() { const h = new Date().getHours(); return h < 5 || h > 21 ? ["Noch wach?", "So spät noch hier?", "Schön, dass du da bist."] : h < 10 ? ["Guten Morgen.", "Da bist du ja.", "Hast du gut geschlafen?"] : ["Da bist du ja.", "Hallo du.", "Schön, dich zu sehen."]; }
     // Es schließt das Auge, seine Linien werden zum Bild, das Bild übernimmt
     become() {
-        const m = this.m, open = () => { delete this.$("stage").dataset.auge; }; this.text.style.opacity = "0"; this.feel("denkt", 9); m.nah = 0; m.zu = 1; const e = this.picture(); if (e) { this.goal = aim(e); this.at = "bild"; }
+        const m = this.m, open = () => { delete this.$("stage").dataset.auge; }; this.drop(); this.text.style.opacity = "0"; this.feel("denkt", 9); m.nah = 0; m.zu = 1; const e = this.picture(); if (e) { this.goal = aim(e); this.at = "bild"; }
         this.after(0.95, () => { const x = this.picture(); if (x) { this.goal = aim(x); m.form = linesOf(x, this.goal); } m.morphZiel = m.form ? 1 : 0; if (!m.form) { open(); this.after(0.5, () => { this.sheet.style.opacity = "0"; }); } });
         this.after(2.2, open); this.after(2.9, () => { this.sheet.style.opacity = "0"; }); this.after(3.6, () => this.gone());
     }
     gone() { this.on = false; this.at = "weg"; this.mind = ""; if (this.m) { this.m.form = null; this.m.morph = this.m.morphZiel = this.m.nah = 0; } }
     // Es geht. Danach wird nichts mehr gezeichnet.
     go(s) { delete this.$("stage").dataset.auge; if (!this.on) return; this.sheet.style.opacity = "0"; this.after(s + 0.5, () => this.gone()); }
-    close() { this.halt(); this.gone(); delete this.$("stage").dataset.auge; for (const e of [this.sheet, this.text, this.light]) if (e) e.remove(); }
+    close() { this.halt(); this.gone(); delete this.$("stage").dataset.auge; for (const e of [this.sheet, this.text, this.thing]) if (e) e.remove(); }
     feel(mind, s) { this.mind = mind; this.mindTill = Date.now() + s * 1000; }
-    play(s) { if (this.on && this.at !== "bild") this.spark = { t: 0, long: s, s: Math.random() * 6 }; }
+    play(art) { if (!art || !this.on || this.at !== "frei" || Date.now() < this.textTill) return; this.drop(); this.piece = new Einfall(this, this.thing, art); }
+    // Bleibt es immer da, fällt ihm in Abständen etwas ein
+    playful() { const [a, b] = PACE[this.cfg().spiel]; this.after(a + Math.random() * b, () => { if (!this.piece && this.c) this.play(pickPlay(this.c, this.mood())); this.playful(); }); }
     say(t, s) {
-        const e = this.text, big = Math.min(innerWidth, innerHeight) * 0.062; this.spark = null; this.textTill = Date.now() + s * 1000; e.textContent = t; e.style.fontSize = `${Math.max(17, Math.round(big * (t.length > 220 ? 0.62 : t.length > 110 ? 0.76 : 1)))}px`; this.textHigh = e.offsetHeight; e.style.opacity = "1";
+        const e = this.text, big = Math.min(innerWidth, innerHeight) * 0.062; this.drop(); this.textTill = Date.now() + s * 1000; e.textContent = t; e.style.fontSize = `${Math.max(17, Math.round(big * (t.length > 220 ? 0.62 : t.length > 110 ? 0.76 : 1)))}px`; this.textHigh = e.offsetHeight; e.style.opacity = "1";
         const mine = (this.said = (this.said || 0) + 1); this.after(s, () => { if (this.said === mine) e.style.opacity = "0"; });
     }
 
     look(c) {
-        this.m.technik = KIND[c.art]; this.saves = c.spar; if (this.level === undefined || c.spar !== this.was) { this.was = c.spar; this.level = c.spar ? 1 : 0; this.cost = this.count = 0; } this.m.stufe = this.level; this.m.farben = this.colors().map(hex);
+        this.m.technik = KIND[c.art]; this.level = this.m.stufe = this.brake.level(c.spar); this.m.farben = this.colors().map(hex);
         this.base = Math.min(innerWidth, innerHeight) * 0.25 * (c.groesse / 100) * 1.25; const css = Math.round(this.base * 3), px = Math.min([760, 480, 330][this.level], Math.round(css * (devicePixelRatio || 1)));
         if (this.css !== css) { this.css = css; Object.assign(this.sheet.style, { width: `${css}px`, height: `${css}px`, margin: `${-css / 2}px 0 0 ${-css / 2}px` }); } if (this.sheet.width !== px) this.sheet.width = this.sheet.height = px;
     }
     come(c) {
-        if (!this.sheet) { this.sheet = this.el("canvas"); this.sheet.id = "eyeSheet"; this.sheet.width = this.sheet.height = 10; this.text = this.el("div"); this.text.id = "eyeText"; this.light = this.el("i"); this.light.id = "eyeLight"; this.sheet.setAttribute("aria-hidden", "true"); this.m = motor(this.sheet); }
-        if (!this.sheet.isConnected) this.$("stage").append(this.sheet, this.text, this.light); this.look(c); this.sheet.style.opacity = "1";
+        if (!this.sheet) { this.sheet = this.el("canvas"); this.sheet.id = "eyeSheet"; this.sheet.width = this.sheet.height = 10; this.text = this.el("div"); this.text.id = "eyeText"; this.thing = this.el("div"); this.thing.id = "eyeThing"; this.sheet.setAttribute("aria-hidden", "true"); this.m = motor(this.sheet); }
+        if (!this.sheet.isConnected) this.$("stage").append(this.sheet, this.text, this.thing); this.look(c); this.sheet.style.opacity = "1";
         if (this.on) return; this.on = true; this.pos = null; this.vx = this.vy = this.step = this.drawn = 0; const r = (this.loop = (this.loop || 0) + 1), f = (z) => { if (!this.on || this.loop !== r) return; this.frame(z); requestAnimationFrame(f); }; requestAnimationFrame(f);
     }
     feeling() {
         const base = this.mood(), d = this.doing(), t = Date.now(); if (this.at !== "bild") { if (d === "hoert") return "neugierig"; if (d === "denkt") return "denkt"; if (d === "spricht") return base === "beleidigt" ? base : "froh"; } if (this.at === "ring") return "froh";
-        if (this.mind && t < this.mindTill) return this.mind; if (TIRED.test(base)) return base; if (!(t < this.turnAt)) { this.turnAt = t + 6000 + Math.random() * 7000; this.own = any(base === "froh" ? ["froh", "neugierig", "ruhig"] : ["ruhig", "ruhig", "neugierig", "denkt"]); } return this.own;
+        if (this.piece) return this.piece.mood; if (this.mind && t < this.mindTill) return this.mind; if (TIRED.test(base)) return base; if (!(t < this.turnAt)) { this.turnAt = t + 6000 + Math.random() * 7000; this.own = any(base === "froh" ? ["froh", "neugierig", "ruhig"] : ["ruhig", "ruhig", "neugierig", "denkt"]); } return this.own;
     }
     // Gezeichnet wird selten, bewegt wird oft: Dazwischen verschiebt sich nur die fertige Kugel
     frame(z) {
@@ -292,25 +299,18 @@ export class Auge {
             this.free = (this.free || 0) + (want - (this.free || 0)) * (1 - Math.exp(-dt * 1.1)); this.way += dt * 0.55 * quick; const w = this.way, f = this.free;
             Z = { r, x: W / 2 + (Math.sin(w * 0.53) * 0.72 + Math.sin(w * 0.31 + 2) * 0.28) * Math.max(0, W / 2 - r * 1.1) * f, y: my + (Math.sin(w * 0.71 + 1) * 0.65 + Math.cos(w * 0.43) * 0.35) * Math.max(0, my - r * 1.25) * 0.8 * f }; far = m.nah ? 6 : quick > 1 ? 7 : 2.6; calm = quick > 1 ? 4.6 : 3;
         }
-        if (this.at === "bild") this.spark = null; const s = this.spark;
-        if (s && this.pos) {
-            s.t += dt; R = this.pos.r; const k = Math.min(1, Math.max(0, (s.t - s.long + 0.7) / 0.7)), x0 = W / 2 + (Math.sin(s.t * 1.15 + s.s) * 0.76 + Math.sin(s.t * 2.7) * 0.2) * W * 0.46, y0 = floor * (0.5 + 0.43 * Math.sin(s.t * 1.7 + s.s * 2)), x = x0 + (this.pos.x - x0) * k, y = y0 + (this.pos.y - y0) * k, bx = (x - this.pos.x) / R / 1.3, by = (y - this.pos.y) / R / 1.3, l = Math.max(1, Math.hypot(bx, by));
-            m.blickZiel = [bx / l, by / l]; m.naechsterBlick = m.uhr + 0.4; if (c.tempo !== "aus") { Z = { x: Math.max(Math.min(R, W / 2), Math.min(W - Math.min(R, W / 2), x)), y: Math.max(R * 1.15, Math.min(floor - R * 1.15, y)), r: Z.r }; far = 3.4; calm = 2.9; }
-            this.light.style.opacity = s.t < 0.2 ? "0" : "1"; this.light.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${((R / 150) * (0.85 + 0.25 * Math.sin(s.t * 13))).toFixed(3)})`;
-            // Erwischt: kurz zwinkern und freuen
-            if (s.t >= s.long) { this.spark = null; m.blinz = 0.3; m.pegelZiel = 0.7; this.hop = Math.max(this.hop || 0, 0.6); this.feel("froh", 2.5); }
-        } else if (this.light.style.opacity !== "0") this.light.style.opacity = "0";
-        m.eile = Boolean(this.spark); if (!this.pos || this.jump) { this.jump = false; this.pos = { ...Z }; this.vx = this.vy = 0; }
-        const p = this.pos, n = Math.ceil(dt / 0.04), d = dt / (n || 1); for (let i = 0; i < n; i++) { this.vx += ((Z.x - p.x) * far - this.vx * calm) * d; this.vy += ((Z.y - p.y) * far - this.vy * calm) * d; p.x += this.vx * d; p.y += this.vy * d; } p.r += (Z.r - p.r) * (1 - Math.exp(-dt * 3.6));
+        if (!this.pos || this.jump) { this.jump = false; this.pos = { ...Z }; this.vx = this.vy = 0; }
+        // Ein Einfall lenkt es. Sobald etwas Wichtigeres kommt, ist er vorbei.
+        if (this.piece && (this.at !== "frei" || reads || m.nah || this.piece.over)) this.drop(); const s = this.piece; if (s) { Z = s.step(dt, Z, W, floor, c.tempo !== "aus"); far = Z.far; calm = Z.calm; }
+        m.eile = Boolean(s);
+        const p = this.pos, n = s && s.path ? 0 : Math.ceil(dt / 0.04), d = dt / (n || 1); for (let i = 0; i < n; i++) { this.vx += ((Z.x - p.x) * far - this.vx * calm) * d; this.vy += ((Z.y - p.y) * far - this.vy * calm) * d; p.x += this.vx * d; p.y += this.vy * d; } p.r += (Z.r - p.r) * (1 - Math.exp(-dt * 3.6));
         // Fertig verwandelt muss es genau auf dem Bild liegen
         if (this.at === "bild" && m.morph > 0.5) { const i = (m.morph - 0.5) * 2; p.x += (Z.x - p.x) * i; p.y += (Z.y - p.y) * i; p.r += (Z.r - p.r) * i; }
         this.hop = Math.max(0, (this.hop || 0) - dt); const up = this.hop ? Math.abs(Math.sin(this.hop * 7)) * Math.min(1, this.hop) * 0.3 * p.r : 0;
-        this.sheet.style.transform = `translate3d(${p.x.toFixed(2)}px,${(p.y - up).toFixed(2)}px,0) scale(${(p.r / this.base).toFixed(4)})`; this.text.style.top = `${Math.round(Math.min(p.y + p.r * 1.3, floor - (this.textHigh || 0)))}px`;
+        this.sheet.style.transform = `translate3d(${p.x.toFixed(2)}px,${(p.y - up).toFixed(2)}px,0) ${shaped(s, p.r / this.base)}`; this.text.style.top = `${Math.round(Math.min(p.y + p.r * 1.3, floor - (this.textHigh || 0)))}px`;
         if (this.drawn && z - this.drawn < m.pause() - 6) return; const gap = this.drawn ? Math.min(0.4, (z - this.drawn) / 1000) : 0.05; this.drawn = z;
         m.stim = this.feeling(); m.musik = this.at === "ring"; if (this.doing() === "spricht" || m.musik) m.pegelZiel = Math.max(m.pegelZiel, 0.12 + 0.5 * Math.abs(Math.sin(z / 97) * Math.sin(z / 233))); m.wx = this.vx / p.r; m.wy = this.vy / p.r;
-        const start = performance.now(); m.bild(gap);
-        // Notbremse: Kommt das Gerät nicht hinterher, zeichnet es von selbst einfacher
-        this.count++; this.cost = this.cost * 0.93 + (performance.now() - start) * 0.07; if (this.count > 40 && this.level < 2 && this.cost > (this.level ? 26 : 18)) { this.level++; this.count = this.cost = 0; this.look(c); }
+        const start = performance.now(); m.bild(gap); if (this.brake.add(performance.now() - start, c.spar)) { this.look(c); this.drawn = 0; }
     }
 }
 // Die Vorschau in den Einstellungen. Sie zeichnet nur, solange sie zu sehen ist.
