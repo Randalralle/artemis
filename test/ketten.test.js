@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert";
-import { candidates, measure, order, rank } from "../js/ketten.js";
+import { candidates, measure, noSearch, order, rank } from "../js/ketten.js";
 import { askJson, probe, search } from "../js/gemini.js";
 import { Brains } from "../js/brains.js";
 const err = (o) => Object.assign(new Error(o.m || "x"), { friendly: true, ...o }), form = { type: "OBJECT", properties: {} };
@@ -40,4 +40,9 @@ test("Netzfehler und Zeitüberschreitung sagen, was los ist", async (t) => {
 test("Viele Modelle: alle geprüft, alle bestandenen in der Kette, alle werden gefragt", async (t) => {
     const names = Array.from({ length: 14 }, (_, i) => "gemini-m" + i), k = await measure(names, async (m) => 100 + Number(m.slice(8))); assert.deepEqual([k.normal.length, k.suche.length], [14, 14]); assert.ok(k.suche.every((x) => x.n === 2));
     const used = []; t.mock.method(globalThis, "fetch", async (u) => { const m = /models\/([^:]+)/.exec(u)[1]; used.push(m); return m === "gemini-m13" ? good() : Response.json({}, { status: 503 }); }); assert.deepEqual(await askJson({ apiKey: "k", ketten: { ...k, an: true } }, "s", [], form), { ok: "ja" }); assert.equal(used.length, 14);
+});
+test("Suche nicht im Zugang: gleich sagen statt alle Modelle durchzuprobieren", async (t) => {
+    let n = 0; t.mock.method(globalThis, "fetch", async () => { n++; return good("Text"); }); const no = { normal: [{ m: "gemini-a" }], suche: [], raus: { suche: [{ m: "gemini-a", grund: "Limit gerade erreicht" }] } };
+    assert.ok(noSearch(no)); await assert.rejects(search({ apiKey: "k", ketten: no }, "x"), /nicht frei/); assert.equal(n, 0); for (const k of [null, {}, { ...no, suche: [{ m: "gemini-a" }] }, { ...no, normal: [] }, { ...no, raus: { suche: [{ m: "gemini-a", grund: "Zu langsam" }] } }]) assert.ok(!noSearch(k)); await search({ apiKey: "k" }, "x"); assert.equal(n, 1);
+    assert.deepEqual(candidates(["gemini-nano-banana-3", "gemini-omni-1.2-flash", "gemini-transcribe-1", "gemini-3.1-pro-preview-customtools", "gemini-4-helium"]), ["gemini-4-helium"]);
 });

@@ -26,12 +26,12 @@ import { lookup } from "./wiki.js";
 import { Finder } from "./find.js";
 import { FONTS, OLD, WIDE, PRESETS, Pictures, SIZES, SYMBOLS, symbol } from "./look.js";
 import { forget, problem, record, write } from "./bericht.js";
-import { candidates, measure } from "./ketten.js";
+import { candidates, measure, noSearch } from "./ketten.js";
 import { askJson, plan as order, probe, resting, usual, watch, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.24.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.24.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -584,7 +584,7 @@ function chainView() {
     $("model").parentElement.hidden = on;
     if (!testing) $("chainState").textContent = k ? `Geprüft: ${ago(k.at)}. ${on ? "Artemis fragt von oben nach unten, bis ein Modell antwortet." : "Ausgeschaltet, es gilt das Modell oben."}` : "Artemis misst, welche Modelle bei dir am schnellsten und zuverlässigsten antworten, und bildet daraus je eine Kette für Gespräch und Suche. Alle Modelle kommen dran, und jedes, das besteht, wird benutzt. Das dauert ein bis drei Minuten und kostet je Modell höchstens fünf kleine Anfragen aus deinem Limit.";
     const list = (title, key) => {
-        const out = [el("h3", "", title)], l = k[key] || [], away = (k.raus && k.raus[key]) || [], ol = el("ol", "chain"); if (l.length) out.push(ol); else out.push(el("p", "hint", "Kein Modell hat bestanden. Artemis nimmt die übliche Reihenfolge."));
+        const out = [el("h3", "", title)], l = k[key] || [], away = (k.raus && k.raus[key]) || [], ol = el("ol", "chain"); if (l.length) out.push(ol); else out.push(el("p", "hint", key === "suche" && noSearch(k) ? "Google gibt die Internetsuche in deinem kostenlosen Zugang nicht frei. Artemis schlägt stattdessen in der Wikipedia nach. Ändert sich dein Zugang, tippe auf „Neu prüfen“." : "Kein Modell hat bestanden. Artemis nimmt die übliche Reihenfolge."));
         ol.append(...l.map((x) => { const li = el("li"); li.append(el("span", "", x.m.replace(/^gemini-/, "")), el("small", "", `${sec(x.ms)}, ${x.ok} von ${x.n}`)); return li; }));
         if (away.length) { const d = el("details"); d.append(el("summary", "", `Nicht dabei: ${away.length}`), ...away.map((x) => el("p", "hint", `${x.m.replace(/^gemini-/, "")}: ${x.grund}`))); out.push(d); } return out;
     };

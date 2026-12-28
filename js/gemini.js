@@ -1,9 +1,9 @@
 // Verbindung zu Gemini, direkt vom Handy. Der Schlüssel geht nur im Kopf der Anfrage mit.
 import { plain } from "./voice.js";
-import { order } from "./ketten.js";
+import { noSearch, order } from "./ketten.js";
 const HOST = "https://generativelanguage.googleapis.com/v1beta";
 export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const FALLBACKS = ["gemini-3.6-flash", "gemini-2.5-flash-lite"];
+const FALLBACKS = ["gemini-3.6-flash", "gemini-3.1-flash-lite"];
 const fail = (message, status) => Object.assign(new Error(message), { friendly: true, status }), oops = fail;
 
 // Der Mensch hat etwas gefragt, eigene Anfragen im Hintergrund machen dafür Platz
@@ -78,7 +78,7 @@ const wait = (cfg, kind = "normal") => (order(cfg.ketten, kind).length > 1 ? 250
 const span = (cfg, kind = "normal") => (order(cfg.ketten, kind).length > 1 ? 150000 : 60000);
 export const usual = (cfg) => [cfg.model || DEFAULT_MODEL, DEFAULT_MODEL, ...FALLBACKS];
 
-export const plan = (cfg) => ({ normal: mine(cfg), suche: mine(cfg, "suche") });
+export const plan = (cfg) => ({ normal: [...new Set(mine(cfg))], suche: noSearch(cfg.ketten) ? ["keine, im Zugang nicht enthalten"] : [...new Set(mine(cfg, "suche"))] });
 export const resting = () => [...tired].filter(([, t]) => t > Date.now()).map(([k, t]) => `${k} noch ${Math.ceil((t - Date.now()) / 60000)} Min.`);
 
 // Eine kleine echte Frage an genau ein Modell, für die Modellketten. Liefert die Dauer in Millisekunden.
@@ -111,7 +111,8 @@ export async function askJson(cfg, system, contents, schema, opt = {}) {
 }
 
 // Sieht über Googles Suche nach. Liefert den Text und woher er stammt.
-export const search = (cfg, question) => chain(cfg, mine(cfg, "suche"), { system_instruction: { parts: [{ text: `Heute ist ${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}. Sieh immer mit der Google-Suche nach. Antworte auf Deutsch, knapp und sachlich, ohne Formatierungszeichen. Erfinde nichts.` }] }, contents: [{ role: "user", parts: [{ text: question }] }], tools: [{ googleSearch: {} }] }, (parts, cand) => {
+export const search = async (cfg, question) => { if (noSearch(cfg.ketten)) throw fail("Google gibt die Internetsuche in deinem kostenlosen Zugang nicht frei.", 429); return ground(cfg, question); };
+const ground = (cfg, question) => chain(cfg, mine(cfg, "suche"), { system_instruction: { parts: [{ text: `Heute ist ${new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}. Sieh immer mit der Google-Suche nach. Antworte auf Deutsch, knapp und sachlich, ohne Formatierungszeichen. Erfinde nichts.` }] }, contents: [{ role: "user", parts: [{ text: question }] }], tools: [{ googleSearch: {} }] }, (parts, cand) => {
     const text = words(parts).trim(), g = (cand && cand.groundingMetadata) || {}, seen = new Set();
     if (!text) return null;
     const quellen = (g.groundingChunks || []).map((c) => c.web).filter((w) => w && /^https:/.test(w.uri) && w.title && !seen.has(w.title) && seen.add(w.title)).slice(0, 5).map((w) => ({ t: w.title, u: w.uri }));
