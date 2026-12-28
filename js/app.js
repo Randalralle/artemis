@@ -1,6 +1,10 @@
 import { Dates, plan, say as spell } from "./termin.js";
-import { normalize, merge, changedAt, innerAt, LISTS } from "./data.js";
-import { saveData, loadData, changeLocal, loadFinds, changeFinds } from "./store.js";
+import { normalize, merge, changedAt, id, innerAt, LISTS, revive } from "./data.js";
+import { gaze } from "./auge.js";
+import { LOOKS, tones, unlook, wear } from "./looks.js";
+import { PLAIN, TONES5 } from "./palette.js";
+import { photo as sheetPhoto, Skizzen } from "./skizzen.js";
+import { saveData, loadData, changeLocal, loadFinds, changeFinds, loadSaves, changeSaves } from "./store.js";
 import { Soul } from "./soul.js";
 import { Chat, transcribe } from "./chat.js";
 import { Mind } from "./mind.js";
@@ -33,7 +37,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.27.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.28.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -45,30 +49,37 @@ const brains = new Brains({ get: () => local, set: (x) => setLocal(x), changed: 
 const hear = (s, c, f) => askJson({ apiKey: local.apiKey, model: local.model, ketten: local.ketten }, s, c, f);
 const soul = new Soul(state), chat = new Chat(state, soul, (s, c, f, x) => brains.ask(s, c, f, x), save);
 const pictures = new Pictures(() => liked(), () => ({ weather: world.now, gut: soul.mood().score >= 70 }), () => home.draw());
-const NAMES = { symbole: (n) => (pictures.lib && pictures.lib.MOTIFS[n] ? pictures.lib.MOTIFS[n].name.replace(/\u00ad/g, "") : n), stile: (n) => (STILE[n] || { name: n }).name, muster: (n) => PATTERNS[n] || n, musik: (n) => n }, names = (art, n) => NAMES[art](n);
-const still = () => look().tempo === "aus" || matchMedia("(prefers-reduced-motion:reduce)").matches, tint = (m) => (m.farben.length === 4 ? m.farben : ["#F28BB8", "#C5A3F5", paintOf(look().farbe), "#78D9C6"]), stageNow = () => chosen(look().seele, state.data.wahl);
+const NAMES = { symbole: (n) => (pictures.lib && pictures.lib.MOTIFS[n] ? pictures.lib.MOTIFS[n].name.replace(/\u00ad/g, "") : /^eigen_/.test(n) ? (state.data.eigene.find((e) => e.id === n) || { name: "ein früheres eigenes Symbol" }).name : n), stile: (n) => (STILE[n] || { name: n }).name, muster: (n) => PATTERNS[n] || n, musik: (n) => n }, names = (art, n) => NAMES[art](n);
+const still = () => look().tempo === "aus" || matchMedia("(prefers-reduced-motion:reduce)").matches, tint = (m) => (m.farben.length === 4 ? m.farben : [palette().rosa, palette().flieder, palette().blau, palette().tuerkis]), stageNow = () => chosen(look().seele, state.data.wahl);
+// Die fünf Farben der Zeichnungen als feste Werte. Ein Look bringt seine eigenen mit.
+const palette = () => { const o = look(), p = o.palette || TONES5.slice(1).map((k) => PLAIN[k]); return { blau: paintOf(o.farbe), rosa: p[0], gelb: p[1], flieder: p[2], tuerkis: p[3] }; };
 // Wann im Seelenbild etwas zuletzt zu sehen war, gemerkt auf diesem Gerät
 const gone = (k) => (Date.now() - ((local.gezeigt || {})[k] || 0)) / 3600000, mark = (...l) => { local.gezeigt = Object.fromEntries([...Object.entries(local.gezeigt || {}).filter(([k]) => !l.includes(k)), ...l.filter(Boolean).map((k) => [k, Date.now()])].slice(-400)); setLocal({ gezeigt: local.gezeigt }).catch((e) => console.error(e)); };
 const mind = new Mind(state, soul, (s, c, f) => brains.ask(s, c, f, { denkt: true, ...(mind.auto ? { einzeln: true, signal: back.signal } : {}) }), save, () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !chat.alone && !voice.state);
 // Womit es gerade von selbst beschäftigt ist. Das hält dich nicht auf.
 let back = new AbortController(); const musing = () => (chat.alone ? chat.doing || "in Gedanken" : mind.busy === "denkt nach" ? "in Gedanken" : mind.busy);
+const sketch = new Skizzen(mind, { tried: () => Number(local.skizzeAt) || 0, mark: () => { local.skizzeAt = Date.now(); setLocal({ skizzeAt: local.skizzeAt }).catch((e) => console.error(e)); }, sheet: (t, box) => { if (!pictures.lib) throw new Error("Sammlung fehlt"); return pictures.lib.sheetOf(t, box); }, photo: sheetPhoto });
+mind.sketch = sketch; mind.drew = (e) => { toast(`${soul.soul.name} hat ein Symbol gezeichnet: ${e.name}`); if (inner.stage.on && look().bild !== "aus") { pictures.pin(e.id); inner.stage.show("zeichen"); } };
+// Hält die Sammlung der Symbole auf dem Stand der Daten. Wahr, wenn sich etwas geändert hat.
+pictures.mine = (lib) => { if (!lib.setOwn(state.data.eigene, state.data.bausteine, state.data.denken.erfinden.bewegung)) return false; sign = ""; ownMotifs(); return true; };
+const catalog = () => pictures.lib && pictures.mine(pictures.lib);
 mind.held = (t) => setLocal({ denkPause: t });
-const inner = new Inner(state, mind, { pictures, big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
+const inner = new Inner(state, mind, { pictures, sketch, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => gaze(soul.mood().score), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
-const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik"];
+const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik", "cyber", "film", "anime", "eigen"];
 const soulCfg = (o) => { const c = stageCfg(o); return Object.assign(c, readFree(c)); };
 // Lieblingsarten, die Artemis selbst gewählt hat, kommen öfter. Ausgeschaltete bleiben aus.
 const liked = () => { const m = look().motive, l = look().seele.frei.includes("gern") ? stageNow().gern : []; return l.length ? { ...m, mix: Object.fromEntries(KINDS.map((k) => [k, m.mix[k] === 0 ? 0 : l.includes(k) ? 3 : 1])) } : m; };
 const look = () => {
     const o = local.optik || {}, m = o.motive || {}, has = (list, v, or) => (Object.hasOwn(list, v) ? v : or), size = (v, min, max) => Math.max(min, Math.min(max, Number(v) || 100));
-    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), zeichenStil: has(STILE, o.zeichenStil, "klassisch"), groesse: size(o.groesse, 70, 130), text: size(o.text, 85, 130), symbol: size(o.symbol, 60, 160), bild: has(SHOWN, o.bild, "beide"), seele: soulCfg(o.seele), motive: { passend: m.passend !== false, mix: Object.fromEntries(Object.entries(m.mix || {}).filter(([k, v]) => KINDS.includes(k) && [0, 1, 3].includes(v))), ohne: Array.isArray(m.ohne) ? m.ohne.filter((x) => typeof x === "string").slice(0, 200) : [] }, tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
+    return { grund: has(BACKS, o.grund, "flecken"), uhr: has(CLOCKS, o.uhr, "schlicht"), farbe: /^#[0-9a-f]{6}$/i.test(o.farbe) ? o.farbe : has(COLORS, o.farbe, "rosa"), schrift: has(FONTS, o.schrift, "poiret-one"), ueberall: o.ueberall === true, zeichen: has(SYMBOLS, o.zeichen, "punkt"), zeichenStil: has(STILE, o.zeichenStil, "klassisch"), groesse: size(o.groesse, 70, 130), text: size(o.text, 85, 130), symbol: size(o.symbol, 60, 160), bild: has(SHOWN, o.bild, "beide"), seele: soulCfg(o.seele), motive: { passend: m.passend !== false, mix: Object.fromEntries(Object.entries(m.mix || {}).filter(([k, v]) => KINDS.includes(k) && [0, 1, 3].includes(v))), ohne: Array.isArray(m.ohne) ? m.ohne.filter((x) => typeof x === "string").slice(0, 900) : [] }, palette: Array.isArray(o.palette) && o.palette.length === 4 && o.palette.every((x) => /^#[0-9a-f]{6}$/i.test(x)) ? o.palette : null, fertig: o.fertig && LOOKS[o.fertig.look] && o.fertig.werte ? o.fertig : null, tempo: has(TEMPO, o.tempo, "normal"), zeigen: Object.fromEntries(Object.keys(PARTS).map((k) => [k, !o.zeigen || o.zeigen[k] !== false])) };
 };
 const paintOf = (c) => COLORS[c] || c;
 function applyLook() {
     const o = look(), s = document.documentElement.style, c = paintOf(o.farbe), [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
     s.setProperty("--accent", c); s.setProperty("--on", r * 0.3 + g * 0.59 + b * 0.11 > 120 ? "#140a10" : "#ffffff"); s.setProperty("--schrift", `"Z ${FONTS[o.schrift]}"`); s.setProperty("--gross", o.groesse / 100); s.setProperty("--tempo", TEMPO[o.tempo]); s.setProperty("--weite", WIDE[o.schrift] || 1); s.setProperty("--txt", o.text / 100); s.setProperty("--sym", o.symbol / 100); for (const k in MOVE) document.body.classList.toggle("bw-" + k, k === stageNow().bewegung);
-    document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name, o.schrift, "", o.zeichenStil);
+    for (const [k, v] of Object.entries(palette())) s.setProperty("--p-" + k, v); document.body.classList.toggle("ruht", o.tempo === "aus"); document.body.classList.toggle("ganz", o.ueberall); symbol($("orb"), o.zeichen, soul.soul.name, o.schrift, "", o.zeichenStil);
 }
 // Früher war die Gerätestimme Standard und als leer gespeichert. Leer heißt jetzt: natürliche Stimme.
 const NATURAL = "gemini:Sulafat";
@@ -131,7 +142,7 @@ chat.tools = {
     others: (k) => (brains.together ? brains.have.filter((x) => x !== k) : []), askOne: (k, s, c, f) => brains.one(k, s, c, f), names: BRAINS,
     label: (k, rat) => (rat ? `${rat.map((x) => x.ki).join(", ").replace(/, ([^,]+)$/, " und $1")} zusammen` : brains.have.length > 1 ? BRAINS[k] : ""),
     loud: () => Boolean(local.apiKey) && speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
-    design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(STILE).map((k) => `zeichenstil ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`)].join(", "),
+    design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(STILE).map((k) => `zeichenstil ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`), ...Object.keys(LOOKS).map((k) => `look ${k}`)].join(", "),
     after: (m) => { $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
     look: async (kind, text, goal, when) => {
         if (kind === "termin") return book(text, when, goal);
@@ -149,10 +160,13 @@ chat.tools = {
             if ((p === "wetter" && !world.now) || (p === "termine" && !world.events.length)) throw fail(p === "wetter" ? "Das Wetter ist noch nicht da." : "Es stehen keine Termine an.");
             home.open(p); return `${PARTS[p]} eingeblendet`;
         }
+        if (kind === "zeichnen") { await pictures.load(); const [e, t] = await sketch.order(text); if (e) { catalog(); chat.drawn = e.id; if (current() === "home") { home.shut(); pictures.pin(e.id); home.wish = e.id; home.draw(); } } return t; }
+        if (kind === "sichern") { const n = await keepSafe("Auf deinen Wunsch"); return `Auf diesem Gerät gesichert, ${n === 1 ? "eine Sicherung" : n + " Sicherungen"} insgesamt`; }
         if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
         if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele", "agenten"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
         if (kind === "jobsuche") return helpers.agents.begin(text);
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
+        const worn = /\blooks?[\s:„"]+(.+)/i.exec(text), wear1 = worn && Object.keys(LOOKS).find((k) => worn[1].toLowerCase().startsWith(k) || worn[1].toLowerCase().startsWith(LOOKS[k].name.toLowerCase())); if (wear1) { await putOn(wear1); return `Look „${LOOKS[wear1].name}“ angezogen`; } if (worn && /eigene|aus|zurück/i.test(worn[1])) { await putOn(""); return "Wieder deine eigene Einstellung"; }
         // „Zeichenstil Feine Linien“ herausnehmen, sonst gälte „Linien“ auch als Hintergrund
         const said = /zeichenstil[\s:„"]+/i.exec(text), after = said ? text.slice(said.index + said[0].length).toLowerCase() : "", drawn = said && Object.keys(STILE).find((k) => after.startsWith(k) || after.startsWith(STILE[k].name.toLowerCase()));
         if (drawn) text = `${text.slice(0, said.index)} ${after.slice(after.startsWith(drawn) ? drawn.length : STILE[drawn].name.length)}`;
@@ -200,6 +214,7 @@ async function run(button, job) { if (button) button.disabled = true; try { awai
 
 // ---- Gespräch
 function paint(end) {
+    catalog();
     const log = $("log"), low = end || log.scrollHeight - log.scrollTop - log.clientHeight < 80, down = () => { if (low) log.scrollTop = log.scrollHeight; };
     const name = soul.soul.name, all = chat.log, busy = chat.busy, shown = all.slice(-limit);
     document.title = name; $("name").textContent = name;
@@ -218,6 +233,7 @@ function paint(end) {
         const photos = chat.pics.get(m.id); if (photos) { const d = el("div", "photos"); d.append(...photos.map((x) => x.canvas)); parts.push(d); }
         if (m.selbst) parts.push(el("p", "note", "Von sich aus"));
         parts.push(el("div", "msg " + m.who, m.text));
+        if (m.zeichen) { const p = el("i", "zeichenbild"), lib = pictures.lib; p.setAttribute("role", "img"); if (lib && lib.MOTIFS[m.zeichen]) { p.setAttribute("aria-label", NAMES.symbole(m.zeichen)); p.innerHTML = i === shown.length - 1 ? lib.moving(m.zeichen, "zeichnen") : lib.motif(m.zeichen); parts.push(p); } else if (!lib) pictures.load().then(() => { sign = ""; paint(); }).catch((e) => console.error(e)); }
         if (m.bild) parts.push(el("p", "note" + (m.who === "du" ? " mine" : ""), `Gesehen: ${m.bild}`));
         if (m.rat) { const d = el("details", "rat"); d.append(el("summary", "", m.ki), ...m.rat.map((x) => { const q = el("p"); q.append(el("b", "", x.ki), el("span", "", x.text)); return q; })); parts.push(d); }
         else if (m.ki) parts.push(el("p", "note ki", m.ki));
@@ -409,6 +425,7 @@ function lookView() {
     // Der leere Ring hat nichts zu zeigen, dort steht ein Stern als Beispiel
     for (const b of $("signStyles").children) symbol(b.firstChild, o.zeichen === "ohne" ? "stern" : o.zeichen, soul.soul.name, o.schrift, "", b.dataset.wert);
     for (const b of $("presets").children) { const x = PRESETS[b.dataset.wert].set; symbol(b.querySelector(".orb"), x.zeichen, soul.soul.name, x.schrift, "", o.zeichenStil); b.setAttribute("aria-pressed", Object.keys(x).every((k) => x[k] === o[k])); }
+    const on = o.fertig ? o.fertig.look : ""; for (const b of $("looks").children) b.setAttribute("aria-pressed", b.dataset.wert === on); $("lookNow").textContent = on ? `${LOOKS[on].name}: ${LOOKS[on].text}.` : "Deine eigene Einstellung. Ein Look stellt Zeichenstil, Symbole, Uhren, Muster, Musikbild und Farben zusammen um.";
     for (const b of $("sizes").children) { const [, g, t, s] = SIZES[b.dataset.wert]; b.setAttribute("aria-pressed", g === o.groesse && t === o.text && s === o.symbol); }
     for (const k of ["text", "symbol", "bild"]) f[k].value = o[k];
     for (const k of ["groesse", "text", "symbol"]) $("v_" + k).textContent = `${o[k]} %`;
@@ -420,7 +437,7 @@ function lookView() {
     v.lesen.value = s.lesen; v.tempo.value = s.tempo; v.weiter.checked = s.weiter;
 }
 // ---- Seelenbild einstellen
-const stageForm = new StageForm({ form: $("stageForm"), el, cfg: () => look().seele, now: stageNow, wahl: () => state.data.wahl, colors: tint, still, lib: () => pictures.load(), shape: () => mind.form(), weite: () => WIDE[look().schrift] || 1, save: (part) => saveLook({ seele: { ...look().seele, ...part } }), show: (kind) => pictures.load().then(() => inner.open(kind)) });
+const stageForm = new StageForm({ form: $("stageForm"), el, cfg: () => look().seele, now: stageNow, wahl: () => state.data.wahl, colors: tint, tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, still, lib: () => pictures.load(), shape: () => mind.form(), weite: () => WIDE[look().schrift] || 1, save: (part) => saveLook({ seele: { ...look().seele, ...part } }), show: (kind) => pictures.load().then(() => inner.open(kind)) });
 new Finder({ el, input: $("seek"), hits: $("seekHits"), views: [["settings", "Mehr"], ["inner", "Innenleben"], ["soul", "Seele"]], show });
 
 // ---- Große Symbole nach Art: wie oft sie vorkommen und welche dabei sind
@@ -432,6 +449,7 @@ function motifView() {
         for (const b of d.querySelectorAll(".tiles button")) b.setAttribute("aria-pressed", !m.ohne.includes(b.dataset.wert));
     }
 }
+function ownMotifs() { const d = $("motifs").querySelector("[data-kind=eigen]"); if (d) { d.fill(); motifView(); } }
 async function motifList() {
     if ($("motifs").children.length) return;
     const lib = await pictures.load(); if ($("motifs").children.length) return;
@@ -441,7 +459,7 @@ async function motifList() {
         for (const [v, n] of [[0, "Aus"], [1, "Selten"], [2, "Normal"], [3, "Oft"]]) pick.append(new Option(n, v)); l.append(pick);
         pick.onchange = (e) => { e.stopPropagation(); change({ mix: { ...look().motive.mix, [kind]: Number(pick.value) } }); };
         // Erst beim Aufklappen zeichnen, das hält die Seite flott
-        d.ontoggle = () => { if (!d.open || grid.children.length) return; grid.append(...Object.keys(lib.MOTIFS).filter((id) => lib.MOTIFS[id].art === kind).map((id) => { const b = el("button"), i = el("i", "pic"); b.type = "button"; b.dataset.wert = id; i.innerHTML = lib.motif(id); b.append(i, el("span", "", lib.MOTIFS[id].name)); b.onclick = () => { const o = look().motive.ohne; change({ ohne: o.includes(id) ? o.filter((x) => x !== id) : [...o, id] }); }; return b; })); motifView(); };
+        d.fill = () => { if (!d.open || (grid.children.length && kind !== "eigen")) return; grid.replaceChildren(...Object.keys(lib.MOTIFS).filter((id) => lib.MOTIFS[id].art === kind).map((id) => { const b = el("button"), i = el("i", "pic"); b.type = "button"; b.dataset.wert = id; i.innerHTML = lib.motif(id); b.append(i, el("span", "", lib.MOTIFS[id].name)); b.onclick = () => { const o = look().motive.ohne; change({ ohne: o.includes(id) ? o.filter((x) => x !== id) : [...o, id] }); }; return b; })); if (!grid.children.length) grid.append(el("p", "hint", "Noch keine. Im Innenleben unter „Skizzenbuch“ kann Artemis welche erfinden.")); motifView(); }; d.ontoggle = d.fill;
         d.append(s, l, grid); return d;
     })); motifView();
 }
@@ -667,11 +685,23 @@ for (const k in BACKS) $("lookForm").elements.grund.append(new Option(BACKS[k], 
 for (const k in CLOCKS) $("lookForm").elements.uhr.append(new Option(CLOCKS[k], k));
 const saveLook = (o) => run(null, async () => { await setLocal({ optik: { ...look(), vorher: (local.optik || {}).vorher || null, ...o, stand: 2 } }); applyLook(); lookView(); home.draw(); });
 // Eine Vorlage stellt alles zusammen ein. Das bisherige Aussehen bleibt für „Zurück“ gemerkt.
-const styled = (k) => ({ ...PRESETS[k].set, motive: { ...look().motive, mix: PRESETS[k].kinds.length ? Object.fromEntries(KINDS.filter((x) => !PRESETS[k].kinds.includes(x)).map((x) => [x, 0])) : {} }, vorher: look() });
+const styled = (k) => ({ ...unlook(look()), palette: null, ...PRESETS[k].set, motive: { ...unlook(look()).motive, mix: PRESETS[k].kinds.length ? Object.fromEntries(KINDS.filter((x) => !PRESETS[k].kinds.includes(x)).map((x) => [x, 0])) : {} }, vorher: look() });
 for (const k in PRESETS) {
     const x = PRESETS[k].set, b = el("button"), card = el("div", `mini g-${x.grund}`), time = el("b", "", "12:45"); b.type = "button"; b.dataset.wert = k;
     card.style.setProperty("--accent", paintOf(x.farbe)); time.style.fontFamily = `"Z ${FONTS[x.schrift]}"`; card.append(time, el("i", "orb")); b.append(card, el("span", "", PRESETS[k].name)); b.onclick = () => saveLook(styled(k)); $("presets").append(b);
 }
+// Fertige Looks. Sie merken sich, was vorher galt, und geben es unter „Eigene Wahl“ zurück.
+const putOn = async (k) => { const lib = await pictures.load(); await saveLook(k ? wear(look(), k, lib.MOTIFS) : unlook(look())); };
+async function lookTiles() {
+    const lib = await pictures.load(), box = $("looks"); if (box.children.length) return;
+    for (const k of ["", ...Object.keys(LOOKS)]) {
+        const l = LOOKS[k], b = el("button"), p = el("i", "pic"); b.type = "button"; b.dataset.wert = k; if (!l) p.append(el("i", "orb"));
+        else { for (const [t, v] of Object.entries(tones(k))) p.style.setProperty(t === "blau" ? "--accent" : "--p-" + t, v); p.innerHTML = lib.motif(l.zeigt, l.stil); }
+        const dots = el("span", "punkte"); for (const f of l ? l.farben : []) { const i = el("i"); i.style.background = f; dots.append(i); } b.append(p, el("span", "", l ? l.name : "Eigene Wahl"), dots); b.onclick = () => run(null, () => putOn(k)); box.append(b);
+    }
+    lookView();
+}
+$("looksBox").ontoggle = () => { if ($("looksBox").open) run(null, lookTiles); };
 $("lookBack").onclick = () => saveLook({ ...local.optik.vorher, vorher: null });
 for (const k in SIZES) { const [n, groesse, text, symbol] = SIZES[k], b = el("button", "", n); b.type = "button"; b.dataset.wert = k; b.onclick = () => saveLook({ groesse, text, symbol }); $("sizes").append(b); }
 for (const k in SHOWN) $("lookForm").elements.bild.append(new Option(SHOWN[k], k));
@@ -721,6 +751,18 @@ async function give(file, more = [], text = {}) {
 }
 const saved = async (job) => { const stand = Math.max(changedAt(state.data), innerAt(state.data)); if (await job()) await setLocal({ sicherung: Date.now(), stand }); };
 $("backup").onclick = (e) => run(e.target, () => saved(() => hand("Artemis-Sicherung", state.data)));
+// Sicherungen auf dem Gerät selbst: schnell gemacht und schnell zurückgeholt
+const keepSafe = async (warum) => { const l = await changeSaves((x) => [...x, { id: id(), at: Date.now(), warum, daten: state.data }]); await setLocal({ sicherungAt: Date.now() }); if (current() === "settings") await savesView(); return l.length; };
+async function savesView() {
+    const l = await loadSaves(); $("saves").replaceChildren(...l.slice().reverse().map((s) => {
+        const d = s.daten, i = el("div", "item"), a = el("div", "acts"), back = el("button", "", "Zurückspielen"), off = el("button", "", "Löschen"); back.type = off.type = "button";
+        back.onclick = () => { if (confirm("Diesen Stand zurückspielen? Gelöschtes und Geändertes kommt zurück, Neues bleibt. Der jetzige Stand wird vorher gesichert.")) run(back, async () => { await changeSaves((x) => [...x, { id: id(), at: Date.now(), warum: "Vor dem Zurückspielen", daten: state.data }]); const n = revive(state.data, d); soulDirty = false; await save(); applyLook(); redraw(); await savesView(); toast(n ? `Zurückgespielt, ${n === 1 ? "ein Eintrag" : n + " Einträge"} wiederhergestellt` : "Zurückgespielt"); }); };
+        off.onclick = () => { if (confirm("Diese Sicherung löschen?")) run(off, async () => { await changeSaves((x) => x.filter((y) => y.id !== s.id)); await savesView(); }); };
+        a.append(back, off); i.append(el("p", "", new Date(s.at).toLocaleString("de-DE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })), el("small", "", `${s.warum}. ${d.erinnerungen.length} Erinnerungen, ${d.gedanken.length} Gedanken, ${(d.eigene || []).length} eigene Symbole`), a); return i;
+    })); if (!l.length) $("saves").append(el("p", "hint", "Noch keine Sicherung auf diesem Gerät."));
+}
+$("saveHere").onclick = (e) => run(e.currentTarget, async () => { await keepSafe("Von Hand gesichert"); toast("Auf diesem Gerät gesichert"); });
+$("savesBox").ontoggle = () => { if ($("savesBox").open) run(null, savesView); };
 // Fragt nach dem Passwort und schließt erst, wenn job(passwort) geklappt hat
 function word(title, text, go, job) {
     $("safeTitle").textContent = title; $("safeText").textContent = text; $("safeGo").textContent = go; $("safeError").textContent = ""; $("safeWord").value = ""; $("safe").showModal();

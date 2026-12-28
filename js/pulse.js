@@ -3,9 +3,9 @@
 const SHARP = 1.5;
 export const PULSE = {
     kraft: { sanft: "Sanft", normal: "Normal", stark: "Stark", extrem: "Extrem" }, dicke: { fein: "Fein", normal: "Normal", kraeftig: "Kräftig" }, farbart: { bunt: "Bunt", eine: "Eine Farbe", verlauf: "Verlauf", laut: "Nach Lautstärke" },
-    drehen: { aus: "Aus", langsam: "Langsam", ruck: "Ruck beim Schlag" }, rand: { linien: "Linien", wellen: "Gefüllte Wellen", balken: "Balken", aus: "Nichts" }
+    drehen: { aus: "Aus", langsam: "Langsam", ruck: "Ruck beim Schlag" }, rand: { linien: "Linien", wellen: "Gefüllte Wellen", balken: "Balken", stadt: "Neonstadt", aus: "Nichts" }
 };
-export const RINGS = { strahlen: "Strahlen", spitzen: "Spitzen", perlen: "Perlen", bluete: "Blüte", welle: "Fließende Welle", boegen: "Bögen", staub: "Sternenstaub", sonne: "Sonnenkranz" };
+export const RINGS = { strahlen: "Strahlen", spitzen: "Spitzen", perlen: "Perlen", bluete: "Blüte", welle: "Fließende Welle", boegen: "Bögen", staub: "Sternenstaub", sonne: "Sonnenkranz", hochhaus: "Neonstadt", bloecke: "Blockring", bruch: "Bruchwelle" };
 export const EVERY = [[0, "Nur mit neuem Lied"], [30, "30 Sek."], [60, "1 Min."], [180, "3 Min."], [300, "5 Min."]];
 export const SETS = { neon: ["Neon", "#FF2D95", "#B026FF", "#2D7DFF", "#00F5D4"], feuer: ["Feuer", "#FF3B1F", "#FF7A00", "#FFB300", "#FFE066"], ozean: ["Ozean", "#00E5FF", "#1E90FF", "#3D5AFE", "#1DE9B6"], wald: ["Wald", "#A3E635", "#22C55E", "#0EA47A", "#FDE047"], sonne: ["Sonnenuntergang", "#FF5E7E", "#FF9A56", "#9B5DE5", "#FFD166"], eis: ["Eis", "#E0F7FF", "#9BE1FF", "#5AB8FF", "#C9D6FF"], gold: ["Gold", "#FFD700", "#FFB627", "#C98A1B", "#FFF1B8"], regenbogen: ["Regenbogen", "#FF3B5C", "#FFD23F", "#2FD66F", "#3D8BFF"] };
 export const four = (x) => (Array.isArray(x) && x.length === 4 && x.every((f) => /^#[0-9a-f]{6}$/i.test(f)) ? x.map((f) => f.toUpperCase()) : []);
@@ -101,6 +101,36 @@ function circle(g, t, m, n, dt) {
             g.strokeStyle = m.farbart === "verlauf" ? t.verlauf : m.farbart === "laut" ? t.stufen[Math.round(e * 5)] : F[j % 4]; g.globalAlpha = 1 - j * 0.09;
             g.beginPath(); g.moveTo(Math.cos(-hw) * r, Math.sin(-hw) * r); g.arc(0, 0, r, -hw, hw); g.moveTo(Math.cos(Math.PI - hw) * r, Math.sin(Math.PI - hw) * r); g.arc(0, 0, r, Math.PI - hw, Math.PI + hw); g.stroke();
         }
+    } else if (form === "hochhaus") {
+        // Neonstadt rund um den Kreis: Häuser wachsen mit der Musik, die Fenster in einem einzigen Pfad
+        var hz = n > 24 ? 32 : 24, hb = Math.min(R * Math.PI / hz * 0.92, 11 * dick + 4), fenster = [], haus = function(w, r1, r2, b1, b2) { var s = Math.sin(w), c = Math.cos(w), q = function(r, b) { return [s * r + c * b, -c * r + s * b]; }; return [q(r1, b1), q(r2, b1), q(r2, b2), q(r1, b2)]; };
+        var eck = function(e) { g.moveTo(e[0][0], e[0][1]); g.lineTo(e[1][0], e[1][1]); g.lineTo(e[2][0], e[2][1]); g.lineTo(e[3][0], e[3][1]); g.closePath(); };
+        g.lineJoin = "miter"; g.lineWidth = 2.2 * dick;
+        rund(hz, function(w, v) { var i = Math.round(w / T * hz), l = 10 + (L - 4) * v * (0.7 + 0.3 * (i * 7 % 5) / 4); eck(haus(w, R - 2, R + l, -hb, hb)); for (j = 0; 9 + j * 9 < l; j++) for (var s = -1; s < 2; s += 2) if ((i * 5 + j * 3 + s) % 4) fenster.push(haus(w, R + 3 + j * 9, R + 7 + j * 9, s * hb * 0.45 - 1.6, s * hb * 0.45 + 1.6)); }, function() { g.globalAlpha = 0.2; g.fill(); g.globalAlpha = 1; g.stroke(); });
+        g.fillStyle = F[3]; g.beginPath(); fenster.forEach(eck); g.fill();
+    } else if (form === "bloecke") {
+        var bg = (L + 10) / 6, bw = 0.36 * T / n;
+        for (j = 0; j < 6; j++) {
+            g.fillStyle = m.farbart === "verlauf" ? t.verlauf : m.farbart === "laut" ? t.stufen[j] : F[j < 2 ? 2 : j < 4 ? 1 : 0]; g.beginPath();
+            for (k = 0; k < n; k++) { var wk = k / n * T; if (j && at(wk) * 6.3 <= j) continue; var ri = R + 2 + j * bg, ra = ri + bg * 0.72; g.moveTo(X(ri, wk - bw), Y(ri, wk - bw)); g.lineTo(X(ra, wk - bw), Y(ra, wk - bw)); g.lineTo(X(ra, wk + bw), Y(ra, wk + bw)); g.lineTo(X(ri, wk + bw), Y(ri, wk + bw)); g.closePath(); }
+            g.fill();
+        }
+    } else if (form === "bruch") {
+        var bz = n > 24 ? 72 : 48; g.lineJoin = "miter"; g.lineWidth = 3 * dick; var weit = 3 + 4 * t.bass;
+        // Dreimal derselbe Strich, zwei davon versetzt.
+        [[-weit, F[2], 0.8], [weit, F[0], 0.8], [0, "#F5F5F4", 1]].forEach(function(s) { g.save(); g.setTransform(sharp, 0, 0, sharp, (260 + s[0]) * sharp, 260 * sharp); g.rotate(t.dreh); g.globalAlpha = s[2]; g.strokeStyle = s[1]; g.beginPath(); for (var q = 0; q <= bz; q++) { var w = q / bz * T, r = R + 5 + L * at(w) * (q % 2 ? 1 : 0.3); if (q) g.lineTo(X(r, w), Y(r, w)); else g.moveTo(X(r, w), Y(r, w)); if (q < bz) g.lineTo(X(r, w + T / bz), Y(r, w + T / bz)); } g.stroke(); g.restore(); });
+    } else if (form === "welle") {
+        var punkte = n > 24 ? 192 : 120, kurve = function(s) { g.beginPath(); for (var q = 0; q < punkte; q++) { var w = q / punkte * T, r = R + 5 + L * s * at(w) * (0.72 + 0.28 * Math.cos(w * 24)); if (q) g.lineTo(X(r, w), Y(r, w)); else g.moveTo(X(r, w), Y(r, w)); } g.closePath(); };
+        g.fillStyle = g.strokeStyle = m.farbart === "laut" ? t.stufen[Math.max(0, Math.min(5, Math.round(t.bass * 5)))] : m.farbart === "eine" ? F[0] : t.verlauf;
+        [[1, 0.22], [0.6, 0.32]].forEach(function(s) { kurve(s[0]); g.moveTo(R, 0); g.arc(0, 0, R, 0, T); g.globalAlpha = s[1]; g.fill("evenodd"); });
+        g.globalAlpha = 1; g.lineWidth = 3 * dick; kurve(1); g.stroke();
+    } else if (form === "boegen") {
+        g.lineWidth = Math.min(7 * dick, L / 6 * 0.8);
+        for (j = 0; j < 6; j++) {
+            var e = Math.pow(((t.ist[j * 4] || 0) + (t.ist[j * 4 + 2] || 0)) / 2, hoch), hw = 0.05 + e * 1.42, r = R + 5 + j * L / 6;
+            g.strokeStyle = m.farbart === "verlauf" ? t.verlauf : m.farbart === "laut" ? t.stufen[Math.round(e * 5)] : F[j % 4]; g.globalAlpha = 1 - j * 0.09;
+            g.beginPath(); g.moveTo(Math.cos(-hw) * r, Math.sin(-hw) * r); g.arc(0, 0, r, -hw, hw); g.moveTo(Math.cos(Math.PI - hw) * r, Math.sin(Math.PI - hw) * r); g.arc(0, 0, r, Math.PI - hw, Math.PI + hw); g.stroke();
+        }
     } else {
         // Sternenstaub: feste Teilchen, die langsam nach außen wandern; der Ausschlag bestimmt, wie weit
         if (!t.staub) t.staub = Array.from({ length: 320 }, function() { return [Math.random() * T, Math.random(), 2 + Math.random() * 2.4]; });
@@ -120,16 +150,24 @@ function circle(g, t, m, n, dt) {
 function below(h, t, m, W, H, viel, dt) {
     var k, x, dick = { fein: 0.6, normal: 1, kraeftig: 1.6 }[m.dicke], kraft = { sanft: 0.6, normal: 0.8, stark: 1, extrem: 1 }[m.kraft];
     h.globalAlpha = 1; h.clearRect(0, 0, W, H);
-    if (m.linien === "aus" || !W) return;
+    if (m.rand === "aus" || !W) return;
     var farbe = function(i, v) { return m.farbart === "laut" ? t.stufen[Math.max(0, Math.min(5, Math.round(v * 5)))] : t.farbe[i % 4]; };
-    if (m.linien === "balken") {
+    if (m.rand === "balken") {
         var zahl = viel ? 48 : 24, breit = W / zahl, topf = new Map();
         for (k = 0; k < zahl; k++) { var v = t.ist[Math.min(23, Math.floor(Math.abs(k + 0.5 - zahl / 2) * 48 / zahl))] || 0, f = farbe(Math.floor(k / zahl * 8), v); if (!topf.has(f)) topf.set(f, []); topf.get(f).push([k, v]); }
         h.globalAlpha = 0.85;
         topf.forEach(function(liste, f) { h.fillStyle = f; h.beginPath(); liste.forEach(function(e) { var b = breit * Math.min(0.85, 0.55 * dick), y = 4 + H * 0.62 * e[1] * kraft; h.rect(e[0] * breit + (breit - b) / 2, H - y, b, y); }); h.fill(); });
         h.globalAlpha = 1; return;
     }
-    var mittel = function(a, b) { var s = 0; for (var q = a; q < b; q++) s += t.ist[q] || 0; return s / (b - a); }, stark = [t.bass, mittel(8, 16), mittel(16, 24)], voll = m.linien === "wellen";
+    if (m.rand === "stadt") {
+        var hn = viel ? 32 : 20, hw = W / hn, reihen = new Map(), licht = [], boden = H - 3;
+        for (k = 0; k < hn; k++) { var hv = t.ist[Math.min(23, Math.floor(Math.abs(k + 0.5 - hn / 2) * 48 / hn))] || 0, hf = farbe(k, hv); if (!reihen.has(hf)) reihen.set(hf, []); reihen.get(hf).push([k * hw + hw * 0.1, 10 + H * 0.5 * hv * kraft * (0.7 + 0.3 * (k * 7 % 5) / 4), k]); }
+        h.lineWidth = 2.2 * dick;
+        reihen.forEach(function(liste, f) { h.fillStyle = h.strokeStyle = f; h.beginPath(); liste.forEach(function(e) { var b = hw * 0.8, y = boden - e[1]; h.moveTo(e[0], boden); h.lineTo(e[0], y + 6); h.lineTo(e[0] + b * 0.28, y); h.lineTo(e[0] + b, y); h.lineTo(e[0] + b, boden); for (var q = 0; 14 + q * 13 < e[1]; q++) for (var s = 0; s < 2; s++) if ((e[2] * 5 + q * 3 + s * 7) % 4) licht.push([e[0] + b * (0.24 + s * 0.34), boden - 12 - q * 13, b * 0.18]); }); h.globalAlpha = 0.14; h.fill(); h.globalAlpha = 0.95; h.stroke(); });
+        h.fillStyle = t.farbe[3]; h.beginPath(); licht.forEach(function(e) { h.rect(e[0], e[1], e[2], 5); }); h.fill();
+        h.fillStyle = t.farbe[2]; h.fillRect(0, boden, W, 3); h.globalAlpha = 1; return;
+    }
+    var mittel = function(a, b) { var s = 0; for (var q = a; q < b; q++) s += t.ist[q] || 0; return s / (b - a); }, stark = [t.bass, mittel(8, 16), mittel(16, 24)], voll = m.rand === "wellen";
     t.phase += dt * (0.8 + 2.2 * t.bass); h.lineWidth = 3 * dick;
     for (k = 0; k < (viel ? 3 : 2); k++) {
         h.fillStyle = h.strokeStyle = farbe(k, stark[k]); h.globalAlpha = 0.85 - k * 0.2; h.beginPath();

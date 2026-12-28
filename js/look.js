@@ -1,4 +1,5 @@
 // Das Aussehen: Schriften, bewegte Zeichen und fertige Vorlagen für Artemis
+import { UNTEN } from "./styles.js";
 export const FONTS = { "poiret-one": "Poiret", "josefin-sans": "Josefin", raleway: "Raleway", quicksand: "Quicksand", figtree: "Figtree", comfortaa: "Comfortaa", orbitron: "Orbitron", audiowide: "Audiowide", cinzel: "Cinzel", megrim: "Megrim" };
 export const SYMBOLS = { punkt: "Leuchtpunkt", buchstabe: "Buchstabe", herzschlag: "Herzschlag", puls: "Pulswellen", umlauf: "Umlaufbahn", funke: "Funke", mond: "Mond", stern: "Stern", logo: "Stimme", balken: "Balken", musik: "Wiedergabe", note: "Note", mikrofon: "Mikrofon", gespraech: "Gespräch", auge: "Auge", herz: "Herz", spiegel: "Spiegel", uhr: "Uhr", regler: "Regler", maske: "Maske", smiley: "Lächeln", blitz: "Blitz", diamant: "Diamant", ohne: "Nur Ring" };
 // Alles auf einmal: Schrift, Größen, Zeichen, Farbe, Hintergrund, Tempo und welche großen Symbole vorkommen
@@ -75,7 +76,9 @@ const RING = {
     tusche: { a: [[W, 0.14, W, wide(1.35, 0, 1.7), 1], ["none", 1, W, wide(0.6, 0, 0.6), 0.7, "0.9 0.6"]], b: [["none", 1, W, wide(1, 3, 4), 0.14]] },
     skizze: { a: [[C, 0.18, C, wide(0.6, 0, 0.9), 1, "0 0", "9 .5 4 .4"], ["none", 1, C, wide(0.4, 0, 0.6), 0.75, "0.8 -0.6", "6 .6 11 .4"]], b: [[C, 0.18, C, wide(0.6, 0, 0.9), 1, "-0.5 0.5", "7 .5 12 .4"], ["none", 1, C, wide(0.4, 0, 0.6), 0.75, "0.5 0.9", "10 .6 5 .4"]] },
     punkte: { a: [[C, 0.12, C, wide(0.75, 0, 1.15), 1, "0 0", ".01 2.1"]], b: [[C, 0.12, C, wide(0.75, 0, 1.15), 1, "0 0", ".01 2.1", 1.05]] },
-    gravur: { a: [["M", 1, C, wide(0.7, 0, 0.7), 1]], b: [["M", 1, C, wide(0.7, 0, 0.7), 1], ["N", 1, "none", wide(1, 0, 0), 1]] }
+    gravur: { a: [["M", 1, C, wide(0.7, 0, 0.7), 1]], b: [["M", 1, C, wide(0.7, 0, 0.7), 1], ["N", 1, "none", wide(1, 0, 0), 1]] },
+    cyber: { a: [[C, 0.25, C, wide(1.05, 0, 1), 1]], b: [["none", 1, "#35EBFF", wide(1.05, 0, 1.2), 0.75, "-0.9 0"], ["none", 1, "#FF2E93", wide(1.05, 0, 1.2), 0.75, "0.9 0"]] },
+    anime: { a: [["#000", 1, "#000", wide(1.2, 1.4, 1.6), 1], [C, 0.85, C, wide(1.2, 0, 1), 1]], b: [[C, 0.35, C, wide(1.2, 0, 1.2), 0.45]] }
 };
 const GOLD = ["#FFF1B8", "#FFD166", "#D99A2B", "#FFE08A", "#C98A1B", "#FFEFB0"], NORTH = ["#5EF0C8", "#4CC9F0", "#7B8CFF", "#C77DFF", "#FF8AC4"], NORTH2 = ["#C77DFF", "#FF8AC4", "#5EF0C8", "#4CC9F0", "#7B8CFF"], PANES = ["#8AB4F8", "#FF8EC6", "#FDD663", "#78D9C6", "#C5A3F5"];
 let count = 0;
@@ -94,7 +97,7 @@ export function inStyle(raw, stil) {
         const rest = a.replace(/ (?:fill|stroke|stroke-width|stroke-linecap|stroke-linejoin)="[^"]*"/g, ""), line = dash && !/stroke-dasharray/.test(rest) ? ` stroke-dasharray="${dash.split(" ").map((x) => (x * unit).toFixed(2)).join(" ")}"${shift ? ` stroke-dashoffset="${(shift * unit).toFixed(2)}"` : ""}` : "";
         return `<${e}${rest} fill="${area ? paint(fill) : "none"}" fill-opacity="${deep}" stroke="${paint(stroke)}" stroke-width="${(width(area ? 0 : old) * unit * thick).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"${line}${end}>`;
     })}</g>`).join("")}</g></g>`;
-    return `<defs>${defs}</defs><g class="rz rz-${stil} lebt">${["neon", "tusche", "linien"].includes(stil) ? layer("b") + layer("a") : layer("a") + layer("b")}</g>`;
+    return `<defs>${defs}</defs><g class="rz rz-${stil} lebt">${UNTEN.includes(stil) ? layer("b") + layer("a") : layer("a") + layer("b")}</g>`;
 }
 // doing: "" bereit, "hoert", "spricht" oder "denkt". Dann zeigt der Ring das statt des Zeichens.
 export function symbol(box, kind, name, fontKey, doing = "", stil = "klassisch") {
@@ -113,7 +116,9 @@ const STAY = 10 * 60000;
 export class Pictures {
     // cfg() gibt { passend, mix, ohne }, around() Wetter und Laune, changed() meldet ein neues Bild
     constructor(cfg, around, changed) { Object.assign(this, { cfg, around, changed, id: "", until: 0, sign: "", lib: null }); }
-    async load() { if (!this.lib) this.lib = await import("./motifs.js"); return this.lib; }
+    async load() { if (!this.lib) { this.lib = await import("./motifs.js"); this.mine(this.lib); } return this.lib; }
+    // Trägt die selbst erfundenen Symbole ein
+    mine() {}
     // Der Anlass von jetzt: Uhrzeit, Jahreszeit, Wetter und Laune
     get occasion() { const x = this.around(); return this.lib.occasion(new Date(), x.weather, x.gut); }
     next() {
@@ -122,7 +127,7 @@ export class Pictures {
     }
     // Ein bestimmtes Motiv zeigen, etwa auf Wunsch
     pin(id) { this.id = id; this.until = Date.now() + STAY; this.sign = JSON.stringify(this.cfg()); this.changed(); }
-    get now() { if (Date.now() > this.until || this.sign !== JSON.stringify(this.cfg())) this.next(); return this.id; }
+    get now() { if (Date.now() > this.until || (this.id && !this.lib.MOTIFS[this.id]) || this.sign !== JSON.stringify(this.cfg())) this.next(); return this.id; }
     // Malt in box. Beim ersten Mal wird die Sammlung geladen, danach meldet changed() sich.
     paint(box) {
         if (!this.lib) { this.load().then(() => this.changed()).catch((e) => console.error(e)); return false; }

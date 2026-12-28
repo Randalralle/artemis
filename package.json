@@ -1,6 +1,6 @@
 {
   "name": "artemis",
-  "version": "0.27.1",
+  "version": "0.28.0",
   "description": "Eine KI mit Seele und Gedächtnis als Web-App",
   "private": true,
   "type": "module",

@@ -1,4 +1,5 @@
 // Die Einstellungen des Seelenbilds. Fast alles lässt sich selbst wählen, dem Zufall überlassen oder Artemis.
+import { EYE, eyePreview } from "./auge.js";
 import { clockSvg } from "./clocks.js";
 import { AMOUNT, amount, OPEN, told } from "./choice.js";
 import { growSvg } from "./grow.js";
@@ -10,13 +11,15 @@ const SOUL = "Artemis entscheidet", SAMPLE = Array.from({ length: 24 }, (_, i) =
 const DRAWN = Object.keys(FACES).filter((k) => !DIGITAL.includes(k));
 // [Überschrift, was „Ansehen“ zeigt, Felder]. Feld: [Art, Name, Text, Werte, Hinweis]
 const GROUPS = [
-    ["Gedanken und Leben", "gedanke", [["an", "gedanken", "Eigene Gedanken zeigen"], ["wahl", "gedankeSek", "Text erlischt nach", CHOICE.gedankeSek], ["an", "leben", "Eigenes Leben zeigen", null, "Die große Frage, Vermutungen und der Monatsrückblick. Gemeinsame Momente erscheinen nur, wenn du es im Innenleben erlaubst."], ["wahl", "spruchMin", "Sprüche zeigen", CHOICE.spruchMin]]],
+    ["Gedanken und Leben", "gedanke", [["an", "gedanken", "Eigene Gedanken zeigen"], ["wahl", "gedankeSek", "Text erlischt nach", CHOICE.gedankeSek], ["an", "leben", "Eigenes Leben zeigen", null, "Die große Frage, Vermutungen und der Monatsrückblick. Gemeinsame Momente erscheinen nur, wenn du es im Innenleben erlaubst."], ["wahl", "spruchMin", "Sprüche zeigen", CHOICE.spruchMin], ["an", "decode", "Texte entschlüsseln sich", null, "Vorn steht schon der Satz, dahinter flackern noch Zeichen, wie im Film."]]],
     ["Symbole", "zeichen", [["liste", "stile", "Zeichenstil", STILE], ["wahl", "bewegung", "Symbole bewegen", Object.entries(MOVE)], ["gern", "gern", "Lieblingsarten"], ["wahl", "zeichenMin", "Sein eigenes Zeichen zeigen", CHOICE.zeichenMin], ["wahl", "wechsel", "Symbole und wachsendes Bild bleiben", CHOICE.wechsel]]],
     ["Wachsendes Bild", "wachsen", [["an", "wachsen", "Wachsendes Bild zeigen"], ["liste", "wuchsStile", "Zeichenstil", STILE]]],
     ["Uhr", "uhr", [["wahl", "uhr", "Uhr einblenden", CHOICE.uhr], ["wahl", "uhrSek", "Uhr bleibt", CHOICE.uhrSek], ["liste", "uhren", "Welche Uhren", FACES], ["an", "sekunden", "Sekundenzeiger"], ["liste", "uhrStile", "Zeichenstil der Uhren", STILE], ["wahl", "uhrMuster", "Muster hinter der Uhr", [["", "Wie sonst auch"], ...Object.entries(PATTERNS)]]]],
+    ["Auge", "", [["schau"], ["awahl", "modus", "Artemis zeigt sich als Auge", EYE.modus, "Es schwebt, schaut umher und blinzelt. Seine Linien werden zum nächsten Bild."], ["awahl", "art", "Aussehen", EYE.art], ["awahl", "groesse", "Größe", EYE.groesse], ["awahl", "sekunden", "Bleibt zwischen den Bildern", EYE.sekunden], ["awahl", "tempo", "Schweben", EYE.tempo], ["aan", "musik", "Im Musikbild in der Mitte"], ["aan", "funke", "Jagt ab und zu einem Lichtfunken nach"], ["aan", "spar", "Sparsamer zeichnen", null, "Schont den Akku."]]],
     ["Hintergrund", "", [["wahl", "farben", "Hintergrundfarben", Object.entries(BACKDROP)], ["liste", "muster", "Muster", PATTERNS]]],
     ["Musikbild", "musik", [["an", "musikbild", "Zeigen, solange Musik läuft"], ["probe"], ["liste", "formen", "Form", RINGS], ["mwahl", "wechsel", "Neue Form", EVERY], ["mwahl", "kraft", "Ausschlag", Object.entries(PULSE.kraft)], ["mwahl", "dicke", "Dicke", Object.entries(PULSE.dicke)], ["mwahl", "farbart", "Farben verteilen", Object.entries(PULSE.farbart)], ["bunt"], ["mwahl", "drehen", "Drehen", Object.entries(PULSE.drehen)], ["man", "ringe", "Ringe beim Schlag"], ["mwahl", "rand", "Unten am Rand", Object.entries(PULSE.rand)]]]
 ];
+const EYES = { modus: "augeModus", art: "augeArt", groesse: "augeGroesse", tempo: "augeTempo" };
 const MUSIC = new Set(["formen", "kraft", "dicke", "farbart", "drehen", "rand"]);
 
 export class StageForm {
@@ -34,6 +37,9 @@ export class StageForm {
     }
     field(type, key, text, list, hint) {
         const { el } = this, lab = (t, e, cls) => { const l = el("label", cls, t); l.append(e); return l; }, pick = (name, l) => { const s = el("select"); s.name = name; s.append(...l.map(([v, n]) => new Option(n, v))); return s; }, note = () => { const n = el("small", "wahltext"); n.dataset.fuer = key; return n; };
+        if (type === "schau") { const b = el("div", "augenprobe"), c = el("canvas"); c.width = c.height = 420; c.setAttribute("aria-hidden", "true"); b.append(c); this.eye = c; return [b]; }
+        if (type === "aan") { const i = el("input"); i.type = "checkbox"; i.name = "a_" + key; return [lab(text, i, "switch"), ...(hint ? [el("p", "hint", hint)] : [])]; }
+        if (type === "awahl") { const o = EYES[key], l = lab(text, pick("a_" + key, o ? [...list, ["seele", SOUL]] : list)); if (o) { const n = el("small", "wahltext"); n.dataset.fuer = o; l.append(n); } return [l, ...(hint ? [el("p", "hint", hint)] : [])]; }
         if (type === "an" || type === "man") { const i = el("input"); i.type = "checkbox"; i.name = type === "man" ? "m_" + key : key; return [lab(text, i, "switch"), ...(hint ? [el("p", "hint", hint)] : [])]; }
         if (type === "wahl" || type === "mwahl") { const k = OPEN[key] && (type === "wahl" || MUSIC.has(key)), l = lab(text, pick(type === "mwahl" ? "m_" + key : key, k ? [...list, ["seele", SOUL]] : list)); if (k) l.append(note()); return [l]; }
         if (type === "gern") { const l = lab(text, pick("w_gern", [["", "Wie bei den großen Symbolen eingestellt"], ["seele", SOUL]])); l.append(note()); const n = lab("Wie viele", pick("n_gern", Object.entries(AMOUNT))); return [l, n]; }
@@ -54,7 +60,8 @@ export class StageForm {
     // Artemis entscheiden lassen oder die Wahl zurücknehmen
     free(k, on) { const l = this.cfg().frei.filter((x) => x !== k); return on ? [...l, k] : l; }
     changed(t) {
-        const [, pre, name] = /^(?:([wnmf])_)?(\w+)$/.exec(t.name) || []; if (!name) return; const c = this.cfg(), key = pre === "f" ? "" : name;
+        const [, pre, name] = /^(?:([wnmfa])_)?(\w+)$/.exec(t.name) || []; if (!name) return; const c = this.cfg(), key = pre === "f" ? "" : name;
+        if (pre === "a") { const o = EYES[key], frei = o ? this.free(o, t.value === "seele") : c.frei, v = t.type === "checkbox" ? t.checked : ["groesse", "sekunden"].includes(key) ? Number(t.value) : t.value; return this.save({ frei, ...(t.value === "seele" ? {} : { auge: { ...c.auge, [key]: v } }) }); }
         if (pre === "n") return this.save({ menge: { ...c.menge, [key]: t.value } });
         if (pre === "f") return this.music({ farben: [...this.four.children].map((x) => x.value.toUpperCase()) });
         if (pre === "w") {
@@ -80,6 +87,7 @@ export class StageForm {
     view() {
         const c = this.cfg(), f = this.form.elements, w = this.wahl(), hide = (name, on) => { const e = f[name]; e.closest("label").hidden = on; };
         for (const g of GROUPS) for (const [type, key] of g[2]) {
+            if (type === "aan") { f["a_" + key].checked = c.auge[key]; continue; } if (type === "awahl") { f["a_" + key].value = EYES[key] && c.frei.includes(EYES[key]) ? "seele" : c.auge[key]; continue; }
             const free = c.frei.includes(key), from = type[0] === "m" ? c.musik : c;
             if (type === "an" || type === "man") f[type === "man" ? "m_" + key : key].checked = from[key];
             else if (type === "wahl" || type === "mwahl") f[type === "mwahl" ? "m_" + key : key].value = free && (type === "wahl" || MUSIC.has(key)) ? "seele" : from[key];
@@ -92,6 +100,8 @@ export class StageForm {
         const mf = c.frei.includes("musikFarben"), own = c.musik.farben; f.w_musikFarben.value = mf ? "seele" : own.length ? "eigen" : ""; this.sets.hidden = this.four.hidden = mf || !own.length;
         for (const b of this.sets.children) b.setAttribute("aria-pressed", same(SETS[b.dataset.wert].slice(1), own)); own.forEach((x, i) => { f["f_" + i].value = x.toLowerCase(); });
         for (const n of this.form.querySelectorAll(".wahltext")) { const k = n.dataset.fuer; n.hidden = !c.frei.includes(k); n.textContent = n.hidden ? "" : told(c, w, k); }
+        const off = c.auge.modus === "aus" && !c.frei.includes("augeModus"); for (const k of ["art", "groesse", "sekunden", "tempo", "musik", "funke", "spar"]) hide("a_" + k, off || (k === "sekunden" && f.a_modus.value === "immer"));
+        if (this.eye.closest("details").open) { if (!this.look) this.look = eyePreview(this.eye, () => ({ c: this.now().auge, colors: this.tones() }), this.still); this.look(); }
         hide("uhrSek", !(c.uhr > 0) || c.frei.includes("uhr")); hide("uhrMuster", c.uhr < 0); hide("gedankeSek", !c.gedanken && !c.leben && !c.spruchMin); hide("m_wechsel", c.musik.formen.length === 1 && !c.frei.includes("formen"));
         this.form.querySelector("#patternHint").hidden = c.farben !== "aus";
         if (this.probe[0].closest("details").open) { if (!this.pulse) this.pulse = new Pulse(...this.probe, () => { const m = this.now().musik; return { cfg: m, colors: this.colors(m), song: "Probe" + Math.floor(Date.now() / 8000), on: Boolean(this.probe[0].offsetParent) }; }, this.still); this.pulse.once(); }

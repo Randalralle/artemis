@@ -1,7 +1,8 @@
 // Das wachsende Bild: Jedes gelernte Thema ist ein Ast, Stern oder Blatt, Vertieftes wird größer, geschaffte Vorhaben blühen.
-import { ART, STILE, lagen, stilisiert } from "./styles.js";
+import { COL } from "./palette.js";
+import { ART, BEIDE, STILE, lagen, stilisiert } from "./styles.js";
 export const FORMS = { baum: "Baum", sternbild: "Sternbild", blume: "Blüte", galaxie: "Galaxie", kristall: "Eiskristall", ringe: "Jahresringe" };
-const c = { gelb: "#FDD663" }, col = ["#78D9C6", "#8AB4F8", "#C5A3F5", "#F28BB8"];
+const c = { gelb: COL.gelb }, col = [COL.tuerkis, "var(--p-blau)", COL.flieder, COL.rosa];
 
 // items: [{ id, depth }] in der Reihenfolge des Lernens. Der Text enthält nur Zahlen und feste Farben.
 // wie: "" bewegt in Lagen, "kachel" als ein stehendes Bild, "fern" ebenso mit weniger Einzelheiten
@@ -82,7 +83,7 @@ export function growSvg(form, items, won, stil = "klassisch", wie = "") {
         const top = form === "baum" ? Math.max(0, Math.floor(Math.min(290, ...ends.map(x => x[1] - 42)))) : 0, kopf = `viewBox="0 ${top} 400 ${400 - top}" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
         // Das Feld ist hier 400 statt 200 breit: Verlauf und Drehpunkt mitnehmen
         const gross = (t) => t.replace(/rotate\((-?[\d.]+) 100 100\)/g, (_, w) => `rotate(${w / 2} 200 200)`).replace(/ (x1|y1|x2|y2)="(\d+)"/g, (_, k, n) => ` ${k}="${n * 2}"`), mal = (lage) => { const s = stilisiert(stil, lay.join(""), lage); return gross(s.defs + s.svg); };
-        if (wie) return `<svg ${kopf}>${neu ? (stil === "neon" && !fern ? mal(2) : "") + mal(1) : lay.join("")}</svg>`;
+        if (wie) return `<svg ${kopf}>${neu ? (BEIDE.includes(stil) && !fern ? mal(2) : "") + mal(1) : lay.join("")}</svg>`;
         if (!neu) return `<div class="wachs w-${form}">${lay.map(x => `<svg ${kopf}>${x}</svg>`).join("")}</div>`;
         // Die leere Zeichnung vorn hält den Platz frei
         const auf = ART[stil].auf[0];

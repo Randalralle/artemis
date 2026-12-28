@@ -1,16 +1,16 @@
 // Bewegte Muster für den Hintergrund, wie im Seelenbild des Spiegels. Jeder Same ergibt ein anderes Bild.
 export const PATTERNS = { wellen: "Wellen", aurora: "Polarlicht", linien: "Linien", kreise: "Kreise", sterne: "Sterne", glut: "Glut", schnee: "Schnee", regen: "Regen", leer: "Ohne Muster" };
 export const PREVIEW = {
-    wellen: '<path d="M0 30Q10 18 20 30T40 30T60 30V40H0Z" fill="var(--accent)" opacity=".7"/><path d="M0 34Q10 26 20 34T40 34T60 34V40H0Z" fill="#F28BB8" opacity=".7"/>',
-    aurora: '<ellipse cx="18" cy="16" rx="17" ry="12" fill="#78D9C6" opacity=".45"/><ellipse cx="40" cy="24" rx="18" ry="12" fill="#C5A3F5" opacity=".45"/>',
+    wellen: '<path d="M0 30Q10 18 20 30T40 30T60 30V40H0Z" fill="var(--accent)" opacity=".7"/><path d="M0 34Q10 26 20 34T40 34T60 34V40H0Z" fill="var(--p-rosa)" opacity=".7"/>',
+    aurora: '<ellipse cx="18" cy="16" rx="17" ry="12" fill="var(--p-tuerkis)" opacity=".45"/><ellipse cx="40" cy="24" rx="18" ry="12" fill="var(--p-flieder)" opacity=".45"/>',
     linien: '<path d="M4 34 56 12M2 14 58 26M10 38 50 4" stroke="var(--accent)" stroke-width="1.6"/>',
-    kreise: '<g stroke="#C5A3F5" stroke-width="1.6"><circle cx="30" cy="20" r="5"/><circle cx="30" cy="20" r="11"/><circle cx="30" cy="20" r="17"/></g>',
-    sterne: '<g fill="#FDD663"><circle cx="10" cy="10" r="2"/><circle cx="26" cy="26" r="1.5"/><circle cx="38" cy="9" r="2.4"/><circle cx="50" cy="28" r="1.8"/><circle cx="16" cy="33" r="1.4"/></g>',
+    kreise: '<g stroke="var(--p-flieder)" stroke-width="1.6"><circle cx="30" cy="20" r="5"/><circle cx="30" cy="20" r="11"/><circle cx="30" cy="20" r="17"/></g>',
+    sterne: '<g fill="var(--p-gelb)"><circle cx="10" cy="10" r="2"/><circle cx="26" cy="26" r="1.5"/><circle cx="38" cy="9" r="2.4"/><circle cx="50" cy="28" r="1.8"/><circle cx="16" cy="33" r="1.4"/></g>',
     glut: '<g fill="#F2A65A"><circle cx="12" cy="32" r="3"/><circle cx="24" cy="20" r="2.2"/><circle cx="37" cy="30" r="2.6"/><circle cx="47" cy="12" r="1.8"/><circle cx="31" cy="7" r="1.4"/></g>',
     schnee: '<g fill="#F5F5F4"><circle cx="9" cy="8" r="2.4"/><circle cx="22" cy="22" r="1.8"/><circle cx="35" cy="10" r="2.2"/><circle cx="48" cy="25" r="2.6"/><circle cx="14" cy="34" r="2"/><circle cx="37" cy="34" r="1.6"/></g>',
     regen: '<path d="M10 6v10M22 20v12M34 5v11M46 18v12M54 6v8M14 28v8" stroke="var(--accent)" stroke-width="1.8"/>', leer: ""
 };
-export const TONES = ["var(--accent)", "#F28BB8", "#FDD663", "#C5A3F5", "#78D9C6"];
+export const TONES = ["var(--accent)", "var(--p-rosa)", "var(--p-gelb)", "var(--p-flieder)", "var(--p-tuerkis)"];
 export const mixed = (l) => l.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 // Was zu Wetter und Laune passt. x kommt aus occasion() oder ist gleich aufgebaut, low heißt gedrückte Laune.
 export function fitting(x, low) {
@@ -25,7 +25,7 @@ export function pattern(art, seed, colors) {
     const r = () => { z = (z * 16807 + 11) % 2147483647; return z / 2147483647; }, tone = (i) => colors[i % colors.length], many = (n, f) => Array.from({ length: n }, (_, i) => f(i)), time = (s) => `calc(${s.toFixed(1)}s*var(--tempo))`, pc = (x) => `${x.toFixed(1)}%`;
     const bit = (css) => { const e = document.createElement("i"); for (const k in css) if (k.startsWith("--")) e.style.setProperty(k, css[k]); else e.style[k] = css[k]; return e; };
     if (art === "sterne") return many(40, (i) => { const g = `${(1.5 + r() * 2.6).toFixed(1)}px`; return bit({ left: pc(r() * 100), top: pc(r() * 100), width: g, height: g, borderRadius: "50%", background: tone(i), opacity: 0.6, animation: `gsFunkeln ${time(3 + r() * 5)} ease-in-out ${(-r() * 8).toFixed(1)}s infinite` }); });
-    if (["schnee", "regen", "glut"].includes(art)) { const rain = art === "regen"; return many(rain ? 30 : 28, (i) => { const g = rain ? 1.5 : 2 + r() * 4; return bit({ left: pc(r() * 100), top: 0, "--y": pc(r() * 95), width: `${g.toFixed(1)}px`, height: `${(rain ? 36 + r() * 40 : g).toFixed(1)}px`, borderRadius: "9px", opacity: (0.25 + r() * 0.5).toFixed(2), background: art === "schnee" ? "#F5F5F4" : art === "glut" ? ["#F2A65A", "#FDD663", "#F28BB8"][i % 3] : tone(i), animation: `${art === "glut" ? "gsHoch" : "gsRunter"} ${time(rain ? 1.6 + r() * 1.6 : 9 + r() * 12)} linear ${(-r() * 20).toFixed(1)}s infinite` }); }); }
+    if (["schnee", "regen", "glut"].includes(art)) { const rain = art === "regen"; return many(rain ? 30 : 28, (i) => { const g = rain ? 1.5 : 2 + r() * 4; return bit({ left: pc(r() * 100), top: 0, "--y": pc(r() * 95), width: `${g.toFixed(1)}px`, height: `${(rain ? 36 + r() * 40 : g).toFixed(1)}px`, borderRadius: "9px", opacity: (0.25 + r() * 0.5).toFixed(2), background: art === "schnee" ? "#F5F5F4" : art === "glut" ? ["#F2A65A", "var(--p-gelb)", "var(--p-rosa)"][i % 3] : tone(i), animation: `${art === "glut" ? "gsHoch" : "gsRunter"} ${time(rain ? 1.6 + r() * 1.6 : 9 + r() * 12)} linear ${(-r() * 20).toFixed(1)}s infinite` }); }); }
     if (art === "aurora") return many(3, (i) => bit({ left: pc(-10 + i * 45 + r() * 10), top: pc(5 + ((i * 37 + r() * 20) % 85)), width: "90vmax", height: "64vmax", margin: "-32vmax 0 0 -45vmax", opacity: 0.42, background: `radial-gradient(closest-side,${tone(i)},transparent)`, animation: `gsTreiben ${time(24 + i * 9)} ease-in-out ${(-r() * 20).toFixed(0)}s infinite alternate` }));
     if (art === "linien") return many(7, (i) => bit({ left: "-25%", top: pc(r() * 100), width: "150%", height: "2px", opacity: 0.4, background: `linear-gradient(90deg,transparent,${tone(i)},transparent)`, transform: `rotate(${(-28 + r() * 56).toFixed(0)}deg)`, animation: `gsFunkeln ${time(7 + r() * 8)} ease-in-out ${(-r() * 9).toFixed(1)}s infinite` }));
     // Kreise: jedes Mal andere Quelle (Mitte, Ecke, Rand oder zwei zugleich), Anzahl, Abstände, Strichart und Tempo

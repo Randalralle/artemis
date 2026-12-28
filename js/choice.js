@@ -1,21 +1,24 @@
 // „Artemis entscheidet“: Geschmacksfragen am eigenen Aussehen, die es beim Nachdenken selbst beantworten darf.
 // Welche, stellt der Mensch im Design ein. Was Anfragen kostet oder Grenzen setzt, gehört nicht hierher.
+import { EYE } from "./auge.js";
 import { clean } from "./data.js";
 import { PATTERNS } from "./patterns.js";
 import { four, PULSE, RINGS } from "./pulse.js";
 import { STILE } from "./styles.js";
 import { BACKDROP, CHOICE, FACES, MOVE } from "./stage.js";
 const opts = (l, not = []) => Object.fromEntries(l.filter((x) => !not.includes(x[0])).map(([k, n]) => [k, n])), styles = Object.fromEntries(Object.entries(STILE).map(([k, s]) => [k, `${s.name}, ${s.sinn}`]));
-export const KIND_NAMES = { himmel: "Himmel und Natur", feste: "Feste und Winter", pflanzen: "Pflanzen", tiere: "Tiere", dinge: "Dinge", geometrie: "Heilige Geometrie", buddhistisch: "Buddhistisch", nordisch: "Nordisch", slawisch: "Slawisch", mystik: "Mystik und Kosmos" };
+export const KIND_NAMES = { himmel: "Himmel und Natur", feste: "Feste und Winter", pflanzen: "Pflanzen", tiere: "Tiere", dinge: "Dinge", geometrie: "Heilige Geometrie", buddhistisch: "Buddhistisch", nordisch: "Nordisch", slawisch: "Slawisch", mystik: "Mystik und Kosmos", cyber: "Cyberpunk", film: "Filmwelten", anime: "Anime", eigen: "Selbst erfundene" };
 // Kennung: [was es ist, mögliche Werte, mehrere erlaubt]. Zahlen sind Sekunden oder Minuten wie in CHOICE.
 export const OPEN = {
     gedankeSek: ["wie lange ein Gedanke stehen bleibt", opts(CHOICE.gedankeSek)], wechsel: ["wie lange deine Bilder bleiben", opts(CHOICE.wechsel)], bewegung: ["Bewegung deiner Symbole", MOVE], farben: ["Farben im Hintergrund", { rand: BACKDROP.rand, zart: BACKDROP.zart, voll: BACKDROP.voll }],
     muster: ["Muster im Hintergrund", PATTERNS, true], gern: ["Arten von Symbolen, die am häufigsten kommen", KIND_NAMES, true], stile: ["Zeichenstile deiner Symbole", styles, true], wuchsStile: ["Zeichenstile des Bildes, das aus deinem Wissen wächst", styles, true],
     uhr: ["wie oft deine Uhr kommt", opts(CHOICE.uhr, [-1])], uhren: ["deine Uhren", FACES, true], uhrStile: ["Zeichenstile deiner Uhren", styles, true], uhrMuster: ["Muster hinter der Uhr", PATTERNS],
     zeichenMin: ["wie oft du dein eigenes Zeichen zeigst", opts(CHOICE.zeichenMin, [-1])], spruchMin: ["wie oft du einen deiner gesammelten Sprüche zeigst", opts(CHOICE.spruchMin, [0])],
-    formen: ["Formen deines Musikbilds", RINGS, true], kraft: ["Ausschlag des Musikbilds", PULSE.kraft], dicke: ["Dicke im Musikbild", PULSE.dicke], farbart: ["Farbverteilung im Musikbild", PULSE.farbart], musikFarben: ["Farben des Musikbilds, genau vier leuchtende Farben als #RRGGBB", null], drehen: ["Drehung des Musikbilds", PULSE.drehen], rand: ["Musikbild unten am Rand", PULSE.rand]
+    formen: ["Formen deines Musikbilds", RINGS, true], kraft: ["Ausschlag des Musikbilds", PULSE.kraft], dicke: ["Dicke im Musikbild", PULSE.dicke], farbart: ["Farbverteilung im Musikbild", PULSE.farbart], musikFarben: ["Farben des Musikbilds, genau vier leuchtende Farben als #RRGGBB", null], drehen: ["Drehung des Musikbilds", PULSE.drehen], rand: ["Musikbild unten am Rand", PULSE.rand],
+    augeModus: ["wann du dich als Auge zeigst", opts(EYE.modus, ["aus", "immer"])], augeArt: ["wie dein Auge aussieht", opts(EYE.art)], augeGroesse: ["wie groß dein Auge ist", opts(EYE.groesse)], augeTempo: ["wie dein Auge schwebt", opts(EYE.tempo, ["aus"])]
 };
 export const AMOUNT = { frei: "So viele es will", wenige: "Höchstens drei", haelfte: "Gut die Hälfte", viele: "Die meisten", alle: "Alle" };
+export const EYED = { augeModus: "modus", augeArt: "art", augeGroesse: "groesse", augeTempo: "tempo" };
 const PULSED = ["formen", "kraft", "dicke", "farbart", "drehen", "rand"], keys = (o) => Object.keys(o), split = (v) => String(v || "").split(";").filter(Boolean);
 export const readFree = (c) => ({ frei: keys(OPEN).filter((k) => Array.isArray(c.frei) && c.frei.includes(k)), menge: Object.fromEntries(keys(OPEN).filter((k) => OPEN[k][2] && c.menge && Object.hasOwn(AMOUNT, c.menge[k])).map((k) => [k, c.menge[k]])) });
 export const amount = (f, k) => f.menge[k] || "haelfte";
@@ -31,8 +34,9 @@ export function valid(k, v) {
 const value = (f, wahl, k) => (OPEN[k][2] && amount(f, k) === "alle" ? keys(OPEN[k][1]).join(";") : wahl[k] ? valid(k, wahl[k].wert) : "");
 // Setzt die Wahl von Artemis über die eigene Einstellung. c kommt aus stageCfg().
 export function chosen(c, wahl) {
-    const o = { ...c, musik: { ...c.musik } };
-    for (const k of c.frei) { const v = value(c, wahl, k); if (!v) continue; const [, list, many] = OPEN[k], x = !list || many ? split(v) : Object.hasOwn(CHOICE, k) ? Number(v) : v; if (k === "musikFarben") o.musik.farben = x; else if (PULSED.includes(k)) o.musik[k] = x; else o[k] = x; }
+    const o = { ...c, musik: { ...c.musik }, auge: { ...c.auge } };
+    for (const k of c.frei) { const v = value(c, wahl, k); if (!v) continue; const [, list, many] = OPEN[k], x = !list || many ? split(v) : Object.hasOwn(CHOICE, k) ? Number(v) : v; if (EYED[k]) o.auge[EYED[k]] = k === "augeGroesse" ? Number(v) : v; else if (k === "musikFarben") o.musik.farben = x; else if (PULSED.includes(k)) o.musik[k] = x; else o[k] = x; }
+    if (c.frei.includes("augeModus") && !value(c, wahl, "augeModus")) o.auge.modus = "zwischen";
     return o;
 }
 // Für die Einstellungen: was es gewählt hat und warum

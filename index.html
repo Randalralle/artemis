@@ -87,6 +87,27 @@
     <details><summary>Sprüche</summary><p class="hint">Sätze, die bleiben sollen. Sag im Gespräch „Merk dir den Spruch“ oder schreib hier selbst einen auf. Sie erscheinen ab und zu im Seelenbild.</p>
       <form id="sayForm"><label>Spruch<textarea name="text" rows="2" maxlength="260"></textarea></label><label>Von wem?<input name="von" maxlength="60" placeholder="leer: von dir" autocomplete="off"></label><div class="row"><button type="submit">Aufschreiben</button><button type="button" id="sayStop" hidden>Abbrechen</button></div></form><div id="listSayings"></div></details>
     <details><summary>Vermutungen</summary><p class="hint">Es legt sich fest und sieht später am Wetter, an Schlagzeilen und an deiner Musik nach, ob es richtig lag.</p><p class="hint" id="guessSum"></p><div id="listGuesses"></div></details>
+    <details id="book"><summary>Skizzenbuch</summary><p class="hint">Symbole, die Artemis selbst erfindet: aus Gedanken, Träumen und Gesprächen. Es sieht sich jedes Bild an, lernt daraus und entwickelt seine Lieblinge weiter.</p>
+      <form id="wishForm" class="row"><input id="wish" maxlength="160" placeholder="Ein Symbol für …" aria-label="Wofür soll es ein Symbol erfinden?"><button type="submit">Erfinden</button></form>
+      <div class="row"><button type="button" id="bookMood">Werde kreativ</button><button type="button" id="bookFree">Freies Experiment</button></div>
+      <p class="hint" id="bookLevel"></p><progress id="bookBar" max="100" aria-label="Fortschritt bis zur nächsten Stufe"></progress>
+      <label hidden>Gruppe<select id="bookKat"></select></label><p class="hint" id="bookEmpty">Noch leer. Schreib oben, wofür es ein Symbol erfinden soll, oder lass es selbst machen.</p><div id="bookGrid" class="tiles"></div><button type="button" id="bookMore" hidden>Ältere zeigen</button>
+      <details><summary>Was es beim Zeichnen gelernt hat</summary><div id="bookLearned"></div></details>
+      <details><summary>Eigene Bausteine</summary><div id="bookKit"></div></details>
+      <details><summary>Bildideen für später</summary><div id="bookIdeas"></div></details>
+      <details><summary>Skizzenbuch einstellen</summary><form id="bookForm">
+        <label class="switch">Eigene Symbole erfinden<input type="checkbox" name="an"></label>
+        <label>Wie oft von selbst<select name="std"></select></label><p class="hint" id="bookCost"></p>
+        <label>Mut<select name="mut"></select></label>
+        <label>Freie Experimente<select name="frei"></select></label>
+        <label class="switch"><span>Symbole weiterentwickeln<small>Kommt es auf ein Symbol zurück, wächst es ein Stück</small></span><input type="checkbox" name="wachsen"></label>
+        <label class="switch"><span>Symbole prägen es<small>Sie wirken auf Laune, Gedanken und Gespräch</small></span><input type="checkbox" name="praegt"></label>
+        <label class="switch">Von Symbolen träumen<input type="checkbox" name="traum"></label>
+        <label class="switch">Symbole bewegen sich nach ihrer Bedeutung<input type="checkbox" name="bewegung"></label>
+        <label>Im Gespräch ein Bild zeigen<select name="antwort"></select></label>
+        <label>Wartet nach einem Gespräch<select name="ruhe"></select></label>
+        <label>Platz im Buch<select name="platz"></select></label>
+      </form></details></details>
     <details><summary>Zeichensprache</summary><p class="hint">Welches gezeichnete Bild was für es bedeutet. Die Bedeutung wächst mit jedem Gedanken.</p><div id="listSigns"></div></details>
     <details><summary>Geschmack</summary><p class="hint">Was ihm gerade gefällt. Es wächst mit schönen Momenten und verblasst wieder.</p><div id="listTaste"></div></details>
     <details><summary>Neugier</summary><p class="hint">Eigene Fragen, die es in der Wikipedia nachschlägt.</p><div id="listCurious"></div></details>
@@ -196,6 +217,7 @@
     <details class="sec"><summary>Design</summary>
     <form id="lookForm">
       <div id="lookDemo" aria-hidden="true"><i class="orb" id="demoSign"></i><div><b>12:45</b><p>So sieht Text aus.</p></div></div>
+      <details id="looksBox"><summary>Looks</summary><p class="hint" id="lookNow"></p><div id="looks" class="tiles" role="group" aria-label="Looks"></div></details>
       <div><p class="hint">Vorlagen: ein Tipp stellt Schrift, Größen, Zeichen, Farbe und Hintergrund zusammen ein</p><div id="presets" class="tiles" role="group" aria-label="Vorlagen"></div><button id="lookBack" type="button" hidden>Zurück zum vorherigen Design</button></div>
       <div><p class="hint">Größen</p><div id="sizes" role="group" aria-label="Größen"></div></div>
       <label><span class="wert">Uhr<b id="v_groesse"></b></span><input type="range" name="groesse" min="70" max="130" step="5" aria-label="Größe der Uhr"></label>
@@ -300,6 +322,7 @@
     <p class="hint">Die Umzugsdatei enthält alles: die Schlüssel der KIs, Drive-Verbindung, Einstellungen, Lieblingsmusik und Gedächtnis. Sie ist mit deinem Passwort verschlüsselt.</p>
     <button id="moveOut" type="button">Umzugsdatei speichern</button>
     <button id="moveIn" type="button">Umzugsdatei laden</button>
+    <details id="savesBox"><summary>Auf diesem Gerät sichern</summary><p class="hint">Hält den ganzen Stand von Seele, Gedächtnis und Gesprächen fest, die letzten zehn bleiben. Du kannst auch einfach sagen: „Sichere deine Seele.“ Löschst du die App oder die Webseiten-Daten, sind sie weg. Dafür gibt es die Datei darunter.</p><button type="button" id="saveHere">Jetzt sichern</button><div id="saves"></div></details>
     <h3>Nur das Gedächtnis</h3>
     <button id="backup" type="button">Sicherung speichern</button>
     <button id="restore" type="button">Sicherung einspielen</button>
@@ -332,6 +355,7 @@
     <button class="main" type="submit" id="accessGo">Erlauben</button>
     <button type="button" id="accessNo">Später</button>
   </form></dialog>
+  <dialog id="bookSheet" aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><div id="sheetBody"></div><button type="button" id="sheetClose">Schließen</button></dialog>
   <dialog id="safe" aria-labelledby="safeTitle"><form id="safeForm">
     <h2 id="safeTitle"></h2><p class="hint" id="safeText"></p>
     <label>Passwort<input id="safeWord" type="text" maxlength="200" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>

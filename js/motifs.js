@@ -1,8 +1,9 @@
 // Große Symbole: fein gezeichnete Motive im Feld 200 × 200, wie im Seelenbild des Spiegels.
 // Wird erst geladen, wenn eines gebraucht wird. „wann“ sagt, zu welchem Anlass ein Motiv passt (ohne = immer).
-import { ART, STILE, lagen, stilisiert } from "./styles.js";
-export const KINDS = { himmel: "Himmel und Natur", feste: "Feste und Winter", pflanzen: "Pflanzen", tiere: "Tiere", dinge: "Dinge", geometrie: "Heilige Geometrie", buddhistisch: "Buddhistisch", nordisch: "Nordisch", slawisch: "Slawisch", mystik: "Mystik und Kosmos" };
-const COL = { blau: "var(--accent)", rosa: "#F28BB8", gelb: "#FDD663", flieder: "#C5A3F5", tuerkis: "#78D9C6", weiss: "#F5F5F4" };
+import { bauer } from "./bau.js";
+import { COL } from "./palette.js";
+import { ART, BEIDE, STILE, lagen, stilisiert } from "./styles.js";
+export const KINDS = { himmel: "Himmel und Natur", feste: "Feste und Winter", pflanzen: "Pflanzen", tiere: "Tiere", dinge: "Dinge", geometrie: "Heilige Geometrie", buddhistisch: "Buddhistisch", nordisch: "Nordisch", slawisch: "Slawisch", mystik: "Mystik und Kosmos", cyber: "Cyberpunk", film: "Filmwelten", anime: "Anime", eigen: "Selbst erfundene" };
 export const MOTIFS = {
     mondnacht: { name: "Mondnacht", art: "himmel", wann: (x) => x.dunkel },
     planet: { name: "Planet", art: "himmel", wann: (x) => x.dunkel },
@@ -125,10 +126,59 @@ export const MOTIFS = {
     drachenei: { name: "Drachenei", art: "mystik" },
     zaubertrank: { name: "Zaubertrank", art: "mystik" },
     zauberhut: { name: "Zauberhut", art: "mystik" },
-    sternentor: { name: "Sternentor", art: "mystik" }
+    sternentor: { name: "Sternentor", art: "mystik" },
+    optik: { name: "Optik", art: "cyber" },
+    neurokopf: { name: "Neurokopf", art: "cyber" },
+    kernchip: { name: "Kern-Chip", art: "cyber" },
+    neonstadt: { name: "Neonstadt", art: "cyber" },
+    onimaske: { name: "Oni-Maske", art: "cyber" },
+    datenklinge: { name: "Datenklinge", art: "cyber" },
+    drohne: { name: "Wächterdrohne", art: "cyber" },
+    datenwuerfel: { name: "Datenwürfel", art: "cyber" },
+    neonregen: { name: "Neonregen", art: "cyber" },
+    kabellotus: { name: "Kabellotus", art: "cyber" },
+    papierkranich: { name: "Papierkranich", art: "cyber" },
+    taktherz: { name: "Taktherz", art: "cyber" },
+    origamieinhorn: { name: "Origami-Einhorn", art: "film" },
+    holzpferd: { name: "Holzpferd", art: "film" },
+    flugauto: { name: "Flugauto", art: "film" },
+    pyramide: { name: "Lichtpyramide", art: "film" },
+    augenscan: { name: "Augentest", art: "film" },
+    stahlschaedel: { name: "Stahlschädel", art: "film" },
+    zielblick: { name: "Maschinenblick", art: "film" },
+    roboterhand: { name: "Roboterhand", art: "film" },
+    netzkern: { name: "Netzkern", art: "film" },
+    zeitauto: { name: "Zeitmaschine", art: "film" },
+    turmuhr: { name: "Turmuhr im Gewitter", art: "film" },
+    fluxkern: { name: "Fluxkern", art: "film" },
+    schwebebrett: { name: "Schwebebrett", art: "film" },
+    kirschzweig: { name: "Kirschzweig", art: "anime" },
+    winkekatze: { name: "Winkekatze", art: "anime" },
+    mechakopf: { name: "Mecha", art: "anime" },
+    spinnenpanzer: { name: "Spinnenpanzer", art: "anime" },
+    geisterhuelle: { name: "Geist in der Hülle", art: "anime" },
+    kitsunemaske: { name: "Fuchsmaske", art: "anime" },
+    ramen: { name: "Ramen", art: "anime" },
+    torii: { name: "Torii", art: "anime" },
+    grossewelle: { name: "Große Welle", art: "anime" },
+    animeauge: { name: "Funkelauge", art: "anime" },
+    daruma: { name: "Daruma", art: "anime" },
+    sternenstab: { name: "Sternenstab", art: "anime" }
 };
 
+// Selbst erfundene Symbole kommen aus den Daten dazu. moves: ob sie sich nach eigenem Willen bewegen dürfen
+const OWN = new Map(); let own = "", way = true;
+export const TEMPO = ["ruhig", "mittel", "lebhaft"], SHOWUP = { zeichnen: "zeichnen", aufbluehen: "bluehen", fallen: "tropfen", wirbel: "wirbel", sammeln: "sammeln", wehen: "wehen" };
+export function setOwn(list, box, moves = true) {
+    const s = JSON.stringify([list.map((e) => [e.id, e.neu || e.at, e.name]), box.length, moves]); if (s === own) return false; own = s; way = moves;
+    for (const id of OWN.keys()) delete MOTIFS[id]; OWN.clear();
+    const b = bauer(box); for (const e of list) { let svg; MOTIFS[e.id] = { name: e.name, art: "eigen" }; OWN.set(e.id, { get svg() { return svg ??= b.bauSvg(e.teile); }, move: e.bewegung }); }
+    return true;
+}
+const mine = (id) => { const t = OWN.get(id).svg; return way ? t : t.replace(/\u0001b_\w+\|([^\u0002]*)\u0002/g, "$1"); };
+export const sheetOf = (teile, box) => `<svg ${HEAD}>${bauer(box).bauSvg(teile).replace(LAYER, "$2")}</svg>`;
 function draw(art) {
+    if (OWN.has(art)) return mine(art);
     const v = (k) => COL[k], f = (x) => String(Math.round(x * 10) / 10), rad = (g) => g * Math.PI / 180;
     const P = (g, r, x = 100, y = 100) => `${f(x + Math.cos(rad(g)) * r)} ${f(y + Math.sin(rad(g)) * r)}`;
     const L = (d, k, w = 2.4, o = 1) => `<path d="${d}" fill="none" stroke="${v(k)}" stroke-width="${w}"${glanz.has(d) ? ' class="gm-strahl"' : ""}${o < 1 ? ` opacity="${o}"` : ""}/>`;
@@ -180,6 +230,7 @@ function draw(art) {
         return zuege.map((z, c) => band(Z(z), farben[c % farben.length])).join("") + folge.map((l, c) => l.filter(x => kreuz[x.k].oben === `${c}/${x.o}`).map(x => band(Z([-1, -0.5, 0, 0.5, 1].map(t => ort(c, x.s + t * w * 0.85)), false), farben[c % farben.length], ' stroke-linecap="butt"')).join("")).join("");
     };
     const bogen = (x, y, r, a, b, n = 24) => Array.from({ length: n }, (_, i) => [x + Math.cos(rad(a + (b - a) * i / n)) * r, y + Math.sin(rad(a + (b - a) * i / n)) * r]);
+    const CY = (d, k, w = 2.8, o = 0.12) => F(d, k, o) + L(d, k, w), ST = (d, w) => R("strom", `<path data-lauf="1" pathLength="100" stroke-dasharray="7 93" d="${d}" fill="none" stroke="${v("gelb")}" stroke-width="${w}"/>`);
     switch (art) {
     case "mondnacht": {
         const sichel = "M118 32A70 70 0 1 0 168 118A56 56 0 0 1 118 32Z";
@@ -504,6 +555,85 @@ function draw(art) {
         const st = (g) => DR(g, D("M88 10H112L110 34H90Z", "blau", 2.3, 0.22), 100, 88);
         return `<path d="M46 170V88A54 54 0 0 1 154 88V170Z" fill="#000" stroke="none"/>` + F("M46 170V88A54 54 0 0 1 154 88V170Z", "flieder", 0.2) + R("tor", [0, 90, 180, 270].map((a, j) => L(Z(Array.from({ length: 22 }, (_, i) => [100 + Math.cos(rad(a + i * 11)) * (5 + i * 1.95), 96 + Math.sin(rad(a + i * 11)) * (5 + i * 1.95)]), false), ["rosa", "flieder", "tuerkis", "flieder"][j], 2.3, 0.9)).join("")) + F(S(100, 96, 14) + S(70, 146, 7) + S(132, 144, 9), "weiss", 1) + punkte([100, 152], [84, 160], [118, 160], [58, 130], [144, 122]) + [-90, -64, -39, -13, 13, 39, 64, 90].map(st).join("") + [0, 1, 2].map(i => D(`M${22 + (i % 2) * 2} ${102 + i * 23}H46V${124 + i * 23}H22ZM154 ${102 + i * 23}H${178 - (i % 2) * 2}V${124 + i * 23}H154Z`, "blau", 2.3, 0.2)).join("") + D("M14 170H186V180H14ZM4 180H196V191H4Z", "blau", 2.4, 0.25) + L("M30 112 38 108M162 138 170 134M30 158 38 154", "tuerkis", 2) + F(S(20, 40, 9) + S(180, 40, 9), "gelb", 1) + punkte([36, 18], [164, 18], [12, 74], [188, 74]);
     }
+    // Cyberpunk: kantig, mit Leiterbahnen. CY legt Fläche und Umriss, ST ist ein Lichtimpuls, der durch die Leitung läuft
+    case "optik":
+        return CY("M14 100L58 58H142L186 100L142 142H58Z", "blau", 3, 0.1) + L("M34 100L66 70H134L166 100L134 130H66Z", "flieder", 1.7) + R("r1", L(Array.from({ length: 6 }, (_, i) => `M${P(i * 60, 27)}A27 27 0 0 1 ${P(i * 60 + 44, 27)}`).join(""), "rosa", 5)) + CY(K(100, 100, 17), "blau", 2, 0.2) + F(K(100, 100, 6), "gelb", 1) + L("M100 44V64M100 136V156M50 100H66M134 100H150", "gelb", 2.2) + L("M142 142L160 160H186M58 58L40 40H14", "blau", 2.2) + F(K(186, 160, 3.4) + K(14, 40, 3.4), "gelb", 1);
+    case "neurokopf":
+        return CY("M72 184V154L46 128V66L74 36H116L140 60V84L154 106L141 111V128L130 141H110V184", "blau", 3.2, 0.1) + L("M88 184V146L66 124V84L84 66H104", "flieder", 2.2) + L("M98 184V130L84 116V98", "rosa", 2.2) + L("M112 122H98M120 78V92L106 106", "blau", 2) + CY(K(120, 71, 7), "gelb", 2.6, 0.4) + F(K(104, 66, 3.4) + K(106, 106, 3.4), "gelb", 1) + F(K(84, 98, 3.4), "rosa", 1) + ST("M88 184V146L66 124V84L84 66H104", 3.6);
+    case "kernchip":
+        return CY("M56 44H144L156 56V144L144 156H56L44 144V56Z", "blau", 3, 0.08) + L(reihe(4, i => { const q = 66 + i * 22.5; return `M${f(q)} 44V20M${f(q)} 156V180M44 ${f(q)}H20M156 ${f(q)}H180`; }), "flieder", 3) + CY("M100 66L134 100L100 134L66 100Z", "rosa", 2.8, 0.2) + CY("M100 83L117 100L100 117L83 100Z", "gelb", 2.4, 0.5) + L("M66 100H52M148 100H134M100 66V52M100 148V134", "blau", 2) + ST("M20 66H60L100 66L134 100L100 134L66 100L100 66", 3.4);
+    case "neonstadt":
+        return CY(K(100, 82, 52), "rosa", 2.8, 0.22) + `<path d="M12 172V120H36V96H58V132H78V70L86 62H90L98 70V112H122V84H146V126H168V108H188V172Z" fill="#000" stroke="none"/>` + CY("M12 172V120H36V96H58V132H78V70L86 62H90L98 70V112H122V84H146V126H168V108H188V172Z", "blau", 2.8, 0.08) + L("M88 62V38M58 132V172M98 112V172M146 126V172", "blau", 2) + F("M20 130H28V134H20ZM20 146H28V150H20ZM42 108H50V112H42ZM42 122H50V126H42ZM42 150H50V154H42ZM84 82H92V86H84ZM84 98H92V102H84ZM84 126H92V130H84ZM106 124H113V128H106ZM128 96H140V100H128ZM128 110H140V114H128ZM128 138H140V142H128ZM174 120H182V124H174ZM154 140H162V144H154ZM66 144H72V148H66Z", "gelb", 1) + L("M6 172H194M30 182H86M104 182H170M60 192H140", "flieder", 2.6);
+    case "onimaske":
+        return CY("M52 70L26 18L74 48H126L174 18L148 70L156 112L132 156L100 178L68 156L44 112Z", "blau", 3, 0.1) + CY("M58 88L90 100L84 112H64ZM142 88L110 100L116 112H136Z", "rosa", 2.6, 0.75) + L("M100 48V88L90 128H110L100 88M72 74L88 82M128 74L112 82", "flieder", 2.2) + L("M68 138H132L124 152H76ZM88 138V152M100 138V152M112 138V152", "blau", 2.2) + F("M80 122L86 138H74ZM120 122L126 138H114Z", "gelb", 1) + L("M44 112H60M156 112H140", "blau", 2.2);
+    case "datenklinge":
+        return CY("M62 128L150 28L178 14L170 42L74 138Z", "blau", 3, 0.16) + L("M72 126L164 26", "rosa", 2.4) + CY("M64 134L26 174L34 182L74 142", "flieder", 2.8, 0.2) + L("M48 116L86 152", "gelb", 5.4) + L("M54 146L62 154M44 156L52 164M34 166L42 174", "blau", 2.2) + L("M112 92H142L152 82M128 74H102L90 62", "blau", 2) + F(K(152, 82, 3.4) + K(90, 62, 3.4), "gelb", 1) + ST("M72 126L164 26", 4.6);
+    case "drohne":
+        return CY("M92 128L74 186H126L108 128", "rosa", 1.8, 0.16) + L("M86 148H114M80 166H120", "rosa", 1.8) + CY("M72 90L84 74H116L128 90V112L116 128H84L72 112Z", "blau", 3, 0.12) + CY(K(100, 101, 15), "rosa", 2.8, 0.28) + F(K(100, 101, 5.4), "gelb", 1) + L("M74 86L44 66M126 86L156 66M74 116L44 136M126 116L156 136", "blau", 2.8) + L("M16 62H72M128 62H184M16 132H72M128 132H184", "flieder", 3.4) + L("M44 62V72M156 62V72M44 132V142M156 132V142", "blau", 4.4);
+    case "datenwuerfel":
+        return CY("M100 24L164 60V132L100 168L36 132V60Z", "blau", 3.2, 0.08) + L("M36 60L100 96L164 60M100 96V168", "blau", 2.6) + CY("M100 52L140 74L100 96L60 74Z", "rosa", 2.2, 0.4) + CY("M56 90L78 102V126L56 114ZM144 90L122 102V126L144 114Z", "flieder", 2.2, 0.35) + F("M176 34H188V46H176ZM12 92H22V102H12ZM180 150H190V160H180ZM26 26H33V33H26Z", "gelb", 1) + L("M100 168V190M36 132L20 142M164 132L180 142", "blau", 2) + ST("M36 60L100 96L164 60M100 96V168", 3.6);
+    case "neonregen":
+        return CY("M22 92L48 52L100 32L152 52L178 92L152 82L126 92L100 82L74 92L48 82Z", "rosa", 3, 0.2) + L("M100 32L74 92M100 32L126 92M100 32V82", "rosa", 1.9) + L("M100 32V20M100 82V164L110 174H120L128 166", "blau", 3) + L("M22 112V130M40 142V166M58 108V124M62 152V178M82 124V146M122 112V134M142 138V162M160 104V122M178 132V158", "blau", 2.6) + L("M34 20V38M64 12V24M136 10V26M170 22V44", "flieder", 2.4) + L("M30 188H72M88 194H146M156 186H180", "flieder", 2.2) + ST("M22 112V130M58 108V124M82 124V146M122 112V134M160 104V122M40 142V166M142 138V162", 3.6);
+    case "kabellotus":
+        return L("M100 116V188M88 118V138L70 156V178M112 118V138L130 156V178M74 117L46 142V166M126 117L154 142V166", "blau", 2.2) + CY("M52 80L20 82L48 114L100 116M148 80L180 82L152 114L100 116", "flieder", 2.8, 0.14) + CY("M76 66L48 54L56 96L100 116M124 66L152 54L144 96L100 116", "blau", 3, 0.14) + CY("M100 30L124 66L100 116L76 66Z", "rosa", 3, 0.28) + F(K(70, 178, 3.4) + K(130, 178, 3.4) + K(100, 188, 3.4) + K(100, 66, 5.4), "gelb", 1) + F(K(46, 166, 3.4) + K(154, 166, 3.4), "rosa", 1) + ST("M100 116V188M88 118V138L70 156V178M112 118V138L130 156V178", 4);
+    case "papierkranich":
+        return CY("M100 104L64 24L46 92ZM100 104L136 24L154 92Z", "blau", 2.8, 0.16) + L("M64 24L78 98M136 24L122 98", "blau", 1.6) + L("M68 116L20 72L10 86L22 82", "flieder", 3) + CY("M132 116L188 70L146 104", "flieder", 3, 0.2) + CY("M46 92L100 104L154 92L100 148Z", "rosa", 2.8, 0.24) + L("M100 104V148", "rosa", 1.8) + L("M100 148V172L86 186M100 160L114 174V188", "blau", 2.2) + F(K(86, 186, 3.4) + K(114, 188, 3.4) + K(20, 72, 3), "gelb", 1);
+    case "taktherz":
+        return CY("M100 172L30 104V62L56 38H82L100 58L118 38H144L170 62V104Z", "rosa", 3.2, 0.2) + L("M100 150L48 100V70L64 54H78L100 78L122 54H136L152 70V100Z", "flieder", 1.8) + L("M12 104H68L80 80L96 132L110 88L118 104H188", "blau", 3.2) + F(K(12, 104, 3.4) + K(188, 104, 3.4), "gelb", 1) + ST("M12 104H68L80 80L96 132L110 88L118 104H188", 5);
+    // Filmwelten: eigene Zeichnungen, die an Regenstadt, Maschinenkrieg und Zeitreise erinnern
+    case "origamieinhorn":
+        return CY("M54 60L20 16L66 52Z", "gelb", 2.6, 0.3) + CY("M54 60L22 80L30 92L68 84Z", "blau", 2.8, 0.2) + CY("M54 60L80 44L96 84L104 106L70 112L68 84Z", "flieder", 2.8, 0.18) + L("M54 60L96 84M68 84L104 106", "flieder", 1.7) + CY("M70 112L104 106L144 98L162 126L122 140L78 138Z", "blau", 2.8, 0.14) + L("M104 106L122 140M70 112L122 140L144 98", "blau", 1.7) + CY("M144 98L188 104L170 134L162 126Z", "rosa", 2.8, 0.26) + CY("M78 138L66 186L94 139ZM104 139L112 186L122 140ZM140 134L134 184L154 129ZM154 129L174 182L162 126Z", "rosa", 2.4, 0.14) + F(K(50, 74, 3), "gelb", 1);
+    case "holzpferd":
+        return CY("M70 82L56 92L38 86L34 72L60 46L66 28L78 42Q96 52 104 82L146 84Q166 88 164 112L160 172H142L138 126H100L92 172H72L74 122Q64 104 70 82Z", "gelb", 3, 0.2) + L("M78 42Q82 70 96 90M164 96Q180 104 174 138", "rosa", 3.4) + L("M108 92Q128 98 150 94M106 104Q128 110 152 106M82 112Q88 118 98 114M50 62L62 68M146 122L148 164M86 128L82 164", "rosa", 1.7) + F(K(60, 60, 3.4), "blau", 1) + CY("M52 172H182V182H52Z", "blau", 2.6, 0.2) + L("M20 192H190M30 150H52M22 130H44M176 60H194M150 44H182", "tuerkis", 2);
+    case "flugauto":
+        return CY("M42 128L26 176H78L66 128ZM136 128L126 176H178L160 128Z", "tuerkis", 1.5, 0.16) + CY("M12 112L36 92L78 84L104 56H146L176 86L190 106L182 126H26Z", "blau", 3, 0.12) + CY("M88 84L109 63H128V86ZM135 63H143L164 87H135Z", "flieder", 2.2, 0.3) + L("M20 108H96L108 98H186M132 90V124", "blau", 2) + L("M112 48H140", "rosa", 5) + L("M118 56V50M134 56V50", "blau", 2) + F("M14 112L34 102V112ZM176 104H188L184 114H176Z", "gelb", 1) + L("M36 132H74M130 132H172", "tuerkis", 5) + L("M30 28V46M62 12V34M92 30V42M160 16V36M184 40V56M8 60V74", "blau", 2) + ST("M20 108H96L108 98H186", 3.8);
+    case "pyramide":
+        return CY(K(148, 62, 30), "gelb", 2.2, 0.28) + L("M84 58L58 8M116 58L142 8", "blau", 2.4) + F("M80 58L44 8H70L88 58ZM112 58L130 8H156L120 58Z", "blau", 0.13) + `<path d="M12 172L62 58H138L188 172Z" fill="#000" stroke="none"/>` + CY("M12 172L62 58H138L188 172Z", "rosa", 3, 0.12) + L("M52 82H148M40 108H160M29 134H171M20 154H180", "rosa", 2) + L("M86 58L76 172M114 58L124 172", "flieder", 2) + F(reihe(4, i => reihe(5, j => (i * 3 + j * 2) % 4 ? `M${f(100 + (j - 2) * (13 + i * 5) - 3)} ${92 + i * 24}h6v5h-6Z` : "")), "gelb", 1) + L("M4 182H196", "flieder", 2.6);
+    case "augenscan":
+        return CY("M12 100Q56 44 100 44T188 100Q144 156 100 156T12 100Z", "blau", 3, 0.08) + CY(K(100, 100, 42), "tuerkis", 2.8, 0.14) + `<path d="${K(100, 100, 17)}" fill="#000" stroke="none"/>` + CY(K(100, 100, 17), "rosa", 2.6, 0.4) + F(K(108, 90, 4.5), "gelb", 1) + L("M24 56V32H48M152 32H176V56M176 144V168H152M48 168H24V144", "rosa", 2.8) + L("M70 182H130M84 18H116", "flieder", 2.4) + R("r1", L(Array.from({ length: 24 }, (_, i) => `M${P(i * 15, 24)}L${P(i * 15, i % 2 ? 34 : 38)}`).join(""), "gelb", 2.4)) + ST("M12 100H188", 3.2);
+    case "stahlschaedel":
+        return CY("M46 88Q42 22 100 20Q158 22 154 88L146 112L134 120L130 148H70L66 120L54 112Z", "blau", 3, 0.12) + L("M60 58Q100 40 140 58M74 32Q100 24 126 32M54 112L70 106M146 112L130 106", "flieder", 2) + `<path d="M58 78L92 84L88 106L66 104ZM142 78L108 84L112 106L134 104Z" fill="#000" stroke="none"/>` + L("M58 78L92 84L88 106L66 104ZM142 78L108 84L112 106L134 104Z", "blau", 2.6) + CY(K(77, 94, 7.5) + K(123, 94, 7.5), "rosa", 2.6, 0.9) + F(K(77, 94, 2.6) + K(123, 94, 2.6), "gelb", 1) + CY("M100 100L92 118H108Z", "flieder", 2, 0.3) + L("M70 126H130M70 137H130M80 126V148M90 126V148M100 126V148M110 126V148M120 126V148", "blau", 2) + CY("M72 156H128L118 182H82Z", "blau", 2.8, 0.14) + L("M58 114V146L72 158M142 114V146L128 158", "flieder", 3) + F(K(58, 114, 4) + K(142, 114, 4), "gelb", 1);
+    case "zielblick":
+        return L("M16 52V16H52M148 16H184V52M184 148V184H148M52 184H16V148", "rosa", 3.4) + CY("M100 50A17 17 0 0 1 117 67Q117 80 109 86L138 98L146 158H54L62 98L91 86Q83 80 83 67A17 17 0 0 1 100 50Z", "blau", 2.4, 0.16) + L("M100 34V54M100 146V166M34 100H54M146 100H166M88 100H112M100 88V112", "gelb", 2.6) + L("M24 28H44M24 36H38M24 44H42M160 160H176M154 168H176M162 176H176", "flieder", 2.2) + F(K(100, 100, 4), "rosa", 1) + R("r1", L(Array.from({ length: 4 }, (_, i) => `M${P(i * 90 + 12, 54)}A54 54 0 0 1 ${P(i * 90 + 78, 54)}`).join(""), "rosa", 3)) + ST("M16 130H184", 2.6);
+    case "roboterhand":
+        return CY("M68 112L132 108L136 142L120 160H82L66 140Z", "blau", 3, 0.14) + CY(K(100, 134, 11), "rosa", 2.6, 0.5) + [[74, 111, 66, 38], [92, 110, 90, 22], [110, 109, 114, 26], [127, 108, 137, 44]].map(([a, b, c, d]) => { const x = (t) => f(a + (c - a) * t), y = (t) => f(b + (d - b) * t); return L(`M${x(0.06)} ${y(0.06)}L${x(0.38)} ${y(0.38)}M${x(0.52)} ${y(0.52)}L${x(0.7)} ${y(0.7)}M${x(0.84)} ${y(0.84)}L${x(1)} ${y(1)}`, "blau", 9) + F(K(+x(0.45), +y(0.45), 4) + K(+x(0.77), +y(0.77), 3.6), "gelb", 1); }).join("") + L("M66 136L48 118M42 111L34 94", "blau", 9) + F(K(45, 114, 4), "gelb", 1) + L("M88 162V190M100 162V190M112 162V190", "flieder", 3.6) + L("M80 176H120", "blau", 5) + ST("M100 190V134L92 110L90 22", 3.4);
+    case "netzkern":
+        return CY(K(100, 100, 62), "blau", 2.8, 0.08) + L("M100 38Q56 100 100 162Q144 100 100 38M100 38V162M44 74Q100 94 156 74M38 100H162M44 126Q100 106 156 126", "blau", 1.7) + CY("M100 78L122 100L100 122L78 100Z", "rosa", 2.8, 0.55) + F(K(100, 100, 5), "gelb", 1) + R("r1", L(Array.from({ length: 3 }, (_, i) => `M${P(i * 120, 82)}A82 82 0 0 1 ${P(i * 120 + 74, 82)}`).join(""), "flieder", 2.8) + F([0, 74, 120, 194, 240, 314].map(w => { const [x, y] = P(w, 82).split(" ").map(Number); return K(x, y, 4.6); }).join(""), "rosa", 1)) + ST("M38 100H78L100 78V38M162 100H122L100 122V162", 3.4);
+    case "zeitauto":
+        return CY("M102 84L82 34L128 46L138 82Z", "tuerkis", 2.6, 0.18) + CY("M10 124L26 108L72 100L98 82H142L168 98L190 106L188 130H12Z", "blau", 3, 0.14) + CY("M80 100L101 87H118V100ZM124 87H140L156 99H124Z", "flieder", 2.2, 0.3) + L("M14 116H186M168 98L172 84H192", "blau", 2.2) + `<path d="${K(50, 130, 17) + K(148, 130, 17)}" fill="#000" stroke="none"/>` + CY(K(50, 130, 16) + K(148, 130, 16), "blau", 3, 0.2) + F(K(50, 130, 5) + K(148, 130, 5), "gelb", 1) + CY("M34 160Q60 142 70 158T112 154T150 156T196 150Q180 166 150 166T34 168Z", "rosa", 2.2, 0.5) + CY("M20 184Q60 168 84 180T130 176T188 178Q160 190 120 188T20 190Z", "gelb", 2, 0.5) + L("M150 20L138 44H152L142 66M40 30L32 48H44L36 64", "gelb", 2.8) + ST("M14 116H186", 4);
+    case "turmuhr":
+        return CY("M58 186V84H142V186Z", "blau", 3, 0.1) + CY("M48 84L100 50L152 84Z", "flieder", 3, 0.2) + L("M44 186H156M58 160H142M72 160V186M86 160V186M114 160V186M128 160V186", "blau", 2.4) + CY(K(100, 120, 27), "gelb", 3, 0.22) + L("M100 97V102M100 138V143M77 120H82M118 120H123", "gelb", 2.4) + L("M100 120L86 107M100 120L108 100", "rosa", 3.4) + F(K(100, 120, 3.4), "rosa", 1) + L("M100 50V38", "blau", 3) + CY("M128 4L98 24H112L98 40L134 18H118Z", "tuerkis", 2.2, 0.8) + L("M100 40L176 74V110L194 124", "tuerkis", 2) + L("M22 30L34 50M12 66L24 86M172 24L182 42M34 112L44 128", "flieder", 2.2) + ST("M100 40L176 74V110L194 124", 4.4);
+    case "fluxkern":
+        return CY("M36 16H164L176 28V172L164 184H36L24 172V28Z", "blau", 3, 0.06) + L("M44 30H156L162 36V164L156 170H44L38 164V36Z", "flieder", 1.8) + L("M100 104L64 62M100 104L136 62M100 104V150", "tuerkis", 11, 0.3) + L("M100 104L64 62M100 104L136 62M100 104V150", "gelb", 3) + CY(K(62, 60, 11) + K(138, 60, 11) + K(100, 152, 11), "rosa", 2.8, 0.45) + CY(K(100, 104, 9), "gelb", 2.8, 0.8) + F(K(32, 24, 2.6) + K(168, 24, 2.6) + K(32, 176, 2.6) + K(168, 176, 2.6), "blau", 1) + L("M62 49V30M138 49V30M100 163V170", "blau", 2.6) + L("M46 120H66M46 130H60M134 120H154M140 130H154", "flieder", 2.4) + ST("M64 62L100 104M136 62L100 104M100 150V104", 5);
+    case "schwebebrett":
+        return CY("M22 122Q14 104 34 98L148 62Q176 54 182 70T164 92L52 130Q28 138 22 122Z", "rosa", 3.2, 0.24) + L("M36 118Q30 110 42 106L150 72Q168 68 170 76T158 86L54 120Q40 124 36 118Z", "gelb", 2) + L("M74 98L86 110M94 92L106 104M114 86L126 98", "tuerkis", 4) + CY("M44 138A17 6 -18 0 0 76 127ZM134 108A17 6 -18 0 0 166 97Z", "blau", 2.6, 0.4) + L("M40 154Q62 160 82 144M36 168Q64 176 90 156M134 124Q156 130 174 114M132 138Q158 146 182 126", "blau", 2.6) + L("M8 146H26M4 160H22M96 176H132M150 160H186", "flieder", 2.4) + S(30, 50, 9, "gelb") + S(108, 34, 6, "tuerkis");
+    // Anime: große klare Formen, die auch als Fläche gut aussehen
+    case "kirschzweig": {
+        const bl = (x, y, r, k = "rosa") => CY(reihe(5, i => { const w = (i * 72 - 90) * Math.PI / 180; return K(+f(x + Math.cos(w) * r * 0.62), +f(y + Math.sin(w) * r * 0.62), +f(r * 0.42)); }), k, 2.4, 0.4) + F(K(x, y, +f(r * 0.2)), "gelb", 1);
+        return L("M8 176Q60 160 92 122T186 42", "flieder", 6) + L("M92 122Q110 140 150 138M62 148Q60 112 40 92M130 88Q126 60 104 46", "flieder", 4) + bl(98, 116, 28) + bl(152, 70, 26) + bl(42, 86, 22) + bl(152, 140, 20) + bl(102, 44, 20) + CY("M30 34Q42 26 50 38Q38 46 30 34ZM176 112Q188 108 190 120Q178 124 176 112ZM74 176Q84 168 92 178Q82 186 74 176Z", "rosa", 2, 0.4);
+    }
+    case "winkekatze":
+        return CY("M58 72L52 30L82 48H118L148 30L142 72Q152 96 134 112Q156 130 152 176H48Q44 130 66 112Q48 96 58 72Z", "blau", 3, 0.16) + CY("M134 112Q170 104 166 58Q164 42 150 46Q140 50 144 66", "blau", 3, 0.16) + CY("M62 44L64 60L74 52ZM138 44L136 60L126 52Z", "rosa", 1.8, 0.5) + L("M74 80Q82 70 90 80M110 80Q118 70 126 80", "blau", 3.2) + CY("M95 89H105L100 95Z", "rosa", 2, 0.8) + L("M100 95Q92 104 86 98M100 95Q108 104 114 98M54 88L34 84M54 96L36 100M146 88L160 86", "blau", 2) + CY("M66 112Q100 128 134 112L132 121Q100 137 68 121Z", "rosa", 2.4, 0.6) + CY(K(100, 132, 9), "gelb", 2.4, 0.7) + CY("M100 144A22 15 0 0 1 100 176A22 15 0 0 1 100 144Z", "gelb", 2.6, 0.4) + L("M100 152V168M94 160H106", "gelb", 2.2) + S(26, 40, 8, "gelb") + S(182, 100, 7, "gelb");
+    case "mechakopf":
+        return CY("M88 44L40 8L78 66ZM112 44L160 8L122 66Z", "gelb", 2.8, 0.5) + CY("M56 82Q56 46 100 42Q144 46 144 82L152 92V128L140 134L126 168H74L60 134L48 128V92Z", "blau", 3, 0.16) + CY("M90 26H110L114 58L100 66L86 58Z", "rosa", 2.6, 0.5) + CY("M62 88L94 98L92 110L68 106ZM138 88L106 98L108 110L132 106Z", "tuerkis", 2.8, 0.85) + CY("M100 106L118 122L112 148H88L82 122Z", "flieder", 2.6, 0.2) + L("M92 130H108M93 138H107", "flieder", 2.4) + CY("M88 154H112L106 170H94Z", "rosa", 2.4, 0.6) + L("M54 98V122M146 98V122M66 74Q100 62 134 74", "blau", 2.2) + L("M74 168L56 190H144L126 168", "blau", 3);
+    case "spinnenpanzer":
+        return L("M62 104L28 70L14 126M72 118L44 104L34 164M138 104L172 70L186 126M128 118L156 104L166 164", "blau", 7) + L("M8 126H20M28 166H42M180 126H192M158 166H172", "flieder", 7) + CY("M58 96Q58 52 100 50Q142 52 142 96L134 122H66Z", "blau", 3, 0.2) + CY("M76 122H124L116 142H84Z", "flieder", 2.8, 0.24) + CY(K(80, 88, 11) + K(120, 88, 11), "tuerkis", 2.8, 0.5) + CY(K(100, 68, 7), "rosa", 2.6, 0.7) + F(K(80, 88, 4) + K(120, 88, 4), "gelb", 1) + L("M100 142V178M92 178H108", "blau", 5) + F(K(28, 70, 5) + K(172, 70, 5) + K(44, 104, 4.4) + K(156, 104, 4.4), "gelb", 1) + L("M100 50V26M100 26L112 18M70 108H130", "blau", 2.4);
+    case "geisterhuelle":
+        return CY("M64 188L70 154L44 144L38 116L26 104L42 76Q46 24 104 22Q158 26 158 82Q158 112 138 130L144 188Z", "blau", 3, 0.12) + CY("M72 52Q100 34 134 52L140 88L112 100L78 88Z", "tuerkis", 2.4, 0.14) + L("M88 58Q78 66 88 72Q80 82 94 84Q104 92 110 82Q124 86 122 72Q132 62 118 58Q108 46 88 58ZM106 54V86M90 72Q100 68 106 74M106 66Q114 62 120 70", "rosa", 2.4) + CY("M48 90L70 86L66 96H52Z", "tuerkis", 2.2, 0.8) + L("M46 130H60M64 108L86 116L104 108", "blau", 2.2) + F(K(118, 136, 4) + K(118, 150, 4) + K(118, 164, 4) + K(118, 178, 4), "gelb", 1) + L("M122 136Q166 130 170 100V30M122 150Q180 150 184 96M122 164Q178 170 192 148M122 178H186", "tuerkis", 2.4) + ST("M122 136Q166 130 170 100V30", 4);
+    case "kitsunemaske":
+        return CY("M62 72L44 14L86 48H114L156 14L138 72Q168 90 152 118Q132 146 116 168Q100 184 84 168Q68 146 48 118Q32 90 62 72Z", "weiss", 3, 0.14) + CY("M58 34L68 62L80 52ZM142 34L132 62L120 52Z", "rosa", 2.2, 0.7) + CY("M60 98Q78 86 92 108Q72 114 60 98ZM140 98Q122 86 108 108Q128 114 140 98Z", "gelb", 2.6, 0.7) + CY("M100 48L108 66L100 84L92 66Z", "rosa", 2.2, 0.7) + F("M92 158H108L100 168Z", "rosa", 1) + L("M100 168V174M46 118L74 126M50 132L76 136M154 118L126 126M150 132L124 136M80 78Q74 74 66 78M120 78Q126 74 134 78", "rosa", 3) + L("M44 124Q22 142 30 178M156 124Q178 142 170 178", "rosa", 3.4) + CY(K(30, 182, 6) + K(170, 182, 6), "gelb", 2, 0.6);
+    case "ramen":
+        return CY("M18 96H182Q180 150 134 172H66Q20 150 18 96Z", "rosa", 3, 0.3) + CY("M100 78A82 18 0 0 1 100 114A82 18 0 0 1 100 78Z", "gelb", 2.8, 0.4) + CY(K(66, 92, 13), "weiss", 2.4, 0.4) + F(K(66, 92, 6), "gelb", 1) + CY(K(104, 100, 11), "weiss", 2.2, 0.3) + L("M104 95Q111 98 106 104Q98 106 99 99", "rosa", 2.4) + CY("M122 52H150V98H126Z", "tuerkis", 2.6, 0.4) + L("M84 84Q92 76 100 86T118 84M44 100Q52 108 60 102", "gelb", 2.6) + L("M136 90L188 34M148 94L196 46", "flieder", 5) + L("M40 126L54 140L68 126L82 140L96 126L110 140L124 126L138 140L152 126", "gelb", 3) + L("M72 172L76 184H124L128 172", "rosa", 3) + L("M54 64Q44 52 54 40T54 14M84 60Q74 48 84 36T84 10M112 40Q104 30 112 20", "blau", 3);
+    case "torii":
+        return CY(K(100, 86, 56), "gelb", 2.6, 0.24) + CY("M10 40Q100 58 190 40L184 58Q100 74 16 58Z", "rosa", 3, 0.6) + CY("M44 62H60L54 182H34ZM140 62H156L166 182H146Z", "rosa", 3, 0.45) + CY("M30 88H170V102H30Z", "rosa", 2.8, 0.45) + CY("M90 66H110V88H90Z", "gelb", 2.4, 0.6) + L("M6 184H194M24 192H88M112 192H172", "blau", 2.8) + L("M72 184Q100 128 128 184", "flieder", 2.4) + CY("M172 118Q182 112 188 122Q178 128 172 118ZM12 122Q22 114 28 126Q18 132 12 122Z", "rosa", 2, 0.4);
+    case "grossewelle":
+        return CY("M118 168L146 116L174 168Z", "flieder", 2.4, 0.2) + CY("M139 129L146 116L153 129L149 134L146 130L142 134Z", "weiss", 2, 0.7) + CY("M8 178Q6 92 58 50Q100 18 150 44Q124 40 116 56Q134 54 138 72Q120 64 108 76Q124 80 122 96Q106 86 94 96Q84 132 126 156Q160 172 194 154V184H8Z", "blau", 3.2, 0.34) + L("M26 176Q26 108 66 72Q84 56 106 52M46 178Q42 124 76 88M68 178Q60 138 82 112", "weiss", 2.6) + L("M150 44Q160 50 156 60M138 72Q148 78 142 88M122 96Q130 104 122 110", "weiss", 3) + F(K(166, 66, 3) + K(150, 100, 3) + K(134, 118, 2.6) + K(174, 48, 2.4), "weiss", 1) + CY(K(166, 26, 14), "rosa", 2.6, 0.6) + L("M100 178Q140 190 188 172", "tuerkis", 2.6);
+    case "animeauge":
+        return CY("M30 84Q48 44 104 44Q160 46 176 88Q166 146 104 152Q50 150 30 84Z", "weiss", 2, 0.1) + CY("M104 50A38 48 0 0 1 104 146A38 48 0 0 1 104 50Z", "blau", 3, 0.6) + CY("M104 68A20 28 0 0 1 104 124A20 28 0 0 1 104 68Z", "flieder", 2.4, 0.7) + F("M88 58A12 15 0 0 1 88 88A12 15 0 0 1 88 58Z" + K(122, 122, 8) + K(92, 128, 4), "weiss", 1) + L("M74 124Q102 156 134 124", "tuerkis", 5) + CY("M16 96Q28 34 104 32Q168 34 186 86L176 90Q158 52 104 48Q46 50 30 90Z", "flieder", 2.6, 0.8) + L("M28 66L10 52M46 46L34 28M172 58L190 42M154 42L164 24", "flieder", 5) + L("M70 154Q104 166 140 152", "flieder", 3.4) + L("M44 22Q100 4 158 18", "flieder", 4) + S(178, 134, 13, "gelb") + S(28, 146, 9, "rosa");
+    case "daruma":
+        return CY("M100 14Q172 16 178 100Q180 184 100 188Q20 184 22 100Q28 16 100 14Z", "rosa", 3.2, 0.5) + CY("M100 48Q150 44 152 88Q152 128 100 130Q48 128 48 88Q50 44 100 48Z", "weiss", 2.8, 0.2) + CY(K(76, 88, 15) + K(124, 88, 15), "weiss", 2.6, 0.3) + `<path d="${K(76, 88, 7)}" fill="#000" stroke="none"/>` + F(K(76, 88, 6), "blau", 1) + L("M56 66Q70 54 90 68M144 66Q130 54 110 68", "blau", 5) + L("M92 104Q100 110 108 104M84 118Q100 112 116 118", "blau", 3) + L("M52 100Q60 112 72 114M148 100Q140 112 128 114", "blau", 3) + L("M50 146Q74 138 84 160Q68 176 56 162M150 146Q126 138 116 160Q132 176 144 162M100 142V176M90 152H110M88 164H112", "gelb", 3.4);
+    case "sternenstab":
+        return L("M94 108L36 186", "rosa", 8) + L("M88 116L42 178", "gelb", 2.4) + CY(K(34, 188, 7), "gelb", 2.4, 0.7) + CY("M100 92Q62 60 34 82Q60 86 70 104Q52 102 44 116Q76 124 100 100ZM128 106Q150 146 188 134Q168 122 166 102Q180 112 192 100Q168 80 134 92Z", "weiss", 2.6, 0.24) + CY(K(116, 78, 43), "rosa", 3.2, 0.18) + CY("M116 42L126 66L152 68L132 85L139 110L116 96L93 110L100 85L80 68L106 66Z", "gelb", 3, 0.7) + F(K(110, 72, 4), "weiss", 1) + S(48, 40, 12, "blau") + S(178, 34, 9, "tuerkis") + S(150, 166, 11, "flieder") + S(16, 120, 7, "gelb");
     }
     return "";
 }
@@ -511,9 +641,10 @@ function draw(art) {
 // Wie sich ein Motiv als Ganzes bewegt. Was hier fehlt, dreht sich räumlich hin und her.
 const MOVES = {
     drehen: "schneeflocke sonne metatron sriyantra mondphasen samenleben blumeleben merkaba mandala torus dharmarad vegvisir helmderehrfurcht perunzeichen alatyr",
-    wiegen: "tannenbaum lotus blatt kleeblatt sonnenblume rose tulpe pilz kaktus palme bonsai segelboot langschiff lebensbaum matrjoschka qualle bodhiblatt",
+    wiegen: "tannenbaum lotus blatt kleeblatt sonnenblume rose tulpe pilz kaktus palme bonsai segelboot langschiff lebensbaum matrjoschka qualle bodhiblatt kabellotus kirschzweig daruma",
+    pochen: "taktherz",
     pendeln: "christbaumkugel traumfaenger laterne lunula feder gebetsfahnen",
-    schweben: "planet rakete heissluftballon papierflieger kranich eule wal fisch schildkroete pinguin goldfische galaxie schwarzesloch einhorn feuervogel sonnenwolke regenwolke gewitterwolke sternentor zauberhut planetenbahnen",
+    schweben: "planet rakete heissluftballon papierflieger kranich eule wal fisch schildkroete pinguin goldfische galaxie schwarzesloch einhorn feuervogel sonnenwolke regenwolke gewitterwolke sternentor zauberhut planetenbahnen drohne papierkranich datenwuerfel flugauto schwebebrett sternenstab",
     flattern: "schmetterling mondmotte biene libelle marienkaefer"
 };
 const HEAD = 'viewBox="0 0 200 200" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"', LAYER = /\u0001(\w+)\|([^\u0002]*)\u0002/g;
@@ -521,14 +652,15 @@ const HEAD = 'viewBox="0 0 200 200" fill="none" stroke-linecap="round" stroke-li
 export function motif(id, stil = "klassisch") {
     if (!Object.hasOwn(MOTIFS, id)) return "";
     const part = (lage) => { const g = stilisiert(stil, draw(id), lage); return g.defs + g.svg.replace(LAYER, (_, k, t) => (k === "gal" ? `<g transform="rotate(-24 100 100) translate(0 40) scale(1 .6)">${t}</g>` : t)); };
-    return `<svg ${HEAD}>${stil === "neon" ? part(2) : ""}${part(1)}</svg>`;
+    return `<svg ${HEAD}>${BEIDE.includes(stil) ? part(2) : ""}${part(1)}</svg>`;
 }
 export const enters = (stil) => ART[Object.hasOwn(STILE, stil) ? stil : "klassisch"].auf;
 // In Ebenen, die sich einzeln drehen. enter: wie es auftritt, siehe ART in styles.js
 export function moving(id, enter, stil = "klassisch") {
     if (!Object.hasOwn(MOTIFS, id)) return "";
     if (!Object.hasOwn(STILE, stil)) stil = "klassisch";
-    const plain = stil === "klassisch", raw = draw(id), own = Object.keys(MOVES).find((k) => MOVES[k].split(" ").includes(id)), how = own || (plain ? "tanz" : ART[stil].bew);
+    const plain = stil === "klassisch", raw = draw(id), will = way && OWN.has(id) && OWN.get(id).move, eig = will && will.art !== "stil" ? will : null, fix = Object.keys(MOVES).find((k) => MOVES[k].split(" ").includes(id)), how = fix || (plain ? "tanz" : ART[stil].bew);
+    if (eig && Object.hasOwn(SHOWUP, eig.auftritt)) enter = SHOWUP[eig.auftritt];
     // Mit pathLength 1 zeichnet sich jede Linie gleich schnell. Gestrichelte Linien behalten ihr Muster.
     const lines = (t) => (enter === "zeichnen" ? t.replace(/<path [^>]*fill="none" stroke="[^>]*>/g, (p) => (/dasharray|pathLength/.test(p) ? p : p.replace("<path ", '<path pathLength="1" '))) : t);
     const sheet = (lage) => {
@@ -537,9 +669,9 @@ export function moving(id, enter, stil = "klassisch") {
         parts.push([parts.length ? "" : how === "drehen" ? "r1" : how === "flattern" ? "flug" : "", s.slice(from)]);
         // Zwei Lagen mal viele Ebenen wären zu viel: Dann dreht sich das Symbol als Ganzes
         const l = parts.filter((p) => p[1]);
-        return (!plain && l.length > 3 ? [["r1", l.map((p) => p[1]).join("")]] : l).map(([k, t]) => `<svg class="${k ? `gm-${k}` : "gm-fest"}" ${HEAD}>${defs}${lage === 2 ? t : lines(t)}</svg>`).join("");
+        return (!plain && l.length > 3 ? [[OWN.has(id) && !l.some((p) => /^[rl]\d/.test(p[0])) ? (l.find((p) => p[0]) || [""])[0] : "r1", l.map((p) => p[1]).join("")]] : l).map(([k, t]) => `<svg class="${k ? `gm-${k}` : "gm-fest"}" ${HEAD}>${defs}${lage === 2 ? t : lines(t)}</svg>`).join("");
     };
-    return `<div class="gm gm-${how}"><div class="gm-auf gm-${enter}">${plain ? sheet(1) : lagen(stil, sheet(1), sheet(2))}</div></div>`;
+    return `<div class="gm ${eig ? `gm-eig gm-e-${eig.art} gm-t-${eig.tempo}` : `gm-${how}`}"><div class="gm-auf gm-${enter}">${plain ? sheet(1) : lagen(stil, sheet(1), sheet(2))}</div></div>`;
 }
 
 // Uhrzeit, Jahreszeit, Wetter und Laune. weather: { code, tag } nach WMO oder nichts.
@@ -552,8 +684,14 @@ export function occasion(now, weather, gut) {
         klar: among([0, 1]), wolkig: among([2, 3]), regen: among([51, 67], [80, 82]), gewitter: among([95, 99]), schnee: among([71, 77], [85, 86]) };
 }
 // Was jetzt in Frage kommt. Passende Motive machen etwa die Hälfte aus, „oft“ zählt dreifach, „selten“ ein Drittel.
+// Es gibt hunderte gezeichnete und wenige erfundene: Diese bekommen einen festen Anteil, sonst sähe man sie nie.
 export function choices(cfg, x) {
-    const kind = (id) => MOTIFS[id].art, level = (id) => cfg.mix[kind(id)] ?? 2, on = Object.keys(MOTIFS).filter((id) => level(id) && !cfg.ohne.includes(id)), mix = (l) => l.flatMap((id) => Array({ 1: 1, 3: 9 }[level(id)] || 3).fill(id));
+    const lv = cfg.mix.eigen ?? 2, l = drawn(cfg, x), e = lv ? [...OWN.keys()].filter((id) => !cfg.ohne.includes(id)) : []; if (!e.length || !l.length) return e.length ? e : l;
+    const part = Math.min({ 1: 0.06, 3: 0.45 }[lv] || 0.2, e.length * ({ 1: 0.02, 3: 0.15 }[lv] || 0.06)), n = Math.max(1, Math.round((l.length * part) / (1 - part) / e.length));
+    return l.concat(...e.map((id) => Array(n).fill(id)));
+}
+function drawn(cfg, x) {
+    const kind = (id) => MOTIFS[id].art, level = (id) => cfg.mix[kind(id)] ?? 2, on = Object.keys(MOTIFS).filter((id) => !OWN.has(id) && level(id) && !cfg.ohne.includes(id)), mix = (l) => l.flatMap((id) => Array({ 1: 1, 3: 9 }[level(id)] || 3).fill(id));
     if (!cfg.passend) return mix(on);
     const always = on.filter((id) => !MOTIFS[id].wann), now = on.filter((id) => MOTIFS[id].wann && MOTIFS[id].wann(x)), all = mix([...always, ...Array(now.length ? Math.max(1, Math.round(always.length / now.length)) : 0).fill(now).flat()]);
     return all.length ? all : mix(on);

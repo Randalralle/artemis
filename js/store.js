@@ -26,4 +26,7 @@ export const loadData = () => change("daten", (old) => normalize(old));
 export const changeLocal = (part) => change("lokal", (old) => ({ ...(old || {}), ...part }));
 // Anzeigentexte und noch nicht ausgewertete Suchergebnisse. Sie bleiben auf dem Gerät.
 export const loadFinds = () => change("funde", (old) => old || {});
+// Sicherungen auf dem Gerät: die letzten zehn Stände von Gedächtnis und Seele
+export const loadSaves = () => change("sicherungen", (old) => old || []);
+export const changeSaves = (make) => change("sicherungen", (old) => make(old || []).slice(-10));
 export const changeFinds = (make) => change("funde", (old) => make(old || {}));

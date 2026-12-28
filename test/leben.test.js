@@ -37,8 +37,8 @@ test("Artemis entscheidet: Prüfung, Menge, Grund und höchstens drei Änderunge
     const c = Object.assign(stageCfg({ frei: ["stile", "farben", "uhr", "musikFarben", "kraft", "bewegung", "quatsch"] })); Object.assign(c, readFree(c)); assert.equal(c.frei.length, 6);
     const w = {}, L = [], P = {}; choicePrompt(c, w, L, P); assert.deepEqual(P.wahl.items.properties.was.enum, c.frei); assert.match(L.join("\n"), /Noch nicht entschieden/);
     choiceTake(c, w, [{ was: "stile", wert: "Gold; quatsch", warum: "Es glänzt" }, { was: "farben", wert: "aus", warum: "" }, { was: "uhr", wert: "10", warum: "Ruhe" }, { was: "musikFarben", wert: "#ff0000;#00ff00;#0000ff;#ffffff", warum: "" }, { was: "drehen", wert: "aus", warum: "" }, null], ago(0));
-    assert.ok(w.stile.wert.startsWith("gold") && w.stile.wert.split(";").length === 6); assert.ok(!w.farben && !w.drehen);
-    const o = chosen(c, normalize({ wahl: w }).wahl); assert.equal(o.uhr, 10); assert.equal(o.stile.length, 6); assert.equal(o.musik.farben[0], "#FF0000"); assert.equal(c.musik.farben.length, 0); assert.match(told(c, w, "stile"), /Blattgold.*Es glänzt/);
+    assert.ok(w.stile.wert.startsWith("gold") && w.stile.wert.split(";").length === 7); assert.ok(!w.farben && !w.drehen);
+    const o = chosen(c, normalize({ wahl: w }).wahl); assert.equal(o.uhr, 10); assert.equal(o.stile.length, 7); assert.equal(o.musik.farben[0], "#FF0000"); assert.equal(c.musik.farben.length, 0); assert.match(told(c, w, "stile"), /Blattgold.*Es glänzt/);
     choiceTake(c, w, [["uhr", "5"], ["bewegung", "sanft"], ["kraft", "sanft"], ["farben", "voll"]].map(([was, wert]) => ({ was, wert, warum: "" })), ago(0)); assert.deepEqual([w.uhr.wert, w.bewegung.wert, w.kraft.wert, w.farben.wert], ["5", "sanft", "sanft", "voll"]);
     choiceTake(c, w, [["uhr", "30"], ["bewegung", "wild"], ["kraft", "extrem"], ["farben", "zart"]].map(([was, wert]) => ({ was, wert, warum: "" })), ago(0)); assert.equal(w.farben.wert, "voll");
     for (const k in OPEN) assert.equal(valid(k, "<b>;__proto__"), ""); assert.deepEqual(chosen({ ...c, frei: [] }, w).uhr, 0);

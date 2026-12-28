@@ -3,6 +3,7 @@ import { clean, DREAMS, LIFE, remove, STYLES, SHAPES } from "./data.js";
 import { FORMS, FULL, growSvg, growWorld } from "./grow.js";
 import { addSaying, ago, form, hits, material, monthName, monthOf, own, sayingBy, TASTE } from "./life.js";
 import { moodView } from "./home.js";
+import { Buch } from "./skizzenbuch.js";
 import { Stage } from "./stage.js";
 const STYLE_NAMES = { normal: "Normal", laune: "Nach Laune", zufall: "Zufällig", verrueckt: "Verrückt", witzig: "Witzig", philosophisch: "Philosophisch", poetisch: "Poetisch", staunend: "Staunend", mystisch: "Mystisch", frech: "Frech", wissenschaftlich: "Wissenschaftlich", traeumerisch: "Verträumt", seele: "Artemis entscheidet" }, DREAM_NAMES = { neutral: "Neutral", verrueckt: "Verrückt", ernst: "Ernst", realistisch: "Realistisch", assoziativ: "Assoziativ", seele: "Artemis entscheidet" };
 const LIFE_NAMES = { zeichen: ["Eigene Zeichensprache", "Zu jedem Gedanken ein gezeichnetes Bild"], neugier: ["Eigene Fragen nachschlagen", "In der Wikipedia, ohne KI-Anfrage"], momente: ["Buch der Momente", "Hält fest, was euch verbindet"], frage: ["Eine große Frage"], vermutung: ["Vermutungen anstellen"], tagesform: ["Tagesform", "An stillen Tagen denkt es weniger"], geschmack: ["Eigener Geschmack"], monat: ["Monatsrückblick", "Eine Anfrage am Monatsanfang"], spruch: ["Sprüche sammeln"] }, DAYS = { wach: "Wach und neugierig", verspielt: "Verspielt", nachdenklich: "Nachdenklich", still: "Ein stiller Tag" };
@@ -17,6 +18,7 @@ export class Inner {
         const stage = new Stage({ mind, data: () => state.data, date, ...tools });
         Object.assign(this, { state, mind, stage, ...tools, shown: { gedanken: 8, traeume: 5, gelernt: 10, meinungen: 10, vorhaben: 10, fragen: 4, momente: 10, sprueche: 10, vermutungen: 8, zeichen: 12, geschmack: 20, neugier: 8, monate: 3 }, signs: {}, spot: 0 });
         const { $ } = this, f = $("mindForm").elements;
+        this.book = new Buch({ $, el: this.el, run: this.run, toast: this.toast, save: () => this.save(), state, sketch: this.sketch, pictures: this.pictures, show: (id) => { this.pictures.pin(id); this.open("zeichen", id); } }); $("book").ontoggle = () => this.book.draw(true);
         for (const n of PER_DAY) f.proTag.append(new Option(n, n));
         for (const s of STYLES) f.denkart.append(new Option(STYLE_NAMES[s], s));
         for (const s of DREAMS) f.traumart.append(new Option(DREAM_NAMES[s], s));
@@ -34,15 +36,15 @@ export class Inner {
         // Tippen schließt, zur Seite wischen zeigt das nächste Bild
         let x = 0, swiped = false;
         $("stage").ontouchstart = (e) => { x = e.touches[0].clientX; swiped = false; };
-        $("stage").ontouchend = (e) => { swiped = Math.abs(e.changedTouches[0].clientX - x) > 45; if (swiped) this.stage.show(); };
+        $("stage").ontouchend = (e) => { swiped = Math.abs(e.changedTouches[0].clientX - x) > 45; if (swiped) this.stage.show("", false, { flott: true }); };
         $("stage").onclick = () => { if (swiped) swiped = false; else this.close(); };
-        $("stage").onkeydown = (e) => { if (e.key === "ArrowRight") return this.stage.show();  if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); this.close(); } };
+        $("stage").onkeydown = (e) => { if (e.key === "ArrowRight") return this.stage.show("", false, { flott: true });  if (["Escape", "Enter", " "].includes(e.key)) { e.preventDefault(); this.close(); } };
     }
     get d() { return this.state.data; }
 
     saveForm() {
         const f = this.$("mindForm").elements, v = { at: new Date().toISOString(), proTag: Number(f.proTag.value), von: f.von.value || this.d.denken.von, bis: f.bis.value || this.d.denken.bis, denkart: f.denkart.value, traumart: f.traumart.value, gestalt: f.gestalt.value };
-        for (const k of SWITCHES) v[k] = f[k].checked;
+        for (const k of SWITCHES) v[k] = f[k].checked; v.erfinden = this.d.denken.erfinden;
         // Beim Einschalten zählt es ab jetzt
         if (v.an && !this.d.denken.an) this.d.stand = v.at;
         this.d.denken = v; this.mind.random = "";
@@ -54,7 +56,7 @@ export class Inner {
         const { $, d, mind } = this;
         if (!$("stage").hidden) this.stage.fresh();
         if ($("inner").hidden) return;
-        if (all) this.signs = {};
+        if (all) this.signs = {}; this.book.draw(all);
         const once = (k, v, job) => { const s = JSON.stringify(v); if (this.signs[k] !== s) { this.signs[k] = s; job(); } }, g = mind.growth();
         const look = this.cfg().wuchsStile, stil = look.length ? look[new Date().getDate() % look.length] : "klassisch", old = g[1].length - 1; if (!this.pictures.lib) this.pictures.load().then(() => this.draw(true)).catch((e) => console.error(e));
         once("bild", [g, stil], () => { $("growBox").innerHTML = growWorld(...g, stil); });
@@ -127,7 +129,7 @@ export class Inner {
     }
 
     // ---- Seelenbild im Vollbild. Der Bildschirm bleibt an, damit Artemis dabei weiterdenken kann.
-    open(want = "") { const s = this.$("stage"); if (!s.hidden) return; s.hidden = false; this.back = document.activeElement; this.stage.open(want); s.focus(); this.awake(); }
+    open(want = "", sign = "") { this.stage.fixed = sign; const s = this.$("stage"); if (!s.hidden) return; s.hidden = false; this.back = document.activeElement; this.stage.open(want); s.focus(); this.awake(); }
     close() { this.$("stage").hidden = true; this.stage.close(); if (this.lock) this.lock.release().catch(() => {}); this.lock = null; if (this.back) this.back.focus({ preventScroll: true }); this.draw(); }
     async awake() {
         if (this.$("stage").hidden || !navigator.wakeLock || (this.lock && !this.lock.released)) return;
