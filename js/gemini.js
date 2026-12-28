@@ -8,18 +8,30 @@ const fail = (message, status) => Object.assign(new Error(message), { friendly: 
 
 // Der Mensch hat etwas gefragt, eigene Anfragen im Hintergrund machen dafür Platz
 export const stopped = () => Object.assign(fail("Unterbrochen, du bist dran.", 0), { abbruch: true });
+// Schreibt für den Fehlerbericht mit, wie Google geantwortet hat. Fragen und Antworten selbst nie.
+export const watch = { on: null };
+function report(path, body, start, res, data, e) {
+    if (!watch.on) return;
+    try {
+        const c = ((data && data.candidates) || [])[0] || {}, g = c.groundingMetadata, x = (data && data.error) || {}, quota = (x.details || []).flatMap((d) => d.violations || []).map((v) => [v.quotaId, v.quotaValue !== undefined && `Grenze ${v.quotaValue}`, v.quotaDimensions && v.quotaDimensions.model].filter(Boolean).join(" ")), reason = (x.details || []).map((d) => d.reason).filter(Boolean);
+        watch.on({ kind: !body ? "Modellliste" : body.tools ? "Suche" : (body.generationConfig || {}).responseModalities ? "Stimme" : "Gespräch", modell: (/models\/([^:?]+):/.exec(path) || [])[1] || "", status: res ? res.status : 0, ms: Math.round(performance.now() - start),
+            info: res && res.ok && body ? [`Ende ${c.finishReason || "?"}`, ((c.content && c.content.parts) || []).some((p) => p.text || p.inlineData) ? "" : "ohne Inhalt", body.tools ? (g ? `Quellen ${(g.groundingChunks || []).length}, Suchbegriffe ${(g.webSearchQueries || []).length}, Felder ${Object.keys(g).join("/") || "keine"}` : "ohne Suchdaten") : "", data && data.promptFeedback ? `gesperrt ${data.promptFeedback.blockReason || ""}` : ""].filter(Boolean).join(", ") : "",
+            grund: [x.status, x.message, ...quota, ...reason, e ? e.message : ""].filter(Boolean).join(" ; ").replace(/\s+/g, " ").slice(0, 700) });
+    } catch (y) { /* Das Mitschreiben darf nie stören */ }
+}
 async function call(cfg, path, body, ms, signal) {
     if (!cfg.apiKey) throw oops("Es fehlt noch der Gemini-Schlüssel. Trag ihn unter „Mehr“ ein.", 403);
     if (signal && signal.aborted) throw stopped();
-    let res, data, late = false; const ctl = new AbortController(), off = () => ctl.abort(), timer = setTimeout(() => { late = true; off(); }, ms); if (signal) signal.addEventListener("abort", off);
+    let res, data, late = false; const start = performance.now(), ctl = new AbortController(), off = () => ctl.abort(), timer = setTimeout(() => { late = true; off(); }, ms); if (signal) signal.addEventListener("abort", off);
     try {
         res = await fetch(HOST + path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal, referrerPolicy: "strict-origin-when-cross-origin" });
         data = await res.json().catch(() => null);
         if (!data && (late || (signal && signal.aborted))) throw new Error("abgebrochen");
-    } catch (e) { if (signal && signal.aborted) throw stopped(); throw oops(late ? "Gemini hat zu lange nicht geantwortet." : "Keine Verbindung zu Gemini. Hast du gerade Internet?", 0); } finally { clearTimeout(timer); if (signal) signal.removeEventListener("abort", off); }
+    } catch (e) { report(path, body, start, null, null, { message: signal && signal.aborted ? "abgebrochen" : late ? "Zeit abgelaufen" : `${e.name}: ${e.message}` }); if (signal && signal.aborted) throw stopped(); throw oops(late ? "Gemini hat zu lange nicht geantwortet." : "Keine Verbindung zu Gemini. Hast du gerade Internet?", 0); } finally { clearTimeout(timer); if (signal) signal.removeEventListener("abort", off); }
+    report(path, body, start, res, data);
     if (res.ok && data) return data;
     const text = String((data && data.error && data.error.message) || ""), more = JSON.stringify((data && data.error && data.error.details) || ""), no = (m, s) => Object.assign(oops(m, s), { grund: text.slice(0, 240) });
-    if (res.status === 429) throw Object.assign(no(/PerDay/.test(more) ? "Das Tageslimit bei Gemini ist erreicht. Google setzt es gegen 9 Uhr morgens zurück." : /PerMinute/.test(more) ? "Das waren gerade zu viele Anfragen an Gemini auf einmal. Warte etwa eine Minute." : "Das Limit bei Gemini ist gerade erreicht. Versuch es später noch einmal.", 429), { tag: /PerDay/.test(more) });
+    if (res.status === 429) throw Object.assign(no(/PerDay/.test(more) ? "Das Tageslimit bei Gemini ist erreicht. Google setzt es gegen 9 Uhr morgens zurück." : /PerMinute/.test(more) ? "Das waren gerade zu viele Anfragen an Gemini auf einmal. Warte etwa eine Minute." : "Das Limit bei Gemini ist gerade erreicht. Versuch es später noch einmal.", 429), { tag: /PerDay/.test(more) || none.test(text + more), nichts: none.test(text + more) });
     if (res.status === 401 || res.status === 403 || /api key/i.test(text)) throw no("Gemini nimmt den Schlüssel nicht an. Prüfe ihn unter „Mehr“.", 403);
     if (res.status === 404) throw no("Dieses Gemini-Modell gibt es nicht. Wähle unter „Mehr“ ein anderes.", 404);
     throw no(res.status >= 500 ? "Gemini ist gerade überlastet. Versuch es gleich noch einmal." : "Gemini hat die Anfrage abgelehnt.", res.status);
@@ -34,6 +46,8 @@ export async function models(cfg) {
 // Wer gerade am Limit oder überlastet ist, kommt eine Weile zuletzt dran. Die Suche hat ein eigenes Limit.
 const tired = new Map(), nap = (e) => (e.status === 429 ? (e.tag ? 3600000 : 60000) : e.status >= 500 || e.status === 0 ? 120000 : e.status === 404 ? 3600000 : 0);
 // Fragt der Reihe nach, bis ein Modell richtig antwortet
+// Google nennt als Grenze null, wenn etwas im eigenen Zugang gar nicht enthalten ist
+const none = /limit: 0\b|"quotaValue":"0"/;
 async function chain(cfg, list, body, read, ms = 35000, signal, total = 60000) {
     const end = Date.now() + total;
     let first; const key = (m) => (body.tools ? "suche " : "") + m, asleep = (m) => (tired.get(key(m)) || 0) > Date.now(), all = [...new Set(list)];
@@ -64,6 +78,9 @@ const wait = (cfg, kind = "normal") => (order(cfg.ketten, kind).length > 1 ? 250
 const span = (cfg, kind = "normal") => (order(cfg.ketten, kind).length > 1 ? 150000 : 60000);
 export const usual = (cfg) => [cfg.model || DEFAULT_MODEL, DEFAULT_MODEL, ...FALLBACKS];
 
+export const plan = (cfg) => ({ normal: mine(cfg), suche: mine(cfg, "suche") });
+export const resting = () => [...tired].filter(([, t]) => t > Date.now()).map(([k, t]) => `${k} noch ${Math.ceil((t - Date.now()) / 60000)} Min.`);
+
 // Eine kleine echte Frage an genau ein Modell, für die Modellketten. Liefert die Dauer in Millisekunden.
 export async function probe(cfg, model, kind, signal) {
     const such = kind === "suche", form = { type: "OBJECT", properties: { antwort: { type: "STRING" }, summe: { type: "INTEGER" } }, required: ["antwort", "summe"] }, start = performance.now();
@@ -76,7 +93,7 @@ export async function probe(cfg, model, kind, signal) {
         if (!a || !a.antwort || Number(a.summe) !== 42) throw fail("Falsche Antwort", 1); return ms;
     } catch (e) {
         if (e.abbruch || e.status === 403 || (e.status === 0 && /Verbindung/.test(e.message))) throw Object.assign(e, { stop: true });
-        if (e.status === 429) e.message = e.tag ? "Tageslimit erreicht oder nicht im kostenlosen Zugang" : "Limit gerade erreicht"; else if (e.status === 0) e.message = "Zu langsam"; else if (e.status >= 500) e.message = "Überlastet"; else if (e.status === 404) e.message = "Nicht verfügbar"; else if (e.status === 400) e.message = such ? "Kann nicht suchen" : "Nimmt die Anfrage nicht an";
+        if (e.status === 429) e.message = e.nichts ? "In deinem Google-Zugang nicht enthalten" : e.tag ? "Tageslimit erreicht" : "Limit gerade erreicht"; else if (e.status === 0) e.message = "Zu langsam"; else if (e.status >= 500) e.message = "Überlastet"; else if (e.status === 404) e.message = "Nicht verfügbar"; else if (e.status === 400) e.message = such ? "Kann nicht suchen" : "Nimmt die Anfrage nicht an";
         throw e;
     }
 }

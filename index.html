@@ -298,6 +298,15 @@
     <details class="sec"><summary>Gespräch</summary>
     <button id="clear" type="button">Gespräch löschen</button>
     </details>
+    <details class="sec"><summary>Fehlerbericht</summary>
+    <form id="reportForm">
+      <p class="hint">Fasst zusammen, was technisch passiert ist, zum Weitergeben bei Problemen. Ohne Schlüssel, E-Mail-Adresse, Gespräche, Erinnerungen und Termine.</p>
+      <label class="switch"><span>Suche dabei testen<small>Eine kleine Suchanfrage je Gemini-Modell, dauert etwa eine Minute</small></span><input type="checkbox" name="test" checked></label>
+      <button type="submit">Bericht erstellen</button>
+      <p class="hint" id="reportState" role="status"></p>
+    </form>
+    <div id="reportOut" hidden><textarea id="reportText" readonly rows="10" aria-label="Fehlerbericht" spellcheck="false"></textarea><div class="row"><button id="reportCopy" type="button">Kopieren</button><button id="reportShare" type="button">Teilen</button></div><button id="reportClear" type="button">Protokoll leeren</button></div>
+    </details>
     <p class="hint"><a href="datenschutz.html">Datenschutz</a></p>
     <p class="hint" id="version"></p>
   </section>

@@ -25,12 +25,13 @@ import { STILE } from "./styles.js";
 import { lookup } from "./wiki.js";
 import { Finder } from "./find.js";
 import { FONTS, OLD, WIDE, PRESETS, Pictures, SIZES, SYMBOLS, symbol } from "./look.js";
+import { forget, problem, record, write } from "./bericht.js";
 import { candidates, measure } from "./ketten.js";
-import { askJson, probe, usual, search, say, VOICES } from "./gemini.js";
+import { askJson, plan as order, probe, resting, usual, watch, search, say, VOICES } from "./gemini.js";
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.23.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.24.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -177,7 +178,7 @@ function toast(text) { const t = $("toast"); t.textContent = text; t.classList.a
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function fail(text) { return Object.assign(new Error(text), { friendly: true }); }
 // Führt eine Aktion aus, sperrt solange den Knopf und zeigt Fehler an
-async function run(button, job) { if (button) button.disabled = true; try { await job(); } catch (e) { if (!e.friendly) console.error(e); toast(e.friendly ? e.message : "Da ist etwas schiefgegangen."); } finally { if (button) button.disabled = false; } }
+async function run(button, job) { if (button) button.disabled = true; try { await job(); } catch (e) { if (e.friendly) problem(e); else console.error(e); toast(e.friendly ? e.message : "Da ist etwas schiefgegangen."); } finally { if (button) button.disabled = false; } }
 
 // ---- Gespräch
 function paint(end) {
@@ -538,6 +539,43 @@ function brainView() {
     const f = $("brainForm"), g = f.elements, fill = (sel, l, v) => { sel.replaceChildren(...l.map((k) => new Option(k === "alle" ? "Alle zusammen" : BRAINS[k], k))); sel.value = v; };
     f.hidden = have.length < 2; fill(g.wer, list, now); fill(g.denkt, have, brains.thinker); g.ersatz.checked = c.ersatz;
 }
+// ---- Fehlerbericht
+watch.on = (x) => record("ki", x);
+{ const loud = console.error.bind(console); console.error = (...a) => { loud(...a); problem(a.find((x) => x instanceof Error) || a.map(String).join(" ")); }; }
+addEventListener("error", (e) => problem(e.error || e.message, "Seite")); addEventListener("unhandledrejection", (e) => { if (!(e.reason && e.reason.abbruch)) problem(e.reason, "Seite"); });
+const secrets = () => { const d = local.drive || {}; return [local.apiKey, d.token, d.client, d.mail, ...Object.values(local.kis || {}).map((x) => x && x.key)]; };
+async function facts() {
+    const d = local.drive || {}, s = state.data, since = (t) => (t ? ago(t) : "nie"), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => ({})) : {}, caches_ = self.caches ? await caches.keys().catch(() => []) : [];
+    const cfg = { model: local.model, ketten: local.ketten }, k = local.ketten, o = order(cfg), row = (x) => `${x.m}: ${x.ms} ms, ${x.ok} von ${x.n}`;
+    return [
+        ["Gerät", [`Artemis ${VERSION}, erstellt ${new Date().toLocaleString("de-DE")} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`, navigator.userAgent, `Als App: ${navigator.standalone === true || matchMedia("(display-mode: standalone)").matches ? "ja" : "nein"}, Bildschirm ${innerWidth}x${innerHeight}, Sprache ${navigator.language}, online: ${navigator.onLine ? "ja" : "nein"}`, `Zwischenspeicher: ${caches_.join(", ") || "keiner"}, Dienst aktiv: ${navigator.serviceWorker && navigator.serviceWorker.controller ? "ja" : "nein"}, belegt ${Math.round((est.usage || 0) / 1024)} KB`]],
+        ["KI", [...brains.have.map((x) => { const z = brains.state(x); return `${BRAINS[x]}: Modell ${brains.login(x).model}, Stand ${z.art}${z.at ? " " + since(z.at) : ""}${z.grund ? ` | ${z.grund}` : ""}`; }), `Einstellung: ${JSON.stringify(brains.cfg)}`, `Reihenfolge Gespräch: ${o.normal.join(", ")}`, `Reihenfolge Suche: ${o.suche.join(", ")}`, `Rückt gerade nach hinten: ${resting().join(", ") || "keins"}`]],
+        ["Modellketten", k ? [`Geprüft ${since(k.at)}, ${k.an ? "an" : "aus"}`, ...["normal", "suche"].flatMap((x) => [`${x === "normal" ? "Gespräch" : "Suche"}, bestanden: ${(k[x] || []).map(row).join("; ") || "keins"}`, ...(((k.raus || {})[x]) || []).map((y) => `  nicht dabei: ${y.m}: ${y.grund}`)])] : ["Noch nicht geprüft"]],
+        ["Google", [d.client ? `Drive ${d.mail ? "verbunden" : "nicht fertig verbunden"}, Anmeldung gültig: ${drive.linked(d) ? "ja" : "nein"}, zuletzt ${since(d.at)}${driveError ? `, ${driveError}` : ""}` : "Nicht verbunden", `Kalender lesen: ${d.kal ? "ja" : "nein"}, eintragen: ${d.schreib ? "ja" : "nein"}, wartende Termine: ${dates.open.length}, Schnittstelle fehlt: ${local.kalFehlt ? "ja" : "nein"}`]],
+        ["Innenleben", [`Denken: ${s.denken.an ? "an" : "aus"}, ${s.denken.proTag} am Tag, Pause bis ${mind.quiet > Date.now() ? ago(mind.quiet) : "keine"}, gerade: ${mind.busy || "nichts"}${mind.error ? `, letzter Fehler: ${mind.error}` : ""}`, `Von selbst gehandelt heute: ${(local.eigenHeute && local.eigenHeute.n) || 0}`, `Anzahl: ${Object.entries(s).filter(([, v]) => Array.isArray(v)).map(([n, v]) => `${n} ${v.length}`).join(", ")}`]],
+        ["Sonst", [`Wetter: ${local.wetter ? since(local.wetter.at) : "aus"}${world.error ? `, ${world.error}` : ""}`, `Stimme: ${speech().stimme}, vorlesen ${speech().lesen}`, `Gesprächsfehler: ${chat.error ? chat.error.text : "keiner"}`]]
+    ];
+}
+let report = "";
+$("reportForm").onsubmit = (e) => {
+    e.preventDefault(); run(e.submitter, async () => {
+        const say = (t) => { $("reportState").textContent = t; }, extra = []; $("reportOut").hidden = true;
+        if ($("reportForm").elements.test.checked && local.apiKey && navigator.onLine && !testing) {
+            say("Sieht nach, welche Modelle es gibt …"); chat.first();
+            try {
+                const cfg = { apiKey: local.apiKey }, all = await brains.models("gemini"), list = candidates(all, usual(local)), out = []; extra.push(["Modelle bei Google", all.join(", ") || "keine"]);
+                // Jedes Modell einmal suchen lassen. Was Google wörtlich antwortet, steht danach im Protokoll.
+                for (let i = 0; i < list.length; i += 3) { mind.rest(60000); say(`Testet die Suche: ${Math.min(i + 3, list.length)} von ${list.length} Modellen …`); await Promise.all(list.slice(i, i + 3).map(async (m) => { try { out.push(`${m}: sucht, ${Math.round(await probe(cfg, m, "suche"))} ms`); } catch (x) { out.push(`${m}: ${x.message}`); } })); }
+                extra.push(["Suche gerade eben getestet", out]);
+            } catch (x) { extra.push(["Suche gerade eben getestet", `Ging nicht: ${x.message}`]); }
+        }
+        const f = await facts(); report = write([...(f.slice(0, 3)), ...extra, ...f.slice(3)], secrets()); $("reportText").value = report; $("reportOut").hidden = false; say("Fertig. Tippe auf „Kopieren“ und füge den Bericht in unser Gespräch bei Claude ein."); $("reportOut").scrollIntoView({ block: "nearest" });
+    });
+};
+$("reportCopy").onclick = () => run(null, async () => { try { await navigator.clipboard.writeText(report); } catch (e) { $("reportText").focus(); $("reportText").select(); throw fail("Kopieren ging nicht. Der Text ist markiert, tippe darauf und wähle „Kopieren“."); } toast("Bericht kopiert"); });
+$("reportShare").onclick = (e) => run(e.target, () => give(new File([report], `Artemis-Bericht-${new Date().toLocaleDateString("sv-SE")}.txt`, { type: "text/plain" })));
+$("reportClear").onclick = () => { forget(); report = ""; $("reportText").value = ""; $("reportOut").hidden = true; $("reportState").textContent = "Protokoll geleert."; };
+
 // ---- Modellketten
 let testing = null;
 function chainView() {
