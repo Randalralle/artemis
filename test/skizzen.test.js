@@ -68,4 +68,5 @@ test("Umrisse der Uhrzeit: jede Fläche ein geschlossener Zug, gleichmäßig ver
     const l = outline(a, w, h); assert.equal(l.length, 3); for (const z of l) assert.deepEqual(z[0], z.at(-1)); assert.ok(l.flat().every((p) => p[0] >= -1 && p[0] <= w && p[1] >= -1 && p[1] <= h));
     const s = spread(l, { x: 20, y: 10, r: 16 }); assert.equal(s.length, 1296); assert.equal(s.filter((p) => p[2]).length, 3); assert.ok(s.every((p) => Math.abs(p[0]) < 1.48 && Math.abs(p[1]) < 1.48)); assert.equal(spread([], { x: 0, y: 0, r: 1 }), null); assert.equal(outline(new Uint8Array(4), 2, 2).length, 0);
 });
+test("Auge auf der Startseite: Vorgaben und unbekannte Werte", () => { const o = eyeCfg({ start: "x", zeigt: "uhr", halten: 7 }); assert.deepEqual([o.start, o.zeigt, o.halten], ["wechsel", "uhr", 20]); assert.deepEqual([eyeCfg({ start: "fest" }).start, eyeCfg({ halten: 300 }).halten], ["fest", 300]); });
 test("Aus „Immer“ von früher wird „Bilder entstehen aus dem Auge“, neu gewählt bleibt es", () => { assert.equal(eyeCfg({ modus: "immer" }).modus, "zwischen"); assert.equal(eyeCfg({ ...eyeCfg({ modus: "immer" }), modus: "immer" }).modus, "immer"); });

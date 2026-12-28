@@ -30,11 +30,14 @@ function textLines(e, goal) {
 
 export class Blick {
     // tools: { $, el, get() { c, colors, base, doing, rest }, still(), symbols() Symbole erlaubt?, wish() gewünschtes Symbol oder "", fresh() wählt das nächste, paint(box), playing() }
-    constructor(tools) { Object.assign(this, tools, { phase: "weg", busy: false, times: [], run: 0, next: 0, turns: 0, greeted: 0, on: false }); setInterval(() => this.tick(), 500); }
+    constructor(tools) { Object.assign(this, tools, { phase: "weg", busy: false, times: [], run: 0, next: 0, last: "bild", greeted: 0, on: false }); setInterval(() => this.tick(), 500); }
     get sign() { return this.$("homeSign"); }
     get home() { return this.$("home"); }
     // Hat das Auge gerade den Platz des Symbols?
     get active() { const { modus } = this.get().c; return modus !== "aus" && (modus === "immer" || !this.still()) && this.phase !== "fertig"; }
+    // Abwechselnd: Auge, Uhrzeit, Auge, Bild. Immer nur eins davon, groß in der Mitte.
+    get swap() { const { modus, start } = this.get().c; return this.active && modus === "zwischen" && start === "wechsel" && !this.home.classList.contains("musik"); }
+    dress() { const l = this.home.classList; l.toggle("wechsel", this.swap); l.toggle("zeit", this.phase === "uhr"); l.toggle("nurring", this.phase === "ring" && this.get().c.modus === "zwischen" && this.get().c.start === "wechsel"); this.sign.classList.toggle("zu", this.active && this.phase !== "bild"); }
     get seen() { return !this.home.hidden && !document.hidden && !this.get().rest; }
     after(s, fn) { const r = this.run; this.times.push(setTimeout(() => { if (this.run === r) fn(); }, s * 1000)); }
     halt() { this.run++; this.times.forEach(clearTimeout); this.times = []; this.busy = false; this.home.classList.remove("ohneuhr", "geburt"); this.sign.classList.remove("starr"); if (this.m) { this.m.form = null; this.m.morph = this.m.morphZiel = this.m.zu = 0; } }
@@ -45,7 +48,8 @@ export class Blick {
     // Schaut zweimal in der Sekunde nach, was dran ist
     tick() {
         if (this.home.hidden) { if (this.busy || this.phase === "ring") this.reset(); return; }
-        const x = this.get(), c = x.c, song = this.home.classList.contains("musik"), mode = c.modus, frozen = this.still(); this.sign.classList.toggle("zu", this.active && this.phase !== "bild");
+        const x = this.get(), c = x.c, song = this.home.classList.contains("musik"), mode = c.modus, frozen = this.still(), kind = [mode, c.start, c.zeigt].join();
+        if (this.kind !== kind) { if (this.kind) { this.reset(); this.greeted = 0; } this.kind = kind; } this.dress();
         if (mode === "aus" || (frozen && (song || mode !== "immer"))) { if (this.phase !== "weg") this.reset(); return; }
         if (!this.seen) return; if (this.on) this.draw();
         if (song) { if (c.musik) { if (this.phase !== "ring") this.toRing(); } else if (this.phase !== "weg") this.reset(); return; }
@@ -53,35 +57,41 @@ export class Blick {
         if (this.busy || this.phase === "fertig") return;
         if (this.phase === "weg") return this.start(mode, frozen); if (frozen) return this.freeze();
         const wish = this.wish(), now = Date.now(), ripe = now > this.next && !x.doing;
-        if (this.phase === "auge") { if (wish) this.toPicture(true); else if (mode !== "immer" && ripe) { if (mode === "begegnung") { if (this.symbols()) this.toPicture(); else this.reset("fertig"); } else if (!this.symbols() || (!this.poke && ++this.turns % 3 === 0)) this.toClock(); else this.toPicture(); } }
-        else if (wish ? wish !== this.shown : mode === "immer" || (mode === "zwischen" && (/hoert|spricht/.test(x.doing) || now > this.next))) this.toEye();
+        if (this.phase === "auge") { if (wish) this.toPicture(true); else if (mode !== "immer" && ripe) { if (mode === "zwischen" && (!this.symbols() || (!this.poke && c.zeigt !== "bilder" && this.last === "bild"))) { if (this.swap) this.toClock(); else this.greet(); } else if (this.symbols()) this.toPicture(); else this.reset("fertig"); } }
+        else if (wish ? this.phase === "uhr" || wish !== this.shown : mode === "immer" || (mode === "zwischen" && (/hoert|spricht/.test(x.doing) || now > this.next))) this.toEye();
     }
     start(mode, frozen) {
         const c = this.get().c; this.phase = "auge"; this.sign.classList.add("zu"); this.come("zeichen", true); if (frozen) return this.freeze();
-        this.m.zuQ = 1; this.m.zu = 0; this.wait(mode === "begegnung" ? 7 : Math.min(8, c.sekunden));
         // Beim Öffnen entsteht zuerst die Uhrzeit
-        if (mode !== "immer" && Date.now() - this.greeted > 600000) { this.greeted = Date.now(); this.toClock(true); }
+        this.m.zuQ = 1; this.m.zu = 0; const hello = mode !== "immer" && Date.now() - this.greeted > 600000; this.wait(mode === "begegnung" ? 7 : hello ? 1.5 : c.sekunden); if (hello) { this.greeted = Date.now(); this.last = "bild"; if (mode === "begegnung" || (!this.swap && c.zeigt !== "bilder")) this.greet(true); }
     }
     freeze() { const s = JSON.stringify([this.get(), this.sign.offsetWidth]); if (s === this.froze && this.sheet.style.opacity === "1") return; this.froze = s; this.on = false; this.place = null; this.where(); this.pos = { ...this.place }; this.size(this.pos.r); this.put(); this.look(); this.m.stim = this.get().base; for (let i = 0; i < 12; i++) this.m.bild(0.3); this.sheet.style.opacity = "1"; }
 
-    toClock(first) {
-        const m = this.m, time = this.$("homeTime"); this.busy = true; this.home.classList.add("ohneuhr"); this.come("uhr", first); const t = first ? 0.8 : 1.7;
+    // Es schließt sich, seine Linien werden zu lines(goal), dann übernimmt show()
+    become(goal, lines, show) {
+        const m = this.m; this.busy = true; m.zu = 1;
+        this.after(0.95, () => { const p = goal(); m.form = lines(p); if (m.form) { this.goal = this.local(p); this.at = "ziel"; m.morphZiel = 1; } else show(); });
+        this.after(2.2, show); this.after(2.8, () => { this.sheet.style.opacity = "0"; }); this.after(3.5, () => { this.off(); this.halt(); this.wait(this.get().c.halten); });
+    }
+    toClock() { const e = this.$("homeTime"); this.last = "uhr"; this.become(() => this.around(words(e)), (p) => textLines(e, p), () => { this.phase = "uhr"; this.dress(); }); }
+    // Die Uhrzeit entsteht an ihrem Platz und bleibt stehen, das Auge kehrt an seinen zurück
+    greet(first) {
+        this.last = "uhr"; const m = this.m, time = this.$("homeTime"); this.busy = true; this.home.classList.add("ohneuhr"); this.come("uhr", first); const t = first ? 0.8 : 1.7;
         this.after(t, () => { m.zu = 1; });
         this.after(t + 0.85, () => { this.goal = this.around(words(time)); m.form = textLines(time, this.goal); this.goal = this.local(this.goal); this.at = "ziel"; m.morphZiel = m.form ? 1 : 0; });
         this.after(t + 2.15, () => this.home.classList.remove("ohneuhr")); this.after(t + 2.6, () => { this.sheet.style.opacity = "0"; });
-        this.after(t + 3.4, () => { m.form = null; m.morph = m.morphZiel = 0; m.zuQ = 1; m.zu = 0; this.come("zeichen", true); this.busy = false; const { modus, sekunden } = this.get().c; this.wait(modus === "begegnung" ? 5 : sekunden); });
+        this.after(t + 3.4, () => { m.form = null; m.morph = m.morphZiel = 0; m.zuQ = 1; m.zu = 0; this.come("zeichen", true); this.busy = false; const c = this.get().c; this.wait(c.modus === "begegnung" ? 5 : c.sekunden); });
     }
     toPicture(wish) {
-        const m = this.m, s = this.sign; this.poke = false; if (!wish) this.fresh(); if (!this.paint(s)) { this.wait(4); return; }
+        const s = this.sign; this.poke = false; if (!wish) this.fresh(); if (!this.paint(s)) { this.wait(4); return; }
         // Es hält still, bis die Linien es nachgezeichnet haben, sonst passt beides nicht aufeinander
-        const up = s.querySelector(".gm-auf"); if (up) up.className = "gm-auf"; s.classList.add("starr"); this.busy = true; this.shown = s.dataset.motif; m.zu = 1;
-        this.after(0.95, () => { const p = aim(s.firstElementChild); m.form = linesOf(s, p); if (m.form) { this.goal = this.local(p); this.at = "ziel"; m.morphZiel = 1; } else this.open(); });
-        this.after(2.2, () => this.open()); this.after(2.8, () => { this.sheet.style.opacity = "0"; }); this.after(3.5, () => { this.off(); this.halt(); this.wait(Math.max(20, this.get().c.sekunden)); });
+        const up = s.querySelector(".gm-auf"); if (up) up.className = "gm-auf"; s.classList.add("starr"); this.shown = s.dataset.motif; this.last = "bild";
+        this.become(() => aim(s.firstElementChild), (p) => linesOf(s, p), () => this.open());
     }
-    open() { this.phase = "bild"; this.sign.classList.remove("zu"); this.after(0.6, () => this.sign.classList.remove("starr")); }
+    open() { this.phase = "bild"; this.dress(); this.after(0.6, () => this.sign.classList.remove("starr")); }
     toEye() {
-        const s = this.sign; s.classList.add("starr"); const p = aim(s.firstElementChild || s); this.busy = true; this.phase = "auge"; this.come("zeichen", true); const m = this.m; m.form = linesOf(s, p); this.goal = this.local(p); this.at = "ziel"; this.pos = null; m.morph = m.morphZiel = m.form ? 1 : 0; m.zu = m.zuQ = 1;
-        this.after(0.3, () => s.classList.add("zu")); this.after(0.5, () => { m.morphZiel = 0; }); this.after(1.8, () => { m.form = null; m.morph = 0; m.zu = 0; this.at = "zeichen"; this.busy = false; this.wait(this.get().c.sekunden); });
+        const s = this.sign; s.classList.add("starr"); const time = this.phase === "uhr" ? this.$("homeTime") : null, p = time ? this.around(words(time)) : aim(s.firstElementChild || s); this.busy = true; this.phase = "auge"; this.come("zeichen", true); const m = this.m; m.form = time ? textLines(time, p) : linesOf(s, p); this.goal = this.local(p); this.at = "ziel"; this.pos = null; m.morph = m.morphZiel = m.form ? 1 : 0; m.zu = m.zuQ = 1;
+        this.after(0.3, () => this.dress()); this.after(0.5, () => { m.morphZiel = 0; }); this.after(1.8, () => { m.form = null; m.morph = 0; m.zu = 0; this.at = "zeichen"; this.busy = false; this.wait(this.get().c.sekunden); });
     }
     // Die Scheibe wächst aus dem Auge, es bleibt in ihrer Mitte
     toRing() { this.halt(); this.phase = "ring"; const fresh = !this.on; this.home.classList.add("augring", "geburt"); this.come("ring", fresh); this.after(1.8, () => this.home.classList.remove("geburt")); }
@@ -97,7 +107,7 @@ export class Blick {
     where() {
         const c = this.get().c; if (this.at === "ziel") { this.place = this.goal; return; }
         if (this.at === "uhr") { this.place = this.local(this.around(words(this.$("homeTime")))); return; }
-        const e = this.at === "ring" ? this.$("musicDisc") : this.sign, w = e.offsetWidth, r = e.getBoundingClientRect(); if (w) this.place = this.local({ x: r.left + r.width / 2, y: r.top + r.height / 2, r: this.at === "ring" ? w * 0.5 * Math.min(0.86, (0.72 * c.groesse) / 100) : w / 2 });
+        const e = this.at === "ring" ? this.$("musicDisc") : this.sign, w = e.offsetWidth, r = e.getBoundingClientRect(); if (w) this.place = this.local({ x: r.left + r.width / 2, y: r.top + r.height / 2, r: this.at === "ring" ? w * 0.5 * Math.min(0.86, (0.72 * c.groesse) / 100) : (w / 2) * (this.swap ? Math.min(1.12, (0.8 * c.groesse) / 100) : 1) });
     }
     come(at, jump) {
         if (!this.sheet) { this.box = this.el("div"); this.box.id = "homeEye"; this.box.setAttribute("aria-hidden", "true"); this.sheet = this.el("canvas"); this.box.append(this.sheet); this.home.append(this.box); this.m = motor(this.sheet); this.base = 0; this.level = 0; this.cost = this.count = 0; }
@@ -115,7 +125,9 @@ export class Blick {
         if (!(t < this.turnAt)) { const l = x.base === "froh" ? ["froh", "neugierig", "ruhig"] : ["ruhig", "ruhig", "neugierig", "denkt"]; this.turnAt = t + 6000 + Math.random() * 7000; this.own = l[Math.floor(Math.random() * l.length)]; } return this.own;
     }
     frame(z) {
-        const m = this.m, dt = this.step ? Math.max(0, Math.min(0.2, (z - this.step) / 1000)) : 0.02; this.step = z; if (!this.place || this.at === "ziel" || z - this.saw > 250) { this.saw = z; this.where(); } const Z = this.place; if (!Z) return;
+        const m = this.m, dt = this.step ? Math.max(0, Math.min(0.2, (z - this.step) / 1000)) : 0.02; this.step = z; if (!this.place || this.at === "ziel" || z - this.saw > 250) { const was = this.place; this.saw = z; this.where();
+            // Rutscht nur die Seite, rutscht es ohne Verzug mit
+            if (was && this.pos && this.at !== "ziel" && this.place) { this.pos.x += this.place.x - was.x; this.pos.y += this.place.y - was.y; } } const Z = this.place; if (!Z) return;
         if (!this.pos) { this.pos = { ...Z }; this.vx = this.vy = 0; } const p = this.pos, n = Math.ceil(dt / 0.02), d = dt / (n || 1);
         for (let i = 0; i < n; i++) { this.vx += ((Z.x - p.x) * 16 - this.vx * 7) * d; this.vy += ((Z.y - p.y) * 16 - this.vy * 7) * d; p.x += this.vx * d; p.y += this.vy * d; } p.r += (Z.r - p.r) * (1 - Math.exp(-dt * 4));
         // Fertig verwandelt liegt es genau auf dem Bild

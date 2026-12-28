@@ -208,12 +208,13 @@ export function linesOf(e, ziel) {
 
 export const EYE = {
     modus: [["aus", "Aus"], ["zwischen", "Bilder entstehen aus dem Auge"], ["begegnung", "Nur zur Begrüßung"], ["immer", "Nur das Auge, ohne Bilder"]], art: [["astral", "Astral"], ["beides", "Astral und Technik"], ["cyber", "Technik"]],
-    groesse: [[60, "Klein"], [80, "Etwas kleiner"], [100, "Mittel"], [125, "Groß"], [150, "Sehr groß"]], sekunden: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."]], tempo: [["aus", "Steht still"], ["langsam", "Langsam"], ["normal", "Normal"], ["schnell", "Flott"]]
+    groesse: [[60, "Klein"], [80, "Etwas kleiner"], [100, "Mittel"], [125, "Groß"], [150, "Sehr groß"]], sekunden: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."]], halten: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."], [300, "5 Min."]],
+    start: [["wechsel", "Immer nur eins: Auge, Uhrzeit oder Bild"], ["fest", "Uhrzeit bleibt stehen, Auge darüber"]], zeigt: [["beides", "Uhrzeit und Bilder im Wechsel"], ["uhr", "Nur die Uhrzeit"], ["bilder", "Nur Bilder"]], tempo: [["aus", "Steht still"], ["langsam", "Langsam"], ["normal", "Normal"], ["schnell", "Flott"]]
 };
 export function eyeCfg(raw) {
     const o = raw && typeof raw === "object" ? raw : {}, pick = (k, or) => (EYE[k].some((x) => x[0] === o[k]) ? o[k] : or);
     // „Immer“ hieß bis Fassung 1 auf der Startseite: Auge zeigen. Seit Fassung 2 entstehen die Bilder dort aus dem Auge.
-    return { v: 2, modus: o.modus === "immer" && o.v !== 2 ? "zwischen" : pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), tempo: pick("tempo", "normal"), musik: o.musik !== false, funke: o.funke !== false, spar: o.spar === true };
+    return { v: 2, modus: o.modus === "immer" && o.v !== 2 ? "zwischen" : pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), start: pick("start", "wechsel"), zeigt: pick("zeigt", "beides"), halten: pick("halten", 20), tempo: pick("tempo", "normal"), musik: o.musik !== false, funke: o.funke !== false, spar: o.spar === true };
 }
 // So schaut es, wenn sonst nichts ist: nach Uhrzeit und Laune
 export function gaze(score, t = new Date()) { const h = t.getHours() + t.getMinutes() / 60; return h >= 23 || h < 5.5 ? (score < 60 ? "schlaf" : "muede") : h >= 22 || h < 6.5 ? "muede" : score < 35 ? "beleidigt" : score >= 75 ? "froh" : "ruhig"; }
