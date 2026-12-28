@@ -61,9 +61,9 @@ export function normalize(raw) {
 }
 
 // ---- Innenleben: Gedanken, Träume, Gelerntes, Meinungen, Vorhaben
-const CAP = { gedanken: 200, traeume: 100, gelernt: 1200, meinungen: 40, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, vorrat: 200, belege: 200, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10 };
+const CAP = { gedanken: 200, traeume: 100, gelernt: 1200, meinungen: 40, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, vorrat: 200, belege: 200, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10, agenten: 20 };
 const num = (x, max) => { const n = Number(x); return Number.isFinite(n) ? Math.max(-max, Math.min(max, Math.round(n * 100) / 100)) : 0; }, day = (x) => (typeof x === "string" && /^20\d\d-\d\d-\d\d$/.test(x) && Number.isFinite(Date.parse(x)) ? x : ""), web = (x) => (typeof x === "string" && /^https:\/\/[^\s]{4,900}$/.test(x) ? x : ""), long = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
-export const JOBSTAND = ["gemerkt", "beworben", "gespräch", "zusage", "absage"], AREAS = ["alltag", "freizeit", "job", "gesund", "seele"];
+export const JOBSTAND = ["gemerkt", "beworben", "gespräch", "zusage", "absage"], AGENTS = ["job", "angebot", "event", "frei"], AREAS = ["alltag", "freizeit", "job", "gesund", "seele"];
 export const DREAMS = ["neutral", "verrueckt", "ernst", "realistisch", "assoziativ", "seele"], TOPICS = ["Wetter", "Nachrichten", "Musik", "Anderes"], TASTES = ["symbole", "stile", "muster", "musik"];
 const count = (x, min, max) => Math.max(min, Math.min(max, Math.round(x) || min)), sign = (o, e) => { if (typeof o.bild === "string" && /^[a-z]{2,30}$/.test(o.bild)) e.bild = o.bild; };
 const INNER = {
@@ -97,6 +97,9 @@ const INNER = {
     tagebuch: (o, e) => { e.text = long(o.text, 3000); e.wert = Math.max(1, Math.min(5, Math.round(o.wert) || 3)); if (long(o.antwort, 1500)) e.antwort = long(o.antwort, 1500); },
     sitzung: (o, e) => { e.text = long(o.text, 4000); e.who = o.who === "du" ? "du" : "es"; },
     plaene: (o, e) => { e.text = long(o.text, 8000); e.titel = clean(o.titel, 120) || "Ohne Titel"; e.art = clean(o.art, 20); },
+    // Suchagenten samt Treffern. kennt: Kennungen von allem, was schon gezeigt wurde
+    agenten: (o, e) => { e.text = clean(o.text, 60); e.art = AGENTS.includes(o.art) ? o.art : "frei"; for (const [k, n] of [["was", 200], ["wo", 80], ["extra", 500], ["stand", 300]]) e[k] = clean(o[k], n); e.km = count(o.km, 1, 200); e.takt = ["hand", "tag", "woche"].includes(o.takt) ? o.takt : "hand"; e.an = o.an === true; e.zuletzt = time(o.zuletzt); e.kennt = [...new Set((Array.isArray(o.kennt) ? o.kennt : []).filter((x) => /^[a-z0-9]{1,12}$/.test(x)))].slice(-400);
+        e.treffer = (Array.isArray(o.treffer) ? o.treffer : []).filter((x) => x && clean(x.t, 160) && web(x.u) && /^[a-z0-9]{1,12}$/.test(x.id)).slice(0, 30).map((x) => ({ id: x.id, t: clean(x.t, 160), wer: clean(x.wer, 100), ort: clean(x.ort, 100), preis: clean(x.preis, 80), info: clean(x.info, 500), u: x.u, at: time(x.at), ...(x.liste === true ? { liste: true } : {}), ...(x.frisch === true ? { frisch: true } : {}) })); },
     // Je Bereich genau ein Profil, die Kennung ist der Name des Bereichs
     profile: (o, e) => { e.text = clean(o.text, 20); e.felder = Object.fromEntries(Object.entries(obj(o.felder)).filter(([k, v]) => /^[a-z]{1,20}$/.test(k) && typeof v === "string" && v.trim()).slice(0, 30).map(([k, v]) => [k, v.trim().slice(0, 4000)])); }
 };

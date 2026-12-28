@@ -68,6 +68,7 @@ export function lines(d, cfg) {
     if (cfg.alltag.wissen) { list("Offene Aufgaben", open(d).slice(0, 15).map((t) => t.text + (t.am ? ` (${t.am < today() ? "überfällig, " : ""}${niceDay(t.am)})` : ""))); list("Einkaufsliste", d.einkauf.filter((x) => !x.ab).slice(0, 40).map(amount)); list("Vorrat", d.vorrat.slice(0, 50).map((x) => amount(x) + (x.bis ? ` (bis ${niceDay(x.bis)})` : ""))); }
     if (cfg.freizeit.wissen) list("Gemerkte Ausflüge", d.ausfluege.slice(-8).map((a) => `${a.text}${a.wann ? `, ${a.wann}` : ""}`));
     if (cfg.job.wissen) list("Bewerbungen", d.stellen.filter((s) => s.stand !== "absage").slice(-12).map((s) => `${s.text}${s.firma ? ` bei ${s.firma}` : ""} (${s.stand})`));
+    for (const a of d.agenten) if (cfg[{ job: "job", event: "freizeit" }[a.art] || "alltag"].wissen) list(`Suchagent „${a.text}“ hat neu gefunden`, a.treffer.filter((t) => t.frisch).slice(0, 5).map((t) => t.t + (t.wer ? ` (${t.wer})` : "")));
     if (cfg.gesund.wissen) list("Letzte Werte", latest(d).map((w) => `${w.text} ${valueText(w)} (${niceDay(w.am)})`));
     if (cfg.seele.wissen) list("Stimmung im Tagebuch, 1 bis 5", d.tagebuch.slice(-5).map((t) => `${niceDay(t.at.slice(0, 10))} ${t.wert}`));
     // Namen, Anschrift und Telefonnummern bleiben im Bereich Job

@@ -17,6 +17,7 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 - **Job:** Profil, Stellensuche, Anschreiben und Lebenslauf als PDF, Übersicht der Bewerbungen
 - **Gesundheit:** Werte mit Verlauf, Trainings- und Essensplan
 - **Seele:** Tagebuch, Gespräch, Atemübungen und Meditation. Kein Ersatz für eine Therapie.
+- **Agenten:** gespeicherte Suchaufträge für Jobs, Angebote, Ausflüge oder Eigenes, die nur Neues melden (`js/agenten.js`, Suche über `js/tavily.js`)
 
 ## Wo die Daten liegen
 
@@ -25,6 +26,7 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 - **Bei der Wikipedia:** Nur Stichwort oder Suchfrage, wenn Artemis etwas nachschlägt.
 - **Bei Gemini:** Mit jeder Nachricht gehen die Seele, passende Erinnerungen und der letzte Teil des Gesprächs mit. Denkt Artemis von selbst, gehen Auszüge aus Erinnerungen, Gesprächen und Innenleben mit. Das lässt sich abschalten.
 - **Bei Claude und ChatGPT:** dasselbe, aber nur, wenn du dort einen Schlüssel einträgst und die KI auswählst.
+- **Bei Tavily, nur wenn eingeschaltet:** Suchwörter und Ort.
 - **In diesem Projekt:** nur der Programmcode.
 
 Andere Seiten unter `randalralle.github.io` könnten denselben Browserspeicher lesen. Dort also nur eigene, vertrauenswürdige Seiten veröffentlichen.

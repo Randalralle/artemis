@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0b0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://de.wikipedia.org https://api.anthropic.com https://api.openai.com wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://api.audius.co https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; media-src https: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' https://de.wikipedia.org https://api.tavily.com https://api.anthropic.com https://api.openai.com wss://generativelanguage.googleapis.com https://api.open-meteo.com https://api.transitous.org https://de1.api.radio-browser.info https://api.piped.private.coffee https://api.audius.co https://www.youtube.com https://generativelanguage.googleapis.com https://www.googleapis.com https://oauth2.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex">
 <title>Artemis</title>
 <link rel="manifest" href="app.webmanifest">
@@ -180,6 +180,17 @@
       <label>Wer von selbst denkt und handelt<select name="denkt"></select></label>
       <label class="switch">Fällt eine aus, übernimmt eine andere<input type="checkbox" name="ersatz"></label>
       <p class="hint">Gedächtnis, Seele und die letzten Nachrichten gehen an jede KI, die antwortet.</p>
+    </form>
+    </details>
+    <details class="sec"><summary>Internetsuche</summary>
+    <form id="netForm">
+      <p class="hint">Damit suchen deine Agenten, und Artemis schlägt Aktuelles nach, wenn Google die Suche im kostenlosen Zugang nicht freigibt. Tavily gibt dir jeden Monat 1.000 Suchen kostenlos, ohne Kreditkarte. An Tavily gehen nur Suchwörter und Ort.</p>
+      <p class="hint"><a href="https://app.tavily.com" target="_blank" rel="noopener noreferrer">Schlüssel bei Tavily holen</a>. Dort kostenlos anmelden und den Schlüssel kopieren. Er beginnt mit tvly-.</p>
+      <label>Schlüssel für Tavily<input id="netKey" type="password" autocomplete="off" maxlength="220"></label>
+      <button type="submit">Speichern und testen</button>
+      <label class="switch">Ohne Schlüssel probieren<input type="checkbox" id="netFree"></label>
+      <p class="hint" id="netState" role="status"></p>
+      <div class="row" id="netRest" hidden><button type="button" id="netTest">Suche testen</button><button type="button" id="netDrop">Schlüssel löschen</button></div>
     </form>
     </details>
     <details class="sec"><summary>Design</summary>

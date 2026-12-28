@@ -11,6 +11,8 @@ import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
 import { Transit } from "./tools.js";
 import { Eye, photo } from "./eye.js";
 import { Helpers } from "./helpers.js";
+import { Agents } from "./agenten.js";
+import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
 import { settings as helpSettings, lines, tell } from "./areas.js";
 import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
@@ -31,7 +33,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.24.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.25.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -84,14 +86,23 @@ let pics = [];
 const views = () => { const l = [...pics, ...(eye.on ? [eye.frame()] : [])]; pics = []; picView(); return l; };
 const transit = new Transit((quiet) => world.here(quiet), () => local.halt || null);
 // ---- Fähigkeiten, die Artemis im Gespräch und die Startseite nutzen
+// Google sucht, wenn der eigene Zugang es erlaubt, sonst Tavily, wenn es eingerichtet ist. kurz: dieselbe Frage in Stichwörtern
+const netFind = async (q, opt) => { const l = await tavily(local.netz, q, opt, (x) => record("ki", x)); await setLocal({ netz: counted(local.netz) }); return l; };
+const googles = () => Boolean(local.apiKey) && !noSearch(local.ketten);
+async function webSearch(frage, kurz = frage, opt = {}) {
+    let e; if (googles() || !netReady(local.netz)) { try { return await search(local, frage); } catch (x) { if (!netReady(local.netz)) throw x; e = x; } }
+    const l = await netFind(kurz, opt); if (!l.length) throw e || fail("Dazu habe ich im Internet nichts gefunden."); return asText(l);
+}
+const PRESS = ["tagesschau.de", "zdfheute.de", "deutschlandfunk.de", "zeit.de", "spiegel.de", "n-tv.de", "mdr.de", "heise.de", "sportschau.de"];
 async function news(about) {
+    if (!googles() && netReady(local.netz)) { const l = await netFind(`Nachrichten ${about || "Deutschland heute"}`, { news: true, zeit: about ? "week" : "day", nur: PRESS }); if (!l.length) throw fail("Dazu habe ich gerade keine Nachrichten gefunden."); return { ...asText(l), zeilen: l.slice(0, 8).map((x) => x.t.replace(/\s+[|–-]\s+[^|–-]{2,30}$/, "")) }; }
     const r = await search(local, `Was sind heute die wichtigsten Nachrichten${about ? ` zu: ${about}` : " aus Deutschland und der Welt"}? Nenne 7 Meldungen seriöser Medien von heute oder gestern. Schreib jede in eine eigene Zeile, die mit „- “ beginnt, in einem Satz mit höchstens 18 Wörtern. Keine Einleitung.`);
     const zeilen = r.text.split("\n").map((x) => x.trim()).filter((x) => /^[-•*]|^\d+\./.test(x)).map((x) => x.replace(/^([-•*]+|\d+\.)\s*/, "").replace(/\*\*/g, "").replace(/\s*\[[\d, ]+\]/g, "").slice(0, 300)).slice(0, 8);
     return { ...r, zeilen: zeilen.length ? zeilen : [r.text.slice(0, 600)] };
 }
 // Lässt Google keine Suche zu oder fehlt der Gemini-Schlüssel, hilft die Wikipedia
 async function lookUp(text) {
-    let e; if (local.apiKey) { try { return await search(local, text); } catch (x) { e = x; } }
+    let e; if (local.apiKey || netReady(local.netz)) { try { return await webSearch(text); } catch (x) { e = x; } }
     const w = await lookup(text).catch(() => null); if (!w) throw e || fail("Dazu habe ich in der Wikipedia nichts gefunden. Für die Suche im Internet braucht es einen Schlüssel von Gemini.");
     return { ...w, text: `Google war nicht möglich, das hier stammt aus der Wikipedia und kann älter sein. Nutze nur, was wirklich zur Frage passt, und erfinde nichts, vor allem keine Preise, Öffnungszeiten oder Ergebnisse.\n${w.text}` };
 }
@@ -139,7 +150,7 @@ chat.tools = {
             home.open(p); return `${PARTS[p]} eingeblendet`;
         }
         if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
-        if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
+        if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele", "agenten"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
         // „Zeichenstil Feine Linien“ herausnehmen, sonst gälte „Linien“ auch als Hintergrund
         const said = /zeichenstil[\s:„"]+/i.exec(text), after = said ? text.slice(said.index + said[0].length).toLowerCase() : "", drawn = said && Object.keys(STILE).find((k) => after.startsWith(k) || after.startsWith(STILE[k].name.toLowerCase()));
@@ -158,13 +169,17 @@ const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playi
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
 const helpCfg = () => helpSettings(local.helfer, brains.have);
 const helpers = new Helpers({
-    state, box: $("helpers"), el, run, toast, save, brains, names: BRAINS, cfg: helpCfg, name: () => soul.soul.name, photo, share: give, search: (q) => search(local, q),
+    state, box: $("helpers"), el, run, toast, save, brains, names: BRAINS, cfg: helpCfg, name: () => soul.soul.name, photo, share: give, search: webSearch,
     keep: async (k, part) => { const o = local.helfer || {}; await setLocal({ helfer: { ...o, [k]: { ...o[k], ...part } } }); },
     camera: () => eye.shoot(), place: () => world.place || "", weather: () => world.weatherLine() || "", events: () => world.events.filter((x) => world.day(x) === "Heute").map((x) => `- ${world.time(x)}: ${x.titel}`).join("\n"),
     speak: (t, natural) => { voice.unlock(); player.unlock(); return speakUp(t, "", !natural); }, hush: () => { if (voice.state === "spricht" && voice.stop) voice.stop(); },
     way: (to) => { show("home"); home.open("verbindung"); const f = home.wayForm(); f.elements.nach.value = to; f.requestSubmit(); },
     // Der Bildschirm bleibt bei Übungen an, wenn das Gerät es erlaubt
     wake: async (on) => { helpers.on = on; if (!on) { if (helpers.lock) helpers.lock.release().catch(() => {}); helpers.lock = null; return; } try { const l = await navigator.wakeLock.request("screen"); if (helpers.on) helpers.lock = l; else l.release(); } catch (e) { /* dann geht der Bildschirm irgendwann aus */ } }
+});
+helpers.agents = new Agents(helpers, {
+    net: () => local.netz, find: netFind, ago: (t) => ago(t), rest: () => mind.rest(90000), failed: (e) => problem(e, "Agent"), setup: () => { show("settings"); const s = $("netForm").closest("details"); s.open = true; s.scrollIntoView(); $("netKey").focus(); },
+    free: async () => { await setLocal({ netz: { ...local.netz, frei: true } }); netView(); helpers.draw(true); toast("Eingeschaltet. Leg jetzt einen Agenten an."); }
 });
 soul.world = () => [...world.lines(), ...lines(state.data, helpCfg())]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
 mind.sky = () => (world.now ? { text: sky(world.now.code).text, grad: world.now.grad } : null); mind.open = () => look().seele; mind.lookup = (q, key) => lookup(q, key);
@@ -370,7 +385,7 @@ async function settings() {
     $("homeHint").hidden = !ios || navigator.standalone === true || brains.any;
     $("newHere").hidden = brains.any;
     $("homeAddr").textContent = $("home2").textContent = HOME; $("version").textContent = "Artemis " + VERSION;
-    driveView(); worldView(); lookView();
+    netView(); driveView(); worldView(); lookView();
    await brainLists();
 }
 function worldView() {
@@ -472,7 +487,7 @@ function access() {
     return new Promise((ok) => { box.onclose = async () => { await setLocal({ gefragt: true }); if (current() === "settings") worldView(); ok(); }; });
 }
 $("accessOpen").onclick = () => run(null, async () => { await access(); arrived = 0; if (world.allowed) await arrive(); });
-function redraw() { loudView(); helpers.draw(); paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { driveView(); worldView(); } }
+function redraw() { loudView(); helpers.draw(); paint(); inner.draw(); home.draw(); const v = current(); if (v === "memory") memories(); if (v === "soul" && !soulDirty) fillSoul(soul.soul); if (v === "settings") { netView(); driveView(); worldView(); } }
 
 $("send").onsubmit = (e) => { e.preventDefault(); const t = $("text"), text = t.value; if ((!text.trim() && !pics.length) || chat.busy) return; let seen = []; try { seen = views(); } catch (x) { toast(x.message); } t.value = ""; grow(); player.unlock(); if (speech().lesen === "immer") voice.unlock(); run(null, async () => { await talk(chat.send(text, seen)); await answered(false); }); };
 // Der Lautsprecher im Gespräch ist derselbe Schalter wie „Antworten vorlesen: Immer“ unter Mehr
@@ -543,7 +558,7 @@ function brainView() {
 watch.on = (x) => record("ki", x);
 { const loud = console.error.bind(console); console.error = (...a) => { loud(...a); problem(a.find((x) => x instanceof Error) || a.map(String).join(" ")); }; }
 addEventListener("error", (e) => problem(e.error || e.message, "Seite")); addEventListener("unhandledrejection", (e) => { if (!(e.reason && e.reason.abbruch)) problem(e.reason, "Seite"); });
-const secrets = () => { const d = local.drive || {}; return [local.apiKey, d.token, d.client, d.mail, ...Object.values(local.kis || {}).map((x) => x && x.key)]; };
+const secrets = () => { const d = local.drive || {}; return [local.apiKey, (local.netz || {}).key, d.token, d.client, d.mail, ...Object.values(local.kis || {}).map((x) => x && x.key)]; };
 async function facts() {
     const d = local.drive || {}, s = state.data, since = (t) => (t ? ago(t) : "nie"), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => ({})) : {}, caches_ = self.caches ? await caches.keys().catch(() => []) : [];
     const cfg = { model: local.model, ketten: local.ketten }, k = local.ketten, o = order(cfg), row = (x) => `${x.m}: ${x.ms} ms, ${x.ok} von ${x.n}`;
@@ -553,9 +568,18 @@ async function facts() {
         ["Modellketten", k ? [`Geprüft ${since(k.at)}, ${k.an ? "an" : "aus"}`, ...["normal", "suche"].flatMap((x) => [`${x === "normal" ? "Gespräch" : "Suche"}, bestanden: ${(k[x] || []).map(row).join("; ") || "keins"}`, ...(((k.raus || {})[x]) || []).map((y) => `  nicht dabei: ${y.m}: ${y.grund}`)])] : ["Noch nicht geprüft"]],
         ["Google", [d.client ? `Drive ${d.mail ? "verbunden" : "nicht fertig verbunden"}, Anmeldung gültig: ${drive.linked(d) ? "ja" : "nein"}, zuletzt ${since(d.at)}${driveError ? `, ${driveError}` : ""}` : "Nicht verbunden", `Kalender lesen: ${d.kal ? "ja" : "nein"}, eintragen: ${d.schreib ? "ja" : "nein"}, wartende Termine: ${dates.open.length}, Schnittstelle fehlt: ${local.kalFehlt ? "ja" : "nein"}`]],
         ["Innenleben", [`Denken: ${s.denken.an ? "an" : "aus"}, ${s.denken.proTag} am Tag, Pause bis ${mind.quiet > Date.now() ? ago(mind.quiet) : "keine"}, gerade: ${mind.busy || "nichts"}${mind.error ? `, letzter Fehler: ${mind.error}` : ""}`, `Von selbst gehandelt heute: ${(local.eigenHeute && local.eigenHeute.n) || 0}`, `Anzahl: ${Object.entries(s).filter(([, v]) => Array.isArray(v)).map(([n, v]) => `${n} ${v.length}`).join(", ")}`]],
-        ["Sonst", [`Wetter: ${local.wetter ? since(local.wetter.at) : "aus"}${world.error ? `, ${world.error}` : ""}`, `Stimme: ${speech().stimme}, vorlesen ${speech().lesen}`, `Gesprächsfehler: ${chat.error ? chat.error.text : "keiner"}`]]
+        ["Sonst", [`Wetter: ${local.wetter ? since(local.wetter.at) : "aus"}${world.error ? `, ${world.error}` : ""}`, `Stimme: ${speech().stimme}, vorlesen ${speech().lesen}`, `Internetsuche: ${netReady(local.netz) ? (validTavily(local.netz.key) ? "Tavily mit Schlüssel" : "Tavily ohne Schlüssel") : "aus"}, ${used(local.netz)} Suchen im Monat`, `Gesprächsfehler: ${chat.error ? chat.error.text : "keiner"}`]]
     ];
 }
+// ---- Internetsuche über Tavily
+function netView() {
+    const n = local.netz, key = validTavily(n && n.key), on = netReady(n); $("netKey").placeholder = key ? "gespeichert" : ""; $("netFree").checked = Boolean(n && n.frei); $("netFree").parentElement.hidden = key; $("netRest").hidden = !on; $("netDrop").hidden = !key;
+    $("netState").textContent = on ? `${key ? "Schlüssel gespeichert." : "Ohne Schlüssel eingeschaltet, das reicht nur für wenige Suchen."} Diesen Monat von hier: ${used(n)}${key ? ` von ${MONTH.toLocaleString("de-DE")}` : ""} Suchen.` : "Noch nicht eingerichtet.";
+}
+$("netForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { const k = $("netKey").value.trim(); if (!validTavily(k)) throw fail("Das sieht nicht wie ein Schlüssel von Tavily aus. Er beginnt mit tvly-."); await tavily({ key: k }, "Wetter Deutschland", { viele: 1 }, (x) => record("ki", x)); await setLocal({ netz: counted({ ...local.netz, key: k }) }); $("netKey").value = ""; netView(); helpers.draw(); toast("Gespeichert, die Suche funktioniert."); }); };
+$("netFree").onchange = () => run(null, async () => { await setLocal({ netz: { ...local.netz, frei: $("netFree").checked } }); netView(); helpers.draw(); });
+$("netTest").onclick = () => run($("netTest"), async () => { const l = await netFind("Nachrichten Deutschland", { viele: 3 }); netView(); toast(l.length ? `Die Suche funktioniert, ${l.length} Treffer.` : "Die Suche antwortet, hat aber nichts gefunden."); });
+$("netDrop").onclick = () => run($("netDrop"), async () => { if (!confirm("Schlüssel von Tavily löschen?")) return; await setLocal({ netz: { ...local.netz, key: "" } }); netView(); helpers.draw(); });
 let report = "";
 $("reportForm").onsubmit = (e) => {
     e.preventDefault(); run(e.submitter, async () => {
@@ -751,7 +775,7 @@ addEventListener("online", autoSync);
     if (location.hash) await returned(); else await autoSync();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
-    setInterval(() => { mind.tick(); inner.clock(); refresh(); }, 60000);
+    setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => helpers.agents.tick(idle())); }, 60000);
     refresh();
     const later = brains.any && !local.gefragt && (await access(), !world.allowed);
     // Erst der Ort, dann meldet es sich: So weiß es, wo ihr seid

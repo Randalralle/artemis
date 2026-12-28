@@ -7,7 +7,7 @@ let timer = 0; const store = () => { clearTimeout(timer); timer = setTimeout(() 
 // Nimmt alles heraus, was geheim oder persönlich ist. secrets: bekannte Schlüssel und Adressen dieses Geräts
 export function scrub(text, secrets = []) {
     let t = String(text); for (const s of secrets) if (typeof s === "string" && s.length > 3) t = t.split(s).join("[entfernt]");
-    return t.replace(/AIza[\w-]{10,}|AQ\.[\w-]{10,}|sk-[\w-]{10,}|ya29\.[\w.-]+|GOCSPX-[\w-]+/g, "[Schlüssel]").replace(/([?&#](?:key|access_token|token|state)=)[^&\s"']+/gi, "$1[entfernt]").replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[Adresse]")
+    return t.replace(/AIza[\w-]{10,}|AQ\.[\w-]{10,}|sk-[\w-]{10,}|ya29\.[\w.-]+|tvly-[\w-]+|GOCSPX-[\w-]+/g, "[Schlüssel]").replace(/([?&#](?:key|access_token|token|state)=)[^&\s"']+/gi, "$1[entfernt]").replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[Adresse]")
         .replace(/[\w-]+\.apps\.googleusercontent\.com/g, "[Client-ID]").replace(/\b\d{9,}\b/g, "[Nummer]");
 }
 // art: ki, fehler oder meldung. In Meldungen fällt Zitiertes weg, es könnte aus dem Gespräch stammen.
