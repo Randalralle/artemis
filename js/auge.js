@@ -186,7 +186,7 @@ export function motor(blatt) {
 }
 
 // Die Linien des gezeigten Bildes ablesen: 1296 Punkte, gemessen von der Bildmitte in Vielfachen von r
-function linesOf(e, ziel) {
+export function linesOf(e, ziel) {
     var Z = 1296, teile = [], punkte = [], ganz = e.querySelector(".st-a path") ? ".st-a path" : "path";
     try {
         e.querySelectorAll(ganz).forEach(function(p) {
@@ -207,17 +207,18 @@ function linesOf(e, ziel) {
 }
 
 export const EYE = {
-    modus: [["aus", "Aus"], ["zwischen", "Zwischen den Bildern"], ["begegnung", "Nur zur Begrüßung"], ["immer", "Immer, statt der Bilder"]], art: [["astral", "Astral"], ["beides", "Astral und Technik"], ["cyber", "Technik"]],
+    modus: [["aus", "Aus"], ["zwischen", "Bilder entstehen aus dem Auge"], ["begegnung", "Nur zur Begrüßung"], ["immer", "Nur das Auge, ohne Bilder"]], art: [["astral", "Astral"], ["beides", "Astral und Technik"], ["cyber", "Technik"]],
     groesse: [[60, "Klein"], [80, "Etwas kleiner"], [100, "Mittel"], [125, "Groß"], [150, "Sehr groß"]], sekunden: [[10, "10 Sek."], [20, "20 Sek."], [40, "40 Sek."], [60, "1 Min."], [120, "2 Min."]], tempo: [["aus", "Steht still"], ["langsam", "Langsam"], ["normal", "Normal"], ["schnell", "Flott"]]
 };
 export function eyeCfg(raw) {
     const o = raw && typeof raw === "object" ? raw : {}, pick = (k, or) => (EYE[k].some((x) => x[0] === o[k]) ? o[k] : or);
-    return { modus: pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), tempo: pick("tempo", "normal"), musik: o.musik !== false, funke: o.funke !== false, spar: o.spar === true };
+    // „Immer“ hieß bis Fassung 1 auf der Startseite: Auge zeigen. Seit Fassung 2 entstehen die Bilder dort aus dem Auge.
+    return { v: 2, modus: o.modus === "immer" && o.v !== 2 ? "zwischen" : pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), tempo: pick("tempo", "normal"), musik: o.musik !== false, funke: o.funke !== false, spar: o.spar === true };
 }
 // So schaut es, wenn sonst nichts ist: nach Uhrzeit und Laune
 export function gaze(score, t = new Date()) { const h = t.getHours() + t.getMinutes() / 60; return h >= 23 || h < 5.5 ? (score < 60 ? "schlaf" : "muede") : h >= 22 || h < 6.5 ? "muede" : score < 35 ? "beleidigt" : score >= 75 ? "froh" : "ruhig"; }
-const KIND = { astral: 0, beides: 1, cyber: 2 }, hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#8AB4F8"), any = (l) => l[Math.floor(Math.random() * l.length)], TIRED = /schlaf|muede|beleidigt/;
-const aim = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.max(30, Math.min(r.width, r.height) * 0.42) }; };
+export const KIND = { astral: 0, beides: 1, cyber: 2 }, hex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : "#8AB4F8"), any = (l) => l[Math.floor(Math.random() * l.length)], TIRED = /schlaf|muede|beleidigt/;
+export const aim = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.max(30, Math.min(r.width, r.height) * 0.42) }; };
 
 export class Auge {
     // tools: { $, el, cfg(), colors() fünf feste Farben, mood(), doing() "hoert", "denkt", "spricht" oder "", still() }
@@ -311,14 +312,10 @@ export class Auge {
         this.count++; this.cost = this.cost * 0.93 + (performance.now() - start) * 0.07; if (this.count > 40 && this.level < 2 && this.cost > (this.level ? 26 : 18)) { this.level++; this.count = this.cost = 0; this.look(c); }
     }
 }
-// Das Auge an einem festen Platz: als Vorschau in den Einstellungen und auf der Startseite. Es zeichnet nur, solange es zu sehen ist.
-// get() liefert { c, colors } und auf der Startseite auch base (Laune), doing (was gerade los ist) und rest (verdeckt)
-export function eyePlace(sheet, get, still) {
-    const m = motor(sheet), PREVIEW = ["ruhig", "neugierig", "froh", "denkt", "muede"]; let at = 0, on = false, since = performance.now(), last = "", glad = 0, own = "ruhig", next = 0;
-    const look = () => { const x = get(); m.technik = KIND[x.c.art]; m.stufe = x.c.spar ? 1 : 0; m.farben = x.colors.map(hex); return x; };
-    const mood = (x, z) => { if (!x.base) return PREVIEW[Math.floor((z - since) / 5000) % PREVIEW.length]; if (x.doing) return { hoert: "neugierig", denkt: "denkt" }[x.doing] || (x.base === "beleidigt" ? x.base : "froh"); if (z < glad) return "froh"; if (TIRED.test(x.base)) return x.base; if (z > next) { next = z + 6000 + Math.random() * 7000; own = any(x.base === "froh" ? ["froh", "neugierig", "ruhig"] : ["ruhig", "ruhig", "neugierig", "denkt"]); } return own; };
-    const f = (z) => { if (!sheet.offsetParent) { on = false; return; } if (z - at >= m.pause() - 6) { const x = look(); if (!x.rest) { m.stim = mood(x, z); if (x.doing === "spricht") m.pegelZiel = Math.max(m.pegelZiel, 0.12 + 0.5 * Math.abs(Math.sin(z / 97) * Math.sin(z / 233))); m.bild(at ? (z - at) / 1000 : 0.05); } at = z; } requestAnimationFrame(f); };
-    const run = () => { if (still()) { const s = JSON.stringify(get()); if (s !== last) { const x = look(); m.stim = x.base || "ruhig"; for (let i = 0; i < 12; i++) m.bild(0.3); } last = s; return; } last = ""; if (!on) { on = true; at = 0; requestAnimationFrame(f); } };
-    // Angetippt: Es zwinkert und freut sich
-    run.wink = () => { glad = performance.now() + 4000; m.blinz = 0.3; m.pegelZiel = 0.6; m.blickZiel = [0, 0]; m.naechsterBlick = m.uhr + 2; }; return run;
+// Die Vorschau in den Einstellungen. Sie zeichnet nur, solange sie zu sehen ist.
+export function eyePreview(sheet, get, still) {
+    const m = motor(sheet), MOODS = ["ruhig", "neugierig", "froh", "denkt", "muede"]; let at = 0, on = false, since = performance.now(), last = "";
+    const look = () => { const { c, colors } = get(); m.technik = KIND[c.art]; m.stufe = c.spar ? 1 : 0; m.farben = colors.map(hex); return c; };
+    const f = (z) => { if (!sheet.offsetParent) { on = false; return; } if (z - at >= m.pause()) { look(); m.stim = MOODS[Math.floor((z - since) / 5000) % MOODS.length]; m.bild(at ? (z - at) / 1000 : 0.05); at = z; } requestAnimationFrame(f); };
+    return () => { const s = JSON.stringify(get()); if (still()) { if (s !== last) { look(); for (let i = 0; i < 12; i++) m.bild(0.3); } last = s; return; } if (!on) { on = true; at = 0; requestAnimationFrame(f); } };
 }

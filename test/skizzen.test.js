@@ -10,6 +10,7 @@ import { CLOCKS } from "../js/clocks.js";
 import { PATTERNS } from "../js/patterns.js";
 import { PULSE, RINGS } from "../js/pulse.js";
 import { eyeCfg, gaze } from "../js/auge.js";
+import { outline, spread } from "../js/blick.js";
 import { chosen, readFree } from "../js/choice.js";
 import { stageCfg } from "../js/stage.js";
 const A = [{ form: "blatt", n: 7, abstand: 16, groesse: 46, breite: 20, farbe: "tuerkis" }, { form: "ring", groesse: 14, farbe: "gelb" }], B = [{ form: "stern", groesse: 60, farbe: "gelb" }, { form: "linie", punkte: [[-70, 60], [0, 40], [70, 60]], farbe: "blau" }], names = (_, n) => n;
@@ -62,3 +63,9 @@ test("Das Auge: Einstellungen, Blick und eigene Wahl", () => {
     assert.equal(eyeCfg({ modus: "x", groesse: 7 }).modus, "aus"); assert.equal(eyeCfg({ groesse: 125 }).groesse, 125); assert.equal(gaze(80, new Date(2026, 0, 1, 12)), "froh"); assert.equal(gaze(20, new Date(2026, 0, 1, 12)), "beleidigt"); assert.equal(gaze(50, new Date(2026, 0, 1, 2)), "schlaf");
     const c = stageCfg({ frei: ["augeModus", "augeGroesse"] }); Object.assign(c, readFree(c)); assert.equal(chosen(c, {}).auge.modus, "zwischen"); const o = chosen(c, { augeModus: { wert: "begegnung" }, augeGroesse: { wert: "125" } }); assert.deepEqual([o.auge.modus, o.auge.groesse], ["begegnung", 125]);
 });
+test("Umrisse der Uhrzeit: jede Fläche ein geschlossener Zug, gleichmäßig verteilt", () => {
+    const w = 40, h = 20, a = new Uint8Array(w * h), box = (x0, y0, x1, y1, v) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) a[y * w + x] = v; }; box(2, 2, 16, 18, 255); box(6, 6, 12, 14, 0); box(24, 0, 40, 20, 255);
+    const l = outline(a, w, h); assert.equal(l.length, 3); for (const z of l) assert.deepEqual(z[0], z.at(-1)); assert.ok(l.flat().every((p) => p[0] >= -1 && p[0] <= w && p[1] >= -1 && p[1] <= h));
+    const s = spread(l, { x: 20, y: 10, r: 16 }); assert.equal(s.length, 1296); assert.equal(s.filter((p) => p[2]).length, 3); assert.ok(s.every((p) => Math.abs(p[0]) < 1.48 && Math.abs(p[1]) < 1.48)); assert.equal(spread([], { x: 0, y: 0, r: 1 }), null); assert.equal(outline(new Uint8Array(4), 2, 2).length, 0);
+});
+test("Aus „Immer“ von früher wird „Bilder entstehen aus dem Auge“, neu gewählt bleibt es", () => { assert.equal(eyeCfg({ modus: "immer" }).modus, "zwischen"); assert.equal(eyeCfg({ ...eyeCfg({ modus: "immer" }), modus: "immer" }).modus, "immer"); });

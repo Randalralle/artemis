@@ -1,5 +1,5 @@
 // Die Einstellungen des Seelenbilds. Fast alles lässt sich selbst wählen, dem Zufall überlassen oder Artemis.
-import { EYE, eyePlace } from "./auge.js";
+import { EYE, eyePreview } from "./auge.js";
 import { clockSvg } from "./clocks.js";
 import { AMOUNT, amount, OPEN, told } from "./choice.js";
 import { growSvg } from "./grow.js";
@@ -15,7 +15,7 @@ const GROUPS = [
     ["Symbole", "zeichen", [["liste", "stile", "Zeichenstil", STILE], ["wahl", "bewegung", "Symbole bewegen", Object.entries(MOVE)], ["gern", "gern", "Lieblingsarten"], ["wahl", "zeichenMin", "Sein eigenes Zeichen zeigen", CHOICE.zeichenMin], ["wahl", "wechsel", "Symbole und wachsendes Bild bleiben", CHOICE.wechsel]]],
     ["Wachsendes Bild", "wachsen", [["an", "wachsen", "Wachsendes Bild zeigen"], ["liste", "wuchsStile", "Zeichenstil", STILE]]],
     ["Uhr", "uhr", [["wahl", "uhr", "Uhr einblenden", CHOICE.uhr], ["wahl", "uhrSek", "Uhr bleibt", CHOICE.uhrSek], ["liste", "uhren", "Welche Uhren", FACES], ["an", "sekunden", "Sekundenzeiger"], ["liste", "uhrStile", "Zeichenstil der Uhren", STILE], ["wahl", "uhrMuster", "Muster hinter der Uhr", [["", "Wie sonst auch"], ...Object.entries(PATTERNS)]]]],
-    ["Auge", "", [["schau"], ["awahl", "modus", "Artemis zeigt sich als Auge", EYE.modus, "Es schwebt, schaut umher und blinzelt. Im Vollbild werden seine Linien zum nächsten Bild. Bei „Immer“ schaut es dich auch von der Startseite an, dort anstelle des Symbols."], ["awahl", "art", "Aussehen", EYE.art], ["awahl", "groesse", "Größe", EYE.groesse], ["awahl", "sekunden", "Bleibt zwischen den Bildern", EYE.sekunden], ["awahl", "tempo", "Schweben", EYE.tempo], ["aan", "musik", "Im Musikbild in der Mitte"], ["aan", "funke", "Jagt ab und zu einem Lichtfunken nach"], ["aan", "spar", "Sparsamer zeichnen", null, "Schont den Akku."]]],
+    ["Auge", "", [["schau"], ["awahl", "modus", "Artemis zeigt sich als Auge", EYE.modus, "Es schwebt, schaut umher und blinzelt. Auf der Startseite und im Vollbild werden seine Linien zu Symbolen und zur Uhrzeit, bei Musik sitzt es im Ring."], ["awahl", "art", "Aussehen", EYE.art], ["awahl", "groesse", "Größe", EYE.groesse], ["awahl", "sekunden", "Bleibt zwischen den Bildern", EYE.sekunden], ["awahl", "tempo", "Schweben", EYE.tempo], ["aan", "musik", "Im Musikbild in der Mitte"], ["aan", "funke", "Jagt ab und zu einem Lichtfunken nach"], ["aan", "spar", "Sparsamer zeichnen", null, "Schont den Akku."]]],
     ["Hintergrund", "", [["wahl", "farben", "Hintergrundfarben", Object.entries(BACKDROP)], ["liste", "muster", "Muster", PATTERNS]]],
     ["Musikbild", "musik", [["an", "musikbild", "Zeigen, solange Musik läuft"], ["probe"], ["liste", "formen", "Form", RINGS], ["mwahl", "wechsel", "Neue Form", EVERY], ["mwahl", "kraft", "Ausschlag", Object.entries(PULSE.kraft)], ["mwahl", "dicke", "Dicke", Object.entries(PULSE.dicke)], ["mwahl", "farbart", "Farben verteilen", Object.entries(PULSE.farbart)], ["bunt"], ["mwahl", "drehen", "Drehen", Object.entries(PULSE.drehen)], ["man", "ringe", "Ringe beim Schlag"], ["mwahl", "rand", "Unten am Rand", Object.entries(PULSE.rand)]]]
 ];
@@ -101,7 +101,7 @@ export class StageForm {
         for (const b of this.sets.children) b.setAttribute("aria-pressed", same(SETS[b.dataset.wert].slice(1), own)); own.forEach((x, i) => { f["f_" + i].value = x.toLowerCase(); });
         for (const n of this.form.querySelectorAll(".wahltext")) { const k = n.dataset.fuer; n.hidden = !c.frei.includes(k); n.textContent = n.hidden ? "" : told(c, w, k); }
         const off = c.auge.modus === "aus" && !c.frei.includes("augeModus"); for (const k of ["art", "groesse", "sekunden", "tempo", "musik", "funke", "spar"]) hide("a_" + k, off || (k === "sekunden" && f.a_modus.value === "immer"));
-        if (this.eye.closest("details").open) { if (!this.look) this.look = eyePlace(this.eye, () => ({ c: this.now().auge, colors: this.tones() }), this.still); this.look(); }
+        if (this.eye.closest("details").open) { if (!this.look) this.look = eyePreview(this.eye, () => ({ c: this.now().auge, colors: this.tones() }), this.still); this.look(); }
         hide("uhrSek", !(c.uhr > 0) || c.frei.includes("uhr")); hide("uhrMuster", c.uhr < 0); hide("gedankeSek", !c.gedanken && !c.leben && !c.spruchMin); hide("m_wechsel", c.musik.formen.length === 1 && !c.frei.includes("formen"));
         this.form.querySelector("#patternHint").hidden = c.farben !== "aus";
         if (this.probe[0].closest("details").open) { if (!this.pulse) this.pulse = new Pulse(...this.probe, () => { const m = this.now().musik; return { cfg: m, colors: this.colors(m), song: "Probe" + Math.floor(Date.now() / 8000), on: Boolean(this.probe[0].offsetParent) }; }, this.still); this.pulse.once(); }

@@ -160,7 +160,7 @@ export class Player {
     }
     progress() {
         const live = this.now && this.now.art === "radio", p = !live && this.length ? Math.min(100, (this.time / this.length) * 100) : 0;
-        this.$("musicArc").setAttribute("stroke-dasharray", `${p.toFixed(2)} 100`); this.$("musicTime").textContent = live ? "Radio" : clock(this.time); this.$("musicTotal").textContent = !live && this.length ? "von " + clock(this.length) : "";
+        this.$("musicArc").setAttribute("stroke-dasharray", `${p.toFixed(2)} 100`); this.$("musicTime").textContent = live ? "Radio" : clock(this.time); this.$("musicLine").textContent = live ? "Radio" : clock(this.time) + (this.length ? "  von " + clock(this.length) : ""); this.$("musicTotal").textContent = !live && this.length ? "von " + clock(this.length) : "";
     }
     draw() {
         const { $, el } = this, n = this.now, t = this.title, fav = n && this.cfg().herz.some((o) => (this.sound ? o.url === n.url : o.id && o.id === t.id));
