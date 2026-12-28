@@ -18,6 +18,7 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 - **Gesundheit:** Werte mit Verlauf, Trainings- und Essensplan
 - **Seele:** Tagebuch, Gespräch, Atemübungen und Meditation. Kein Ersatz für eine Therapie.
 - **Agenten:** gespeicherte Suchaufträge für Jobs, Angebote, Ausflüge oder Eigenes, die nur Neues melden (`js/agenten.js`, Suche über `js/tavily.js`)
+- **Rückruf-Wächter:** vergleicht die amtliche Liste von lebensmittelwarnung.de auf dem Gerät mit Vorrat und Kassenzetteln (`js/rueckruf.js`)
 - **Suche bei GitHub:** `.github/workflows/suche.yml` sucht für die Agenten, auch wenn die App aus ist: Arbeitsagentur, Arbeitnow, GermanTechJobs, Himalayas, Jobicy, Remotive, Remote OK, auf Wunsch Adzuna und Tavily (`js/stellen.js`). Den Zeitplan hat jeder Agent selbst. Der Schlüssel liegt im Geheimnis `ARTEMIS_SUCHE`, Aufträge kommen verschlüsselt über den Startknopf (`js/github.js`, Zugang nur mit „Actions: write“), Ergebnisse liegen verschlüsselt im Zweig `suche`
 - **Bewerben:** Aus einem Treffer entsteht mit Profil und Anzeigentext ein Anschreiben, fertig in einer E-Mail oder als PDF
 

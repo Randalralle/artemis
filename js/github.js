@@ -15,7 +15,7 @@ export const start = (repo, token, auftrag) => call(repo, token, `${FLOW}/dispat
 // GitHub schaltet Zeitpläne ab, wenn sich im Projekt lange nichts tut
 export const wake = (repo, token) => call(repo, token, `${FLOW}/enable`, null, "PUT");
 // Das Ergebnis ist öffentlich abgelegt und braucht keinen Zugang. Die zweite Adresse hinkt bis zu fünf Minuten nach.
-export async function result(repo) {
-    let r, lost = 0; for (const [u, h] of [[`${API}${repo}/contents/treffer.json?ref=suche`, { accept: "application/vnd.github.raw+json" }], [`https://raw.githubusercontent.com/${repo}/suche/treffer.json`, {}]]) { try { r = await fetch(u, { headers: h, cache: "no-store", signal: AbortSignal.timeout(20000), referrerPolicy: "no-referrer" }); } catch (e) { lost++; continue; } if (r.ok) return r.json(); if (r.status === 404) break; }
+export async function result(repo, name = "treffer.json") {
+    let r, lost = 0; for (const [u, h] of [[`${API}${repo}/contents/${name}?ref=suche`, { accept: "application/vnd.github.raw+json" }], [`https://raw.githubusercontent.com/${repo}/suche/${name}`, {}]]) { try { r = await fetch(u, { headers: h, cache: "no-store", signal: AbortSignal.timeout(20000), referrerPolicy: "no-referrer" }); } catch (e) { lost++; continue; } if (r.ok) return r.json(); if (r.status === 404) break; }
     if (r && r.status === 404) throw fail("Bei GitHub liegt noch kein Ergebnis."); throw fail(lost > 1 ? "GitHub ist gerade nicht erreichbar." : "GitHub hat das Ergebnis nicht herausgegeben.");
 }

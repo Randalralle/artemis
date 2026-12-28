@@ -26,6 +26,9 @@ export const loadData = () => change("daten", (old) => normalize(old));
 export const changeLocal = (part) => change("lokal", (old) => ({ ...(old || {}), ...part }));
 // Anzeigentexte und noch nicht ausgewertete Suchergebnisse. Sie bleiben auf dem Gerät.
 export const loadFinds = () => change("funde", (old) => old || {});
+// Die amtliche Rückrufliste, damit sie auch ohne Netz da ist
+export const loadRecalls = () => change("rueckrufe", (old) => old || {});
+export const saveRecalls = (x) => change("rueckrufe", () => x);
 // Sicherungen auf dem Gerät: die letzten zehn Stände von Gedächtnis und Seele
 export const loadSaves = () => change("sicherungen", (old) => old || []);
 export const changeSaves = (make) => change("sicherungen", (old) => make(old || []).slice(-10));

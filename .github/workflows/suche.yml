@@ -32,17 +32,18 @@ jobs:
           ARTEMIS_SUCHE: ${{ secrets.ARTEMIS_SUCHE }}
           AUFTRAG: ${{ inputs.auftrag }}
           PRUEFEN: ${{ inputs.pruefen }}
-      - name: Verschlüsselt ablegen
+      # Aufträge und Treffer sind verschlüsselt, nur die amtliche Rückrufliste liegt offen
+      - name: Ergebnis ablegen
         if: always()
         run: |
           cd ergebnis
-          [ -f auftrag.json ] || [ -f treffer.json ] || exit 0
+          [ -n "$(ls ./*.json 2>/dev/null)" ] || exit 0
           [ -z "$(find . -name '*.json' -mmin -9)" ] && exit 0
           git init -q -b suche
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- *.json
-          git commit -q -m "Ergebnis der Suche, verschlüsselt"
+          git commit -q -m "Ergebnis der Suche"
           git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" suche
         env:
           GITHUB_TOKEN: ${{ github.token }}

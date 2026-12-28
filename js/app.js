@@ -4,7 +4,7 @@ import { gaze } from "./auge.js";
 import { LOOKS, tones, unlook, wear } from "./looks.js";
 import { PLAIN, TONES5 } from "./palette.js";
 import { photo as sheetPhoto, Skizzen } from "./skizzen.js";
-import { saveData, loadData, changeLocal, loadFinds, changeFinds, loadSaves, changeSaves } from "./store.js";
+import { saveData, loadData, changeLocal, loadFinds, changeFinds, loadRecalls, saveRecalls, loadSaves, changeSaves } from "./store.js";
 import { Soul } from "./soul.js";
 import { Chat, transcribe } from "./chat.js";
 import { Mind } from "./mind.js";
@@ -16,6 +16,8 @@ import { Transit } from "./tools.js";
 import { Eye, photo } from "./eye.js";
 import { Helpers } from "./helpers.js";
 import { Agents } from "./agenten.js";
+import { Recalls } from "./rueckruf.js";
+import { result } from "./github.js";
 import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
 import { settings as helpSettings, lines, tell } from "./areas.js";
 import { Will, will, RIGHTS } from "./will.js";
@@ -37,7 +39,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.31.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.32.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -198,7 +200,11 @@ helpers.agents = new Agents(helpers, {
     net: () => local.netz, count: (n) => setLocal({ netz: { ...counted(local.netz), n: used(local.netz) + n } }), finds: loadFinds, keepFinds: changeFinds, find: netFind, ago: (t) => ago(t), rest: () => mind.rest(90000), failed: (e) => problem(e, "Agent"), setup: () => { show("settings"); const s = $("netForm").closest("details"); s.open = true; s.scrollIntoView(); $("netKey").focus(); },
     free: async () => { await setLocal({ netz: { ...local.netz, frei: true } }); netView(); helpers.draw(true); toast("Eingeschaltet. Leg jetzt einen Agenten an."); }
 });
-soul.world = () => [...world.lines(), ...lines(state.data, helpCfg())]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
+helpers.recalls = new Recalls(helpers, {
+    get: () => result(helpers.agents.repo, "rueckrufe.json"), load: loadRecalls, keep: saveRecalls, ago: (t) => ago(t),
+    cfg: () => ({ land: "", weg: [], gesagt: [], ...local.rueckruf }), set: (x) => setLocal({ rueckruf: { ...local.rueckruf, ...x } })
+});
+soul.world = () => [...world.lines(), ...lines(state.data, helpCfg()), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
 mind.sky = () => (world.now ? { text: sky(world.now.code).text, grad: world.now.grad } : null); mind.open = () => look().seele; mind.lookup = (q, key) => lookup(q, key);
 mind.motifs = async () => { const lib = await pictures.load(), not = look().motive.ohne; return Object.keys(lib.MOTIFS).filter((k) => !not.includes(k)).map((k) => [k, NAMES.symbole(k)]); };
 mind.picture = () => (inner.stage.on ? inner.stage.drawn || "" : ""); mind.near = () => { const s = inner.stage, t = player.info; return { ...(s.on && s.drawn && s.form.stile ? { stile: s.form.stile } : {}), ...(s.on && s.art && s.art !== "leer" ? { muster: s.art } : {}), ...(t && t.playing ? { musik: t.wer && t.wer !== "Radio" ? t.wer : t.titel } : {}) }; };
@@ -819,10 +825,10 @@ addEventListener("online", autoSync);
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();
-    run(null, () => helpers.agents.tick(false));
+    run(null, () => helpers.agents.tick(false)); run(null, () => helpers.recalls.tick());
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
-    setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => helpers.agents.tick(idle())); }, 60000);
+    setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => helpers.agents.tick(idle())); if (!document.hidden) run(null, () => helpers.recalls.tick()); }, 60000);
     refresh();
     const later = brains.any && !local.gefragt && (await access(), !world.allowed);
     // Erst der Ort, dann meldet es sich: So weiß es, wo ihr seid
