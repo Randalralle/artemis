@@ -1,6 +1,6 @@
 // Läuft bei GitHub. Das Protokoll ist öffentlich, deshalb steht darin nie, wonach gesucht wurde oder was herauskam.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { BUND, TECH, adzuna, agentur, himalayas, jobicy, parsed, rss, seal, search, unseal } from "../js/stellen.js";
+import { TECH, adzuna, agentur, himalayas, jobicy, parsed, rss, seal, search, unseal } from "../js/stellen.js";
 import { ready, tavily } from "../js/tavily.js";
 const get = async (u, headers = {}, text = false) => { for (let i = 0; ; i++) try { const r = await fetch(u, { headers: { accept: text ? "application/rss+xml, application/xml, text/xml" : "application/json", "user-agent": "Mozilla/5.0 (compatible; Jobsuche/1.0)", ...headers }, signal: AbortSignal.timeout(25000) }); if (!r.ok) throw Object.assign(new Error(`Status ${r.status}`), { fest: r.status < 500 && r.status !== 429 }); return await (text ? r.text() : r.json()); } catch (e) { if (e.fest || i > 0) throw new Error(/^Status/.test(e.message) ? e.message : "nicht erreichbar"); await new Promise((ok) => setTimeout(ok, 4000)); } };
 const stop = (m) => { console.log(`::error::${m}`); process.exitCode = 1; }, file = (n) => `ergebnis/${n}.json`, read = (n) => (existsSync(file(n)) ? JSON.parse(readFileSync(file(n), "utf8")) : null), secret = (process.env.ARTEMIS_SUCHE || "").trim(), sent = (process.env.AUFTRAG || "").trim();
@@ -8,7 +8,7 @@ const stop = (m) => { console.log(`::error::${m}`); process.exitCode = 1; }, fil
 if (process.env.PRUEFEN === "true") {
     // Nur nachsehen, ob die Portale von hier aus antworten, mit einem Beispiel statt eines echten Auftrags
     const a = { wo: "Berlin", km: 10, leih: true }, count = (l) => `antwortet (${l.length})`;
-    await Promise.all([["Arbeitsagentur", () => agentur(a, "Koch", get)], ["Himalayas", () => himalayas(a, "Manager", get)], ["Jobicy", () => jobicy(a, "Manager", get)], ["Arbeitnow", async () => (await get("https://www.arbeitnow.com/api/job-board-api")).data], ["Remotive", async () => (await get("https://remotive.com/api/remote-jobs")).jobs], ["Remote OK", () => get("https://remoteok.com/api")], ["GermanTechJobs", async () => rss(await get(TECH, {}, true))], ["Bund.de", async () => { const l = rss(await get(BUND, {}, true)); console.log("Beispiel Bund.de:", JSON.stringify(l[0] || null).slice(0, 1500)); return l; }]].map(async ([n, f]) => console.log(`${n}: ${await f().then(count, (e) => e.message)}`)));
+    await Promise.all([["Arbeitsagentur", () => agentur(a, "Koch", get)], ["Himalayas", () => himalayas(a, "Manager", get)], ["Jobicy", () => jobicy(a, "Manager", get)], ["Arbeitnow", async () => (await get("https://www.arbeitnow.com/api/job-board-api")).data], ["Remotive", async () => (await get("https://remotive.com/api/remote-jobs")).jobs], ["Remote OK", () => get("https://remoteok.com/api")], ["GermanTechJobs", async () => rss(await get(TECH, {}, true))]].map(async ([n, f]) => console.log(`${n}: ${await f().then(count, (e) => e.message)}`)));
 } else if (!secret) (sent ? stop : console.log)("Es fehlt noch das Geheimnis ARTEMIS_SUCHE. Den Text dafür kopierst du in Artemis unter Helfer, Agenten.");
 else await run();
 
