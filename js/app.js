@@ -37,7 +37,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.28.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.28.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -178,7 +178,7 @@ chat.tools = {
         if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
     }
 };
-const home = new Home({ pictures, $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, musing, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+const home = new Home({ pictures, still, eye: () => ({ c: stageNow().auge, colors: inner.tones(), base: inner.gaze(), doing: inner.doing(), rest: inner.stage.on }), $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, musing, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
 const idle = () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !chat.alone && !voice.state && !$("text").value && !pics.length;
 const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);

@@ -27,7 +27,7 @@ test("Ein Symbol entsteht, wird angesehen, benotet und prägt", async () => {
     await w.s.love(e.id); await w.s.love(e.id); assert.ok(!w.d.noten.some((x) => x.id.startsWith("herz-"))); await w.s.guard(e.id); assert.throws(() => w.s.grow(e.id), /geschützt/);
 });
 test("Schlechte und unbrauchbare Entwürfe fallen weg", async () => {
-    let w = world((p) => (p.name ? draw(A)(p) : { note: 2, lehre: "" })); await assert.rejects(w.s.invent(), /verworfen/); assert.equal(w.d.eigene.length, 0); await w.s.invent("Wunsch"); assert.equal(w.d.eigene.length, 1);
+    let w = world((p) => (p.name ? draw(A)(p) : { note: 2, lehre: "" })); w.d.denken.erfinden.frei = 0; await assert.rejects(w.s.invent(), /verworfen/); assert.equal(w.d.eigene.length, 0); await w.s.invent("Wunsch"); assert.equal(w.d.eigene.length, 1);
     w = world(draw([], { teile: "kein Plan" })); await assert.rejects(w.s.invent("x"), /nicht zu gebrauchen/);
     w = world(draw(A)); w.d.denken.erfinden.platz = 30; for (let i = 0; i < 30; i++) w.d.eigene.push({ id: "eigen_aaaaaaaa" + (10 + i), at: "2026-01-01T00:00:00.000Z", name: "N" + i, text: "", teile: B, stufen: [{ teile: B }], traeume: [], herz: i !== 5, schutz: false, note: 5 }); await w.s.invent("neu"); assert.equal(w.d.eigene.length, 30); assert.ok(!w.d.eigene.some((e) => e.name === "N5"));
     await assert.rejects(async () => { w.d.eigene.forEach((e) => { e.herz = true; }); await w.s.invent("neu"); }, /voll/);

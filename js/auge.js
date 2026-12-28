@@ -311,10 +311,14 @@ export class Auge {
         this.count++; this.cost = this.cost * 0.93 + (performance.now() - start) * 0.07; if (this.count > 40 && this.level < 2 && this.cost > (this.level ? 26 : 18)) { this.level++; this.count = this.cost = 0; this.look(c); }
     }
 }
-// Die Vorschau in den Einstellungen. Sie zeichnet nur, solange sie zu sehen ist.
-export function eyePreview(sheet, get, still) {
-    const m = motor(sheet), MOODS = ["ruhig", "neugierig", "froh", "denkt", "muede"]; let at = 0, on = false, since = performance.now(), last = "";
-    const look = () => { const { c, colors } = get(); m.technik = KIND[c.art]; m.stufe = c.spar ? 1 : 0; m.farben = colors.map(hex); return c; };
-    const f = (z) => { if (!sheet.offsetParent) { on = false; return; } if (z - at >= m.pause()) { look(); m.stim = MOODS[Math.floor((z - since) / 5000) % MOODS.length]; m.bild(at ? (z - at) / 1000 : 0.05); at = z; } requestAnimationFrame(f); };
-    return () => { const s = JSON.stringify(get()); if (still()) { if (s !== last) { look(); for (let i = 0; i < 12; i++) m.bild(0.3); } last = s; return; } if (!on) { on = true; at = 0; requestAnimationFrame(f); } };
+// Das Auge an einem festen Platz: als Vorschau in den Einstellungen und auf der Startseite. Es zeichnet nur, solange es zu sehen ist.
+// get() liefert { c, colors } und auf der Startseite auch base (Laune), doing (was gerade los ist) und rest (verdeckt)
+export function eyePlace(sheet, get, still) {
+    const m = motor(sheet), PREVIEW = ["ruhig", "neugierig", "froh", "denkt", "muede"]; let at = 0, on = false, since = performance.now(), last = "", glad = 0, own = "ruhig", next = 0;
+    const look = () => { const x = get(); m.technik = KIND[x.c.art]; m.stufe = x.c.spar ? 1 : 0; m.farben = x.colors.map(hex); return x; };
+    const mood = (x, z) => { if (!x.base) return PREVIEW[Math.floor((z - since) / 5000) % PREVIEW.length]; if (x.doing) return { hoert: "neugierig", denkt: "denkt" }[x.doing] || (x.base === "beleidigt" ? x.base : "froh"); if (z < glad) return "froh"; if (TIRED.test(x.base)) return x.base; if (z > next) { next = z + 6000 + Math.random() * 7000; own = any(x.base === "froh" ? ["froh", "neugierig", "ruhig"] : ["ruhig", "ruhig", "neugierig", "denkt"]); } return own; };
+    const f = (z) => { if (!sheet.offsetParent) { on = false; return; } if (z - at >= m.pause() - 6) { const x = look(); if (!x.rest) { m.stim = mood(x, z); if (x.doing === "spricht") m.pegelZiel = Math.max(m.pegelZiel, 0.12 + 0.5 * Math.abs(Math.sin(z / 97) * Math.sin(z / 233))); m.bild(at ? (z - at) / 1000 : 0.05); } at = z; } requestAnimationFrame(f); };
+    const run = () => { if (still()) { const s = JSON.stringify(get()); if (s !== last) { const x = look(); m.stim = x.base || "ruhig"; for (let i = 0; i < 12; i++) m.bild(0.3); } last = s; return; } last = ""; if (!on) { on = true; at = 0; requestAnimationFrame(f); } };
+    // Angetippt: Es zwinkert und freut sich
+    run.wink = () => { glad = performance.now() + 4000; m.blinz = 0.3; m.pegelZiel = 0.6; m.blickZiel = [0, 0]; m.naechsterBlick = m.uhr + 2; }; return run;
 }

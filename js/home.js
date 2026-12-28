@@ -1,4 +1,5 @@
 // Die Startseite: Uhr, Artemis, Wetter, Termine und Gedanken, ruhig bewegt wie auf dem Spiegel
+import { eyePlace } from "./auge.js";
 import { clean } from "./data.js";
 import { sky, icon, forecastDay } from "./world.js";
 import { departed, span } from "./tools.js";
@@ -22,7 +23,7 @@ export class Home {
         }
         ring.append(svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", stroke: "#33333b", "stroke-width": 2.5 }), this.arc = svg("circle", { cx: 150, cy: 150, r: 110, fill: "none", class: "arc", "stroke-width": 2.5, "stroke-linecap": "round", transform: "rotate(-90 150 150)", pathLength: 100, "stroke-dasharray": "0 100" }));
         for (const b of $("home").querySelectorAll("[data-panel]")) b.onclick = () => { if (this.want) { this.want = ""; delete this.data.abfahrten; } this.toggle(b.dataset.panel); };
-        $("homeSign").onclick = () => { this.pictures.next(); this.wish = this.wish && this.pictures.id; this.draw(); };
+        $("homeSign").onclick = () => { if (this.eyeRun && $("homeSign").classList.contains("auge")) return this.eyeRun.wink(); this.pictures.next(); this.wish = this.wish && this.pictures.id; this.draw(); };
         $("homeThought").onclick = () => this.show(this.reply ? "chat" : "inner");
         $("homeMoreBtn").onclick = () => { const on = $("homeMore").hidden; $("homeMore").hidden = !on; $("homeMoreBtn").setAttribute("aria-expanded", on); if (!on && this.panel) this.toggle(this.panel); };
         setInterval(() => { if (this.on && !document.hidden) { this.spot++; this.thought(); } }, 25000);
@@ -123,7 +124,13 @@ export class Home {
         if (!this.on) return;
         const busy = voice.state || this.busy(); symbol($("talk").firstElementChild, c.zeichen, this.soul.soul.name, c.schrift, voice.state === "hört zu" ? "hoert" : voice.state === "spricht" ? "spricht" : busy ? "denkt" : "", c.zeichenStil);
         const pic = $("homeSign"), wanted = this.wish && this.wish === this.pictures.id; if (this.wish && !wanted) this.wish = "";
-        pic.hidden = !(c.bild === "beide" || wanted) || !this.pictures.paint(pic); if (!pic.hidden) pic.setAttribute("aria-label", `${this.pictures.name()}, anderes Symbol zeigen`);
+        // „Immer“: Das Auge nimmt den Platz des Symbols ein, außer du hast dir gerade eines gewünscht
+        const look = this.eye(), eye = look.c.modus === "immer" && !wanted; if (eye !== pic.classList.contains("auge")) { pic.classList.toggle("auge", eye); pic.replaceChildren(); delete pic.dataset.motif; }
+        if (eye) {
+            pic.hidden = false; pic.setAttribute("aria-label", `${this.soul.soul.name} als Auge`); pic.style.setProperty("--auge", look.c.groesse / 100);
+            if (!pic.firstChild) { if (!this.eyeSheet) { this.eyeSheet = this.el("canvas"); this.eyeRun = eyePlace(this.eyeSheet, this.eye, this.still); } pic.append(this.eyeSheet); }
+            const px = Math.min(640, Math.round(this.eyeSheet.offsetWidth * (window.devicePixelRatio || 1))); if (px && this.eyeSheet.width !== px) this.eyeSheet.width = this.eyeSheet.height = px; if (px) this.eyeRun();
+        } else pic.hidden = !(c.bild === "beide" || wanted) || !this.pictures.paint(pic); if (!eye && !pic.hidden) pic.setAttribute("aria-label", `${this.pictures.name()}, anderes Symbol zeigen`);
         $("home").classList.toggle("schlicht", c.uhr === "schlicht");
         this.background(); this.clock();
         $("homeName").textContent = this.soul.soul.name;
