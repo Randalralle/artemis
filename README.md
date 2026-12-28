@@ -18,6 +18,7 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 - **Gesundheit:** Werte mit Verlauf, Trainings- und Essensplan
 - **Seele:** Tagebuch, Gespräch, Atemübungen und Meditation. Kein Ersatz für eine Therapie.
 - **Agenten:** gespeicherte Suchaufträge für Jobs, Angebote, Ausflüge oder Eigenes, die nur Neues melden (`js/agenten.js`, Suche über `js/tavily.js`)
+- **Jobsuche bei GitHub:** `.github/workflows/suche.yml` durchsucht zweimal am Tag Arbeitsagentur, Arbeitnow und auf Wunsch Adzuna. Auftrag im Geheimnis `ARTEMIS_SUCHE`, Ergebnis verschlüsselt im Zweig `suche` (`js/stellen.js`)
 
 ## Wo die Daten liegen
 

@@ -23,8 +23,8 @@ export async function unlock(x, word) {
 }
 // Was mit umzieht. Die Google-Anmeldung selbst gilt nur eine Stunde und bleibt draußen.
 export function pack(local, daten) {
-    const d = local.drive || {}, { apiKey, model, optik, sprache, wetter, halt, musik, eigen, ort, kis, ki, netz } = local;
-    return { apiKey, model, optik, sprache, wetter, halt, musik, eigen, ort, kis, ki, netz: netz ? { key: netz.key || "", frei: netz.frei === true } : null, drive: d.client ? { client: d.client, mail: d.mail || "", kal: Boolean(d.kal), schreib: Boolean(d.schreib) } : null, daten };
+    const d = local.drive || {}, { apiKey, model, optik, sprache, wetter, halt, musik, eigen, ort, kis, ki, netz, fern } = local;
+    return { apiKey, model, optik, sprache, wetter, halt, musik, eigen, ort, kis, ki, netz: netz ? { key: netz.key || "", frei: netz.frei === true } : null, fern: fern && fern.key ? { key: fern.key, ada: fern.ada || null, kopiert: fern.kopiert || "" } : null, drive: d.client ? { client: d.client, mail: d.mail || "", kal: Boolean(d.kal), schreib: Boolean(d.schreib) } : null, daten };
 }
 // Übernimmt nur, was die richtige Form hat. Eine bestehende Drive-Verbindung bleibt, wie sie ist.
 export function unpack(x, local) {
@@ -39,6 +39,7 @@ export function unpack(x, local) {
     if (obj(x.kis) && Object.keys(access(x.kis)).length) o.kis = access(x.kis);
     if (obj(x.ki)) o.ki = choice(x.ki);
     if (obj(x.netz) && (validTavily(x.netz.key) || x.netz.frei === true)) o.netz = { key: validTavily(x.netz.key) ? x.netz.key : "", frei: x.netz.frei === true };
+    if (obj(x.fern) && /^[A-Za-z0-9+/]{43}=$/.test(x.fern.key)) o.fern = { key: x.fern.key, kopiert: clean(x.fern.kopiert, 12), ada: obj(x.fern.ada) && /^[\w-]{4,40}$/.test(x.fern.ada.id) && /^[\w-]{16,80}$/.test(x.fern.ada.key) ? { id: x.fern.ada.id, key: x.fern.ada.key } : null };
     if (typeof x.ort === "boolean") o.ort = x.ort;
     if (obj(d) && validClient(d.client) && !(local.drive && local.drive.mail)) o.drive = { client: d.client, mail: clean(d.mail, 200), kal: d.kal === true, schreib: d.schreib === true };
     return { teil: o, daten: normalize(x.daten) };

@@ -5,3 +5,4 @@ artemis-*.json
 *.key
 node_modules/
 .DS_Store
+ergebnis/

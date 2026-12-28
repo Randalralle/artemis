@@ -33,7 +33,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.25.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.26.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -178,6 +178,8 @@ const helpers = new Helpers({
     wake: async (on) => { helpers.on = on; if (!on) { if (helpers.lock) helpers.lock.release().catch(() => {}); helpers.lock = null; return; } try { const l = await navigator.wakeLock.request("screen"); if (helpers.on) helpers.lock = l; else l.release(); } catch (e) { /* dann geht der Bildschirm irgendwann aus */ } }
 });
 helpers.agents = new Agents(helpers, {
+    // Der Schlüssel für das Ergebnis bleibt auf dem Gerät und in der Umzugsdatei
+    fern: () => local.fern, keepFern: (x) => setLocal({ fern: { ...local.fern, ...x } }), repo: /\.github\.io$/.test(location.hostname) ? `${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}` : "Randalralle/artemis",
     net: () => local.netz, find: netFind, ago: (t) => ago(t), rest: () => mind.rest(90000), failed: (e) => problem(e, "Agent"), setup: () => { show("settings"); const s = $("netForm").closest("details"); s.open = true; s.scrollIntoView(); $("netKey").focus(); },
     free: async () => { await setLocal({ netz: { ...local.netz, frei: true } }); netView(); helpers.draw(true); toast("Eingeschaltet. Leg jetzt einen Agenten an."); }
 });
@@ -558,7 +560,7 @@ function brainView() {
 watch.on = (x) => record("ki", x);
 { const loud = console.error.bind(console); console.error = (...a) => { loud(...a); problem(a.find((x) => x instanceof Error) || a.map(String).join(" ")); }; }
 addEventListener("error", (e) => problem(e.error || e.message, "Seite")); addEventListener("unhandledrejection", (e) => { if (!(e.reason && e.reason.abbruch)) problem(e.reason, "Seite"); });
-const secrets = () => { const d = local.drive || {}; return [local.apiKey, (local.netz || {}).key, d.token, d.client, d.mail, ...Object.values(local.kis || {}).map((x) => x && x.key)]; };
+const secrets = () => { const d = local.drive || {}; return [local.apiKey, (local.netz || {}).key, (local.fern || {}).key, ...Object.values((local.fern || {}).ada || {}), d.token, d.client, d.mail, ...Object.values(local.kis || {}).map((x) => x && x.key)]; };
 async function facts() {
     const d = local.drive || {}, s = state.data, since = (t) => (t ? ago(t) : "nie"), est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => ({})) : {}, caches_ = self.caches ? await caches.keys().catch(() => []) : [];
     const cfg = { model: local.model, ketten: local.ketten }, k = local.ketten, o = order(cfg), row = (x) => `${x.m}: ${x.ms} ms, ${x.ok} von ${x.n}`;
@@ -568,7 +570,7 @@ async function facts() {
         ["Modellketten", k ? [`Geprüft ${since(k.at)}, ${k.an ? "an" : "aus"}`, ...["normal", "suche"].flatMap((x) => [`${x === "normal" ? "Gespräch" : "Suche"}, bestanden: ${(k[x] || []).map(row).join("; ") || "keins"}`, ...(((k.raus || {})[x]) || []).map((y) => `  nicht dabei: ${y.m}: ${y.grund}`)])] : ["Noch nicht geprüft"]],
         ["Google", [d.client ? `Drive ${d.mail ? "verbunden" : "nicht fertig verbunden"}, Anmeldung gültig: ${drive.linked(d) ? "ja" : "nein"}, zuletzt ${since(d.at)}${driveError ? `, ${driveError}` : ""}` : "Nicht verbunden", `Kalender lesen: ${d.kal ? "ja" : "nein"}, eintragen: ${d.schreib ? "ja" : "nein"}, wartende Termine: ${dates.open.length}, Schnittstelle fehlt: ${local.kalFehlt ? "ja" : "nein"}`]],
         ["Innenleben", [`Denken: ${s.denken.an ? "an" : "aus"}, ${s.denken.proTag} am Tag, Pause bis ${mind.quiet > Date.now() ? ago(mind.quiet) : "keine"}, gerade: ${mind.busy || "nichts"}${mind.error ? `, letzter Fehler: ${mind.error}` : ""}`, `Von selbst gehandelt heute: ${(local.eigenHeute && local.eigenHeute.n) || 0}`, `Anzahl: ${Object.entries(s).filter(([, v]) => Array.isArray(v)).map(([n, v]) => `${n} ${v.length}`).join(", ")}`]],
-        ["Sonst", [`Wetter: ${local.wetter ? since(local.wetter.at) : "aus"}${world.error ? `, ${world.error}` : ""}`, `Stimme: ${speech().stimme}, vorlesen ${speech().lesen}`, `Internetsuche: ${netReady(local.netz) ? (validTavily(local.netz.key) ? "Tavily mit Schlüssel" : "Tavily ohne Schlüssel") : "aus"}, ${used(local.netz)} Suchen im Monat`, `Gesprächsfehler: ${chat.error ? chat.error.text : "keiner"}`]]
+        ["Sonst", [`Wetter: ${local.wetter ? since(local.wetter.at) : "aus"}${world.error ? `, ${world.error}` : ""}`, `Stimme: ${speech().stimme}, vorlesen ${speech().lesen}`, `Jobsuche bei GitHub: ${helpers.agents.state()} ${JSON.stringify((local.fern || {}).portale || {})}`, `Internetsuche: ${netReady(local.netz) ? (validTavily(local.netz.key) ? "Tavily mit Schlüssel" : "Tavily ohne Schlüssel") : "aus"}, ${used(local.netz)} Suchen im Monat`, `Gesprächsfehler: ${chat.error ? chat.error.text : "keiner"}`]]
     ];
 }
 // ---- Internetsuche über Tavily
@@ -773,6 +775,7 @@ addEventListener("online", autoSync);
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();
+    run(null, () => helpers.agents.tick(false));
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
     setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => helpers.agents.tick(idle())); }, 60000);
