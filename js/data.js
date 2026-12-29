@@ -63,7 +63,7 @@ export function normalize(raw) {
 }
 
 // ---- Innenleben: Gedanken, Träume, Gelerntes, Meinungen, Vorhaben
-const CAP = { gedanken: 200, traeume: 100, gelernt: 1200, meinungen: 40, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, vorrat: 200, belege: 200, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10, agenten: 20, eigene: 300, bausteine: 120, lehren: 60, ideen: 12, noten: 500, lieder: 60, gehoert: 800 };
+const CAP = { gedanken: 200, traeume: 100, gelernt: 1200, meinungen: 40, nagt: 24, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, vorrat: 200, belege: 200, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10, agenten: 20, eigene: 300, bausteine: 120, lehren: 60, ideen: 12, noten: 500, lieder: 60, gehoert: 800 };
 const num = (x, max) => { const n = Number(x); return Number.isFinite(n) ? Math.max(-max, Math.min(max, Math.round(n * 100) / 100)) : 0; }, day = (x) => (typeof x === "string" && /^20\d\d-\d\d-\d\d$/.test(x) && Number.isFinite(Date.parse(x)) ? x : ""), web = (x) => (typeof x === "string" && /^https:\/\/[^\s]{4,900}$/.test(x) ? x : ""), long = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
 export const JOBSTAND = ["gemerkt", "beworben", "gespräch", "zusage", "absage"], AGENTS = ["job", "angebot", "event", "frei"], AREAS = ["alltag", "freizeit", "job", "gesund", "seele"];
 export const DREAMS = ["neutral", "verrueckt", "ernst", "realistisch", "assoziativ", "seele"], TOPICS = ["Wetter", "Nachrichten", "Musik", "Anderes"], TASTES = ["symbole", "stile", "muster", "musik"];
@@ -71,10 +71,14 @@ export const picture = (x) => typeof x === "string" && /^(?:[a-z]{2,30}|eigen_[0
 const shapes = bauer(null), parts = (l) => shapes.bauPlan(Array.isArray(l) ? l : [], 24), word = (x) => (typeof x === "string" && /^[a-z]{2,20}$/.test(x) ? x : "");
 const count = (x, min, max) => Math.max(min, Math.min(max, Math.round(x) || min)), sign = (o, e) => { if (picture(o.bild)) e.bild = o.bild; };
 const INNER = {
-    gedanken: (o, e) => { e.text = clean(o.text, 900); if (o.zu) e.zu = clean(o.zu, 300); sign(o, e); if (e.bild && o.sinn) e.sinn = clean(o.sinn, 160); if (o.ausbild === true) e.ausbild = true; if (o.privat === true) e.privat = true; if (o.moment) e.moment = clean(o.moment, 80); if (o.frage) e.frage = clean(o.frage, 200); },
-    traeume: (o, e) => { e.text = clean(o.text, 1800); e.titel = clean(o.titel, 80); if (o.deutung) e.deutung = clean(o.deutung, 1500); if (o.sicht) e.sicht = clean(o.sicht, 600); if (DREAMS.indexOf(o.art) > 0) { e.art = o.art; if (o.artwarum) e.artwarum = clean(o.artwarum, 160); } },
+    gedanken: (o, e) => { e.text = clean(o.text, 900); if (o.zu) e.zu = clean(o.zu, 300); sign(o, e); if (e.bild && o.sinn) e.sinn = clean(o.sinn, 160); if (o.ausbild === true) e.ausbild = true; if (o.privat === true) e.privat = true; if (o.moment) e.moment = clean(o.moment, 80); if (o.frage) e.frage = clean(o.frage, 200);
+        // Menschlicher denken: Blickwinkel, was es nicht losließ und welche Meinung es geprüft hat
+        if (word(o.winkel)) e.winkel = o.winkel; if (o.unfertig === true) e.unfertig = true; for (const [k, n] of [["nagt", 200], ["nagtneu", 200], ["geprueft", 380], ["umgestimmt", 300]]) if (clean(o[k], n)) e[k] = clean(o[k], n); if (["geklaert", "verblasst"].includes(o.nagtende)) e.nagtende = o.nagtende; },
+    traeume: (o, e) => { if (word(o.blick)) e.blick = o.blick; e.text = clean(o.text, 1800); e.titel = clean(o.titel, 80); if (o.deutung) e.deutung = clean(o.deutung, 1500); if (o.sicht) e.sicht = clean(o.sicht, 600); if (DREAMS.indexOf(o.art) > 0) { e.art = o.art; if (o.artwarum) e.artwarum = clean(o.artwarum, 160); } },
     gelernt: (o, e) => { e.text = clean(o.text, 500); e.thema = clean(o.thema, 60) || "Ohne Namen"; e.tiefe = Math.max(1, Math.min(20, Math.round(o.tiefe) || 1)); },
-    meinungen: (o, e) => { e.text = clean(o.text, 300); e.thema = clean(o.thema, 60) || "Ohne Namen"; },
+    meinungen: (o, e) => { e.text = clean(o.text, 300); e.thema = clean(o.thema, 60) || "Ohne Namen"; if (clean(o.vorher, 300)) e.vorher = clean(o.vorher, 300); if (clean(o.warum, 260)) e.warum = clean(o.warum, 260); if (o.geprueft) e.geprueft = time(o.geprueft); },
+    // Was es ein paar Tage nicht loslässt
+    nagt: (o, e) => { e.text = clean(o.text, 200); e.zuletzt = time(o.zuletzt || o.at); e.stand = (Array.isArray(o.stand) ? o.stand : []).filter((x) => x && clean(x.text, 220)).slice(-12).map((x) => ({ at: time(x.at), text: clean(x.text, 220) })); if (["geklaert", "verblasst"].includes(o.ende)) { e.ende = o.ende; e.schluss = clean(o.schluss, 220); e.fertig = time(o.fertig); } },
     vorhaben: (o, e) => { e.text = clean(o.text, 200); e.stand = ["offen", "geschafft", "verworfen"].includes(o.stand) ? o.stand : "offen"; if (o.notiz) e.notiz = clean(o.notiz, 300); },
     launen: (o, e) => { e.text = clean(o.text, 120); e.wert = Math.max(0, Math.min(100, Math.round(o.wert) || 0)); },
     // Zeichensprache: was ein gezeichnetes Bild für Artemis bedeutet, und das Zeichen, das für es selbst steht
@@ -128,7 +132,7 @@ export const entry = (list, o) => { const e = { id: o.id, at: o.at }; if (o.neu)
 export const LISTS = ["erinnerungen", "gespraech", ...Object.keys(INNER)];
 export const STYLES = ["normal", "laune", "zufall", "verrueckt", "witzig", "philosophisch", "poetisch", "staunend", "mystisch", "frech", "wissenschaftlich", "traeumerisch", "seele"], SHAPES = ["selbst", "zufall", "wechsel", "baum", "sternbild", "blume", "galaxie", "kristall", "ringe", "zellen", "dna"];
 // Was sich beim eigenen Leben einzeln abschalten lässt. zeigen: gemeinsame Momente auch im Seelenbild, steht anfangs auf aus.
-export const LIFE = ["zeichen", "neugier", "momente", "frage", "vermutung", "tagesform", "geschmack", "monat", "spruch", "klang", "hoeren", "lied", "liedzeigen"], FORMS_OF_DAY = ["wach", "verspielt", "nachdenklich", "still"];
+export const LIFE = ["mensch", "zeichen", "neugier", "momente", "frage", "vermutung", "tagesform", "geschmack", "monat", "spruch", "klang", "hoeren", "lied", "liedzeigen"], FORMS_OF_DAY = ["wach", "verspielt", "nachdenklich", "still"];
 const clock = (x, or) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : or), yes = (x) => x !== false;
 // std: Stunden zwischen zwei eigenen Symbolen, 0 nur auf Wunsch, -1 nach Laune
 export const SKETCH = { std: [-1, 0, 1, 2, 3, 6, 12, 24, 72, 168], platz: [30, 50, 100, 200, 300], ruhe: [0, 10, 30, 60, 120], frei: [0, 7, 15, 35, 100], antwort: ["passend", "nie", "gern"], mut: ["ausgewogen", "schlicht", "wild", "laune"] };

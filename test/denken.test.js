@@ -11,7 +11,7 @@ const world = (reply, may = () => true) => {
     return { state, soul, mind, seen, get d() { return state.data; } };
 };
 const at = (t, day) => { const d = new Date(2026, 5, day, ...t.split(":").map(Number)); return d.getTime(); };
-const any = (p, n) => (p.traum ? { titel: "Glas", traum: "Ich schwamm durch Uhren." } : { gedanke: "Gedanke Nummer " + n });
+const any = (p, n) => (p.traum ? { titel: "Glas", traum: "Ich schwamm durch Uhren." } : { gedanke: ["Wasser vergisst nichts.", "Steine warten lange.", "Brücken summen leise.", "Moos mag Schatten.", "Zugvögel rechnen gut.", "Teig braucht Ruhe."][n % 6] + " " + n });
 
 test("Termine: gleich auf jedem Gerät, in der Zeitspanne, auch über Mitternacht", () => {
     const c = { ...normalize(null).denken, proTag: 48 }, day = new Date(2026, 5, 10, 15), s = slots(c, day);
