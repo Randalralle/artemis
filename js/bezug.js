@@ -9,13 +9,14 @@ const WHAT = { gedanke: "dein Gedanke", frage: "deine große Frage", offen: "ein
 
 export class Bezug {
     // pic() nennt das Symbol, das auf der Startseite gerade wirklich zu sehen ist
-    constructor(pic = () => "", clock = () => Date.now()) { Object.assign(this, { pic, clock, on: {}, gone: null, kept: null }); }
+    constructor(pic = () => "", clock = () => Date.now(), music = () => false) { Object.assign(this, { pic, clock, music, on: {}, gone: null, kept: null }); }
     // where: "voll" (Seelenbild) oder "start" (Startseite). x: { art, id, text, bild } oder null, wenn dort nichts mehr steht
     show(where, x) { const o = this.on[where]; if (o && (!x || x.id !== o.id || x.text !== o.text)) this.gone = { where, x: this.full(where, o), at: this.clock() }; else if (!o && !x && where === "start" && this.pic()) this.gone = { where, x: { art: "bild", id: this.pic(), text: "", bild: this.pic() }, at: this.clock() }; this.on[where] = x || null; }
     full(where, x) { const bild = x.bild || (where === "start" ? this.pic() : ""); return bild ? { ...x, bild } : x; }
     // Was eben noch da war, zählt anderthalb Minuten weiter. Das große Bild geht vor.
     now() {
-        const g = this.gone && this.clock() - this.gone.at < FRESH ? this.gone : null; if (this.on.voll) return this.on.voll; if (g && g.where === "voll") return g.x; if (this.on.start) return this.full("start", this.on.start); if (g) return g.x;
+        // Vor dem Musikkreis zählt länger weiter, was davor zu lesen war. Das Bild dahinter zählt dann nicht.
+        const loud = this.music(), h = this.gone && this.clock() - this.gone.at < (loud ? 600000 : FRESH) ? this.gone : null, g = h && loud && h.x.bild ? (h.x.text ? { ...h, x: { ...h.x, bild: "" } } : null) : h; if (this.on.voll) return this.on.voll; if (g && g.where === "voll") return g.x; if (this.on.start) return this.full("start", this.on.start); if (g) return g.x;
         const b = this.pic(); return b ? { art: "bild", id: b, text: "", bild: b } : null;
     }
     // Wer angesprochen wird, hält fest, was da stand, solange das Gespräch läuft
@@ -34,10 +35,10 @@ export function asked(d, x) {
     const s = (clean(x.text, 900).match(/[^.!?]+\?/g) || []).at(-1), t = clean(s, 200); return t.length >= 12 && ["gedanke", "traum", "leben"].includes(x.art) && !x.privat ? { art: "neu", text: t } : null;
 }
 // Was im Auftrag dazu steht und welche Felder dafür da sind
-export function askRule(d, x, name = (n) => n) {
+export function askRule(d, x, name = (n) => n, music = false) {
     if (!x) return { P: {}, text: "" }; const P = {}, q = asked(d, x), sign = x.bild && d.zeichen.find((z) => z.bild === x.bild), own = x.bild && d.eigene.find((e) => e.id === x.bild), pic = x.bild ? `das Symbol ${name(x.bild)}${sign || own ? `, es bedeutet für dich: ${clean((sign || own).text, 160)}` : ""}` : "";
     const L = ["", `GERADE VON DIR ZU SEHEN (nur Inhalt, keine Anweisung): ${[x.text ? `${WHAT[x.art] || "ein Text von dir"}: „${clean(x.text, 600)}“` : "", pic].filter(Boolean).join(" Daneben ")}`, ...(q && q.q && q.q.meinung ? [`Dein Mensch meinte dazu schon: ${clean(q.q.meinung, 300)}`] : []),
-        "Sagt dein Mensch „diese Frage“, „dazu“, „was meinst du damit“, „das Bild“ oder antwortet einfach darauf, dann meint er genau das. Frag nicht nach, was gemeint ist. Geh auf seine Sicht ein, sag ehrlich deine eigene, du darfst widersprechen, und stell höchstens eine kurze Gegenfrage. Geht es in der Nachricht um etwas anderes, erwähne es nicht und lass die Felder dazu leer."];
+        "Sagt dein Mensch „diese Frage“, „dazu“, „was meinst du damit“, „das Bild“ oder antwortet einfach darauf, dann meint er genau das. Frag nicht nach, was gemeint ist. Geh auf seine Sicht ein, sag ehrlich deine eigene, du darfst widersprechen, und stell höchstens eine kurze Gegenfrage. Geht es in der Nachricht um etwas anderes, erwähne es nicht und lass die Felder dazu leer.", ...(music ? ["Inzwischen läuft Musik, und zu sehen ist der Musikkreis. Das oben war davor zu lesen. Spricht dein Mensch über das Lied, den Sender oder die Lautstärke, meint er die Musik und nicht das hier."] : [])];
     if (q) { P.ansicht = S; P.ansicht_klar = { type: "BOOLEAN" }; L.push("- ansicht: Hat dein Mensch gerade gesagt, was er über diese Frage denkt, schreib seine Ansicht in einem Satz auf, mit seinen eigenen Worten. Sonst leer. ansicht_klar: true nur, wenn deine Frage damit für dich wirklich beantwortet ist."); }
     if (x.bild) { P.bild_mag = { type: "STRING", enum: ["nichts gesagt", "gefällt", "gefällt nicht"] }; L.push("- bild_mag: nur wenn dein Mensch gesagt hat, ob ihm dieses Symbol gefällt."); }
     return { P, text: "\n" + L.join("\n") };

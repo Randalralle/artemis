@@ -87,10 +87,13 @@ export function link(text) {
     return v && /youtu/.test(text) ? { art: "lied", id: v[1], titel: "Lied", wer: "" } : null;
 }
 // Freie YouTube-Suche ohne Schlüssel und Anmeldung, betrieben von Freiwilligen
-async function free(text, many) {
+// Rohe Treffer mit Dauer, um weitere Lieder eines Interpreten auszusuchen
+export const hits = (text) => free(clean(text, 120), false, true);
+async function free(text, many, raw) {
     const r = await fetch(`https://api.piped.private.coffee/search?${new URLSearchParams({ q: text, filter: many ? "playlists" : "videos" })}`, { signal: AbortSignal.timeout(12000), referrerPolicy: "no-referrer" });
     if (!r.ok) throw fail("Die Musiksuche antwortet nicht.");
-    const all = ((await r.json()).items || []).filter((x) => x && !x.isShort).map((x) => ({ ...link("https://www.youtube.com" + x.url), titel: clean(x.name || x.title, 100), wer: clean(x.uploaderName, 80).replace(/ - Topic$/, ""), lang: x.duration > 1200 || x.duration < 0 })).filter((x) => x.titel && x.art === (many ? "liste" : "lied"));
+    const all = ((await r.json()).items || []).filter((x) => x && !x.isShort).map((x) => ({ ...link("https://www.youtube.com" + x.url), titel: clean(x.name || x.title, 100), wer: clean(x.uploaderName, 80).replace(/ - Topic$/, ""), lang: x.duration > 1200 || x.duration < 0, ...(raw ? { dauer: Number(x.duration) || 0 } : {}) })).filter((x) => x.titel && x.art === (many ? "liste" : "lied"));
+    if (raw) return all.map(({ lang, ...x }) => x);
     // Stundenlange Zusammenschnitte nur vorn, wenn danach gefragt ist
     const long = /\b(mix|stunden?|hours?|live|konzert|concert|album|set)\b/i.test(text);
     return [...all.filter((x) => long || !x.lang), ...all.filter((x) => !long && x.lang)].slice(0, 20).map(({ lang, ...x }) => x);

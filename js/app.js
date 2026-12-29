@@ -27,6 +27,7 @@ import { Player } from "./player.js";
 import { PATTERNS } from "./patterns.js";
 import { MOVE, showable, stageCfg } from "./stage.js";
 import { Bezug } from "./bezug.js";
+import { Lied } from "./lied.js";
 import { StageForm } from "./stageform.js";
 import { chosen, readFree } from "./choice.js";
 import { Ohr } from "./ohr.js";
@@ -41,7 +42,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.34.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.35.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -69,8 +70,8 @@ pictures.mine = (lib) => { if (!lib.setOwn(state.data.eigene, state.data.baustei
 const catalog = () => pictures.lib && pictures.mine(pictures.lib);
 mind.held = (t) => setLocal({ denkPause: t });
 // Was gerade von Artemis zu sehen ist, für Rückfragen
-const bezug = new Bezug(() => (home.on && !$("homeSign").hidden && look().bild !== "aus" && (!home.blick.active || home.blick.phase === "bild") && !$("homeSign").classList.contains("zu") ? pictures.now : "")); chat.bezug = bezug;
-const inner = new Inner(state, mind, { pictures, sketch, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => gaze(soul.mood().score), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, hear: (z) => ohr.read(z), colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, ref: (x) => bezug.show("voll", x), talkAbout: (t, x) => { show("chat"); if (x) bezug.hold(x); $("text").value = t; grow(); $("text").focus(); } });
+const bezug = new Bezug(() => (home.on && !player.now && !$("homeSign").hidden && look().bild !== "aus" && (!home.blick.active || home.blick.phase === "bild") && !$("homeSign").classList.contains("zu") ? pictures.now : ""), () => Date.now(), () => Boolean(player.now)); chat.bezug = bezug;
+const inner = new Inner(state, mind, { pictures, sketch, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => { const g = gaze(soul.mood().score); return g === "ruhig" && lied.tone() === "treibend" ? "froh" : g; }, tone: () => lied.tone(), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, hear: (z) => ohr.read(z), colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, ref: (x) => bezug.show("voll", x), talkAbout: (t, x) => { show("chat"); if (x) bezug.hold(x); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
 const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik", "cyber", "film", "anime", "eigen"];
@@ -92,13 +93,21 @@ const NATURAL = "gemini:Sulafat";
 let spokenTurn = false;
 const speech = () => ({ lesen: "sprache", stimme: NATURAL, tempo: 1, weiter: false, ...local.sprache, ...(local.sprache && !local.sprache.stimme ? { stimme: NATURAL } : {}) });
 const world = new World(() => local, setLocal), voice = new Voice(() => { home.draw(); $("eyeTalk").textContent = voice.state === "hört zu" ? "Fertig" : voice.state ? "Stopp" : "Sprechen"; $("mic").classList.toggle("an", voice.state === "hört zu"); $("mic").setAttribute("aria-label", voice.state ? "Beenden" : "Sprechen"); if (voice.state) $("mood").textContent = voice.state + " …"; else paint(); });
-const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { place(); beats.once(); if (current() === "music") tunes.draw(); },
+const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: async (part) => { local.musik = { ...stored(local.musik), ...part }; await setLocal({ musik: local.musik }); }, changed: () => { lied.tick(); place(); beats.once(); if (current() === "music") tunes.draw(); },
     started: () => { for (const v of ["home", "music"]) $(v).scrollTo({ top: 0, behavior: "smooth" }); },
     help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
 // Die Form rund um den Musikring schlägt auch auf der Musikseite und der Startseite
 const beats = new Pulse($("musicBars"), null, () => { const m = stageNow().musik, t = player.info; return { cfg: m, colors: tint(m), song: t ? t.titel : "", on: Boolean(t && t.playing), hear: (z) => ohr.read(z) }; }, still);
 // Das Gehör für Ring und Auge
 const ohr = new Ohr({ player, cfg: () => (still() ? "aus" : stageNow().musik.gehoer) });
+// Eure Musik: hält fest, was läuft, und erkennt euer Lied wieder
+const lied = new Lied({ d: () => state.data, song: () => player.song, save: () => save().then(() => inner.draw()).catch((e) => console.error(e)), motifs: () => mind.motifs(), changed: () => ours() }); chat.lied = lied; mind.tone = () => lied.thinking(); mind.heard = () => lied.stuff();
+{ const read = ohr.read.bind(ohr); ohr.read = (z) => lied.hear(read(z)); }
+// „Unser Lied“ mit Symbol und Namen über dem Musikkreis
+function ours() {
+    const x = lied.ours; for (const k of ["musicOurs", "stageOurs"]) { const b = $(k); b.hidden = !x; if (!x) { b.replaceChildren(); continue; } const i = el("i", "pic"), t = el("span", "", "Unser Lied"); i.setAttribute("aria-hidden", "true"); if (x.bild && pictures.lib) i.innerHTML = pictures.lib.motif(x.bild); else i.hidden = true; if (x.text) t.append(el("small", "", x.text)); b.replaceChildren(i, t); }
+    if (x && x.bild && !pictures.lib) pictures.load().then(() => { if (lied.ours === x) ours(); }).catch((e) => console.error(e));
+}
 const eye = new Eye($("eye"), $("eyeVideo"));
 let pics = [];
 // Alle Bilder für die nächste Nachricht: angehängte Fotos und, wenn die Kamera offen ist, ihr Bild von jetzt
@@ -169,11 +178,12 @@ chat.tools = {
             home.open(p); return `${PARTS[p]} eingeblendet`;
         }
         if (kind === "zeichnen") { await pictures.load(); const [e, t] = await sketch.order(text); if (e) { catalog(); chat.drawn = e.id; if (current() === "home") { home.shut(); pictures.pin(e.id); home.wish = e.id; home.draw(); } } return t; }
-        if (kind === "denken") { const t = bezug.seed(text, NAMES.symbole); if (t.length < 3) throw fail("Sag mir, worüber ich nachdenken soll."); ponder(t); return "Denkt gleich in Ruhe darüber nach"; }
+        if (kind === "denken") { const t = lied.seed(text) || bezug.seed(text, NAMES.symbole); if (t.length < 3) throw fail("Sag mir, worüber ich nachdenken soll."); ponder(t); return "Denkt gleich in Ruhe darüber nach"; }
         if (kind === "sichern") { const n = await keepSafe("Auf deinen Wunsch"); return `Auf diesem Gerät gesichert, ${n === 1 ? "eine Sicherung" : n + " Sicherungen"} insgesamt`; }
         if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
         if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele", "agenten"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
         if (kind === "jobsuche") return helpers.agents.begin(text);
+        if (kind === "playlist") return tunes.again(/vorn|anfang/i.test(text));
         if (kind === "musik_aus") { player.stop(); return "Musik beendet"; }
         const worn = /\blooks?[\s:„"]+(.+)/i.exec(text), wear1 = worn && Object.keys(LOOKS).find((k) => worn[1].toLowerCase().startsWith(k) || worn[1].toLowerCase().startsWith(LOOKS[k].name.toLowerCase())); if (wear1) { await putOn(wear1); return `Look „${LOOKS[wear1].name}“ angezogen`; } if (worn && /eigene|aus|zurück/i.test(worn[1])) { await putOn(""); return "Wieder deine eigene Einstellung"; }
         // „Zeichenstil Feine Linien“ herausnehmen, sonst gälte „Linien“ auch als Hintergrund
@@ -213,7 +223,7 @@ helpers.recalls = new Recalls(helpers, {
     get: () => result(helpers.agents.repo, "rueckrufe.json"), load: loadRecalls, keep: saveRecalls, ago: (t) => ago(t),
     cfg: () => ({ land: "", weg: [], gesagt: [], ...local.rueckruf }), set: (x) => setLocal({ rueckruf: { ...local.rueckruf, ...x } })
 });
-soul.world = () => [...world.lines(), ...lines(state.data, helpCfg()), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
+soul.world = () => [...world.lines(), ...lied.lines(), ...lines(state.data, helpCfg()), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
 mind.sky = () => (world.now ? { text: sky(world.now.code).text, grad: world.now.grad } : null); mind.open = () => look().seele; mind.lookup = (q, key) => lookup(q, key);
 mind.motifs = async () => { const lib = await pictures.load(), not = look().motive.ohne; return Object.keys(lib.MOTIFS).filter((k) => !not.includes(k)).map((k) => [k, NAMES.symbole(k)]); };
 mind.picture = () => (inner.stage.on ? inner.stage.drawn || "" : ""); mind.near = () => { const s = inner.stage, t = player.info; return { ...(s.on && s.drawn && s.form.stile ? { stile: s.form.stile } : {}), ...(s.on && s.art && s.art !== "leer" ? { muster: s.art } : {}), ...(t && t.playing ? { musik: t.wer && t.wer !== "Radio" ? t.wer : t.titel } : {}) }; };
@@ -271,7 +281,7 @@ async function converse() {
     if (voice.state) { if (voice.stop) voice.stop(); return; }
     if (chat.busy) return;
     if (!local.apiKey) { show("settings"); throw fail("Zum Sprechen braucht es den Gemini-Schlüssel, denn Gemini schreibt deine Worte auf."); }
-    voice.unlock(); player.unlock(); player.primeEnd(); player.hush(true); spokenTurn = true; { const x = bezug.now(); if (!bezug.held || (current() !== "chat" && x && x.text)) bezug.hold(x); }
+    voice.unlock(); player.unlock(); player.primeEnd(); lied.hold(); player.hush(true); spokenTurn = true; { const x = bezug.now(); if (!bezug.held || (current() !== "chat" && x && x.text)) bezug.hold(x); }
     try { await turns(); } finally { spokenTurn = false; player.hush(false); }
 }
 async function turns() {
@@ -562,7 +572,7 @@ if (window.visualViewport) {
         typed(open); if (open) { $("send").scrollIntoView({ block: "end" }); bottom(); }
     });
 }
-$("text").oninput = () => { if (!bezug.held) bezug.hold(); const l = $("log"), end = l.scrollHeight - l.scrollTop - l.clientHeight < 40; grow(); if (end) bottom(); };
+$("text").oninput = () => { if (!bezug.held) bezug.hold(); lied.hold(); const l = $("log"), end = l.scrollHeight - l.scrollTop - l.clientHeight < 40; grow(); if (end) bottom(); };
 // Am Computer sendet Enter, am Handy macht es eine neue Zeile
 $("text").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); $("send").requestSubmit(); } };
 $("addMemory").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { if (!soul.remember($("newMemory").value)) throw fail("Das geht so nicht. Vielleicht ist es schon bekannt, zu kurz oder enthält etwas Geheimes wie ein Passwort."); $("newMemory").value = ""; await save(); memories(); }); };
@@ -817,7 +827,7 @@ $("file").onchange = (e) => {
 };
 $("clear").onclick = (e) => { if (confirm("Den ganzen Gesprächsverlauf löschen? Das Gedächtnis bleibt.")) run(e.target, async () => { await chat.clear(); paint(); toast("Gespräch gelöscht"); }); };
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => show(b.dataset.view);
-document.addEventListener("visibilitychange", () => { if (document.hidden) { eye.close(); helpers.halt(); helpers.draw(true); player.away(); if (voice.stop) voice.stop(true); return; } player.back(); beats.once(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); if ($("access").open) return; arrive(); mind.rest(20000); await urge.greet(); }); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { eye.close(); helpers.halt(); helpers.draw(true); lied.tick(); lied.write(); player.away(); if (voice.stop) voice.stop(true); return; } player.back(); beats.once(); run(null, async () => { state.data = merge(state.data, await loadData()); redraw(); inner.awake(); if (!chat.busy) await autoSync(); refresh(); if ($("access").open) return; arrive(); mind.rest(20000); await urge.greet(); }); });
 addEventListener("online", autoSync);
 
 (async function start() {

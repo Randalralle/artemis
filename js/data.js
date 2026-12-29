@@ -63,7 +63,7 @@ export function normalize(raw) {
 }
 
 // ---- Innenleben: Gedanken, Träume, Gelerntes, Meinungen, Vorhaben
-const CAP = { gedanken: 200, traeume: 100, gelernt: 1200, meinungen: 40, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, vorrat: 200, belege: 200, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10, agenten: 20, eigene: 300, bausteine: 120, lehren: 60, ideen: 12, noten: 500 };
+const CAP = { gedanken: 200, traeume: 100, gelernt: 1200, meinungen: 40, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, vorrat: 200, belege: 200, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10, agenten: 20, eigene: 300, bausteine: 120, lehren: 60, ideen: 12, noten: 500, lieder: 60, gehoert: 800 };
 const num = (x, max) => { const n = Number(x); return Number.isFinite(n) ? Math.max(-max, Math.min(max, Math.round(n * 100) / 100)) : 0; }, day = (x) => (typeof x === "string" && /^20\d\d-\d\d-\d\d$/.test(x) && Number.isFinite(Date.parse(x)) ? x : ""), web = (x) => (typeof x === "string" && /^https:\/\/[^\s]{4,900}$/.test(x) ? x : ""), long = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
 export const JOBSTAND = ["gemerkt", "beworben", "gespräch", "zusage", "absage"], AGENTS = ["job", "angebot", "event", "frei"], AREAS = ["alltag", "freizeit", "job", "gesund", "seele"];
 export const DREAMS = ["neutral", "verrueckt", "ernst", "realistisch", "assoziativ", "seele"], TOPICS = ["Wetter", "Nachrichten", "Musik", "Anderes"], TASTES = ["symbole", "stile", "muster", "musik"];
@@ -81,7 +81,10 @@ const INNER = {
     zeichen: (o, e) => { e.text = clean(o.text, 160); sign(o, e); e.zahl = count(o.zahl, 1, 99999); },
     ichzeichen: (o, e) => { e.text = clean(o.text, 200); sign(o, e); },
     // Eigenes Leben
-    momente: (o, e) => { e.text = clean(o.text, 320); e.titel = clean(o.titel, 60) || "Ohne Titel"; e.anlass = clean(o.anlass, 260); e.war = time(o.war || o.at); sign(o, e); e.zurueck = count(o.zurueck, 0, 9999); if (o.zuletzt) e.zuletzt = time(o.zuletzt); },
+    momente: (o, e) => { e.text = clean(o.text, 320); e.titel = clean(o.titel, 60) || "Ohne Titel"; e.anlass = clean(o.anlass, 260); e.war = time(o.war || o.at); sign(o, e); e.zurueck = count(o.zurueck, 0, 9999); if (o.zuletzt) e.zuletzt = time(o.zuletzt); const l = obj(o.lied); if (clean(l.key, 160)) e.lied = { key: clean(l.key, 160), titel: clean(l.titel, 120), wer: clean(l.wer, 80) }; },
+    // Musik, über die ihr gesprochen habt, und das Musiktagebuch
+    lieder: (o, e) => { e.text = clean(o.text, 240); e.titel = clean(o.titel, 120) || "Ohne Titel"; e.wer = clean(o.wer, 80); if (typeof o.mag === "boolean") e.mag = o.mag; },
+    gehoert: (o, e) => { e.text = clean(o.text, 120); e.wer = clean(o.wer, 80); e.sek = count(o.sek, 1, 21600); if (o.radio === true) e.radio = true; if (["sanft", "mittel", "treibend"].includes(o.klang)) e.klang = o.klang; },
     fragen: (o, e) => { e.text = clean(o.text, 220); e.warum = clean(o.warum, 220); e.stand = ["offen", "geklaert", "losgelassen"].includes(o.stand) ? o.stand : "offen"; if (o.antwort) e.antwort = clean(o.antwort, 500); if (o.fertig) e.fertig = time(o.fertig); sign(o, e); e.spuren = (Array.isArray(o.spuren) ? o.spuren : []).filter((x) => x && clean(x.text, 260)).slice(-40).map((x) => ({ at: time(x.at), text: clean(x.text, 260), ...(x.von === "du" ? { von: "du" } : {}) })); if (clean(o.meinung, 500)) e.meinung = clean(o.meinung, 500); },
     vermutungen: (o, e) => { e.text = clean(o.text, 220); e.thema = TOPICS.includes(o.thema) ? o.thema : "Anderes"; e.sicher = count(o.sicher, 50, 95); e.bis = day(o.bis) || e.at.slice(0, 10); e.stand = ["offen", "richtig", "falsch", "unklar"].includes(o.stand) ? o.stand : "offen"; e.versuche = count(o.versuche, 0, 9); if (o.ergebnis) e.ergebnis = clean(o.ergebnis, 320); if (o.fertig) e.fertig = time(o.fertig); sign(o, e); },
     monate: (o, e) => { e.text = clean(o.text, 2400); e.monat = /^20\d\d-(0[1-9]|1[0-2])$/.test(o.monat) ? o.monat : e.at.slice(0, 7); e.kurz = clean(o.kurz, 700); e.wandel = clean(o.wandel, 260); if (o.teil === true) e.teil = true; sign(o, e); },
@@ -123,9 +126,9 @@ const INNER = {
 // Bringt einen neuen oder geänderten Eintrag gleich in seine geprüfte Form
 export const entry = (list, o) => { const e = { id: o.id, at: o.at }; if (o.neu) e.neu = o.neu; INNER[list](o, e); return e; };
 export const LISTS = ["erinnerungen", "gespraech", ...Object.keys(INNER)];
-export const STYLES = ["normal", "laune", "zufall", "verrueckt", "witzig", "philosophisch", "poetisch", "staunend", "mystisch", "frech", "wissenschaftlich", "traeumerisch", "seele"], SHAPES = ["selbst", "zufall", "wechsel", "baum", "sternbild", "blume", "galaxie", "kristall", "ringe"];
+export const STYLES = ["normal", "laune", "zufall", "verrueckt", "witzig", "philosophisch", "poetisch", "staunend", "mystisch", "frech", "wissenschaftlich", "traeumerisch", "seele"], SHAPES = ["selbst", "zufall", "wechsel", "baum", "sternbild", "blume", "galaxie", "kristall", "ringe", "zellen", "dna"];
 // Was sich beim eigenen Leben einzeln abschalten lässt. zeigen: gemeinsame Momente auch im Seelenbild, steht anfangs auf aus.
-export const LIFE = ["zeichen", "neugier", "momente", "frage", "vermutung", "tagesform", "geschmack", "monat", "spruch"], FORMS_OF_DAY = ["wach", "verspielt", "nachdenklich", "still"];
+export const LIFE = ["zeichen", "neugier", "momente", "frage", "vermutung", "tagesform", "geschmack", "monat", "spruch", "klang", "hoeren", "lied", "liedzeigen"], FORMS_OF_DAY = ["wach", "verspielt", "nachdenklich", "still"];
 const clock = (x, or) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : or), yes = (x) => x !== false;
 // std: Stunden zwischen zwei eigenen Symbolen, 0 nur auf Wunsch, -1 nach Laune
 export const SKETCH = { std: [-1, 0, 1, 2, 3, 6, 12, 24, 72, 168], platz: [30, 50, 100, 200, 300], ruhe: [0, 10, 30, 60, 120], frei: [0, 7, 15, 35, 100], antwort: ["passend", "nie", "gern"], mut: ["ausgewogen", "schlicht", "wild", "laune"] };

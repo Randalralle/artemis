@@ -45,7 +45,7 @@ python3 -m http.server      # lokal ansehen
 
 1. Seele, Gedächtnis, Chat und Google Drive (fertig)
 2. Denken, Träume, Lernen und Seelenbild
-3. Sprache, Standort, Wetter, Kalender, Musik, Wege, Sehen, eigenes Handeln und bewegtes Seelenbild
+3. Sprache, Standort, Wetter, Kalender, Musik mit Tagebuch und „Unser Lied“, Wege, Sehen, eigenes Handeln und bewegtes Seelenbild
 4. Helfer für Alltag, Freizeit, Job, Gesundheit und Seele
 5. Umzug vom Spiegel
 

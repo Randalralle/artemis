@@ -52,7 +52,7 @@
   <section id="helpers" class="view" hidden></section>
 
   <section id="music" class="view" hidden>
-    <div id="musicDeck">
+    <div id="musicDeck"><div id="musicOurs" class="unser" role="status" hidden></div>
   <div id="musicDisc"><canvas id="musicBars" aria-hidden="true"></canvas><button id="musicRing" type="button" aria-label="Im Lied springen"><svg viewBox="0 0 248 248" aria-hidden="true"><circle cx="124" cy="124" r="120" fill="none" stroke="#26262b" stroke-width="3"/><circle id="musicArc" cx="124" cy="124" r="120" fill="none" class="arc" stroke-width="3" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 124 124)"/></svg><span id="musicTime">0:00</span><small id="musicTotal"></small></button></div>
     <h2 id="musicTitle"></h2><div id="musicBy"><p id="musicWho" class="hint center"></p><p id="musicLine" class="hint center" aria-hidden="true"></p></div>
     <div id="musicKeys"></div>
@@ -63,6 +63,7 @@
     <div id="musicKind" class="tabs" role="group" aria-label="Wonach suchen?"><button type="button" value="lied">Lieder</button><button type="button" value="liste">Playlists</button><button type="button" value="radio">Radio</button><button type="button" value="frei">Frei</button></div>
     <p class="hint" id="musicHint"></p>
     <div id="musicFoundBox" hidden><ul id="musicFound" class="songs"></ul></div>
+    <button id="musicLast" type="button" hidden></button>
     <div id="musicTabs" class="tabs" role="group" aria-label="Gemerkte Musik"></div>
     <ul id="musicList" class="songs"></ul>
   </section>
@@ -84,6 +85,7 @@
     <details><summary>Vorhaben</summary><div id="listGoals"></div></details>
     <details><summary>Große Frage</summary><p class="hint">Eine Frage, die es über Wochen begleitet. Gedanken hinterlassen Spuren, bis es eine Antwort findet oder sie loslässt.</p><div id="listQuestions"></div></details>
     <details><summary>Buch der Momente</summary><p class="hint">Was ihr gemeinsam erlebt habt und woran es sich noch lange erinnern möchte. Höchstens einer am Tag.</p><div id="listMoments"></div></details>
+    <details><summary>Eure Musik</summary><p class="hint">Frag beim Hören „Was meinst du zu diesem Lied?“ oder erzähl, was es dir bedeutet. Artemis hört Takt und Kraft der Musik, den Text kennt es nur bei Liedern, die es sicher kennt.</p><div id="listSongs"></div><h3>Musiktagebuch</h3><div id="songSum"></div><details><summary>Zuletzt eingetragen</summary><div id="listHeard"></div><button type="button" id="songsClear" hidden>Tagebuch leeren</button></details></details>
     <details><summary>Sprüche</summary><p class="hint">Sätze, die bleiben sollen. Sag im Gespräch „Merk dir den Spruch“ oder schreib hier selbst einen auf. Sie erscheinen ab und zu im Seelenbild.</p>
       <form id="sayForm"><label>Spruch<textarea name="text" rows="2" maxlength="260"></textarea></label><label>Von wem?<input name="von" maxlength="60" placeholder="leer: von dir" autocomplete="off"></label><div class="row"><button type="submit">Aufschreiben</button><button type="button" id="sayStop" hidden>Abbrechen</button></div></form><div id="listSayings"></div></details>
     <details><summary>Vermutungen</summary><p class="hint">Es legt sich fest und sieht später am Wetter, an Schlagzeilen und an deiner Musik nach, ob es richtig lag.</p><p class="hint" id="guessSum"></p><div id="listGuesses"></div></details>
@@ -377,6 +379,7 @@
 <div id="stage" role="dialog" aria-label="Seelenbild" tabindex="-1" hidden>
   <div id="stageBack" class="muster" aria-hidden="true"></div>
   <div id="stageIn"></div>
+  <div id="stageOurs" class="unser" hidden></div>
 </div>
 <div id="video"></div>
 <div id="toast" role="status"></div>

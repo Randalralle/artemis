@@ -15,7 +15,7 @@ test("Suche: freier Server, sonst Gemini mit Prüfung", async (t) => {
     const none = async () => { throw new Error("nicht fragen"); }, l = await songs(none, "French79"); assert.deepEqual(l.map((x) => x.titel), ["Hometown", "10 Stunden"]); assert.equal(l[0].wer, "French 79"); assert.equal((await songs(none, "French79 mix"))[0].titel, "10 Stunden"); assert.equal((await songs(none, "x", "liste"))[0].list, "PL1234567890ab");
     up = false; const g = await songs(async () => ({ text: "1. **Clair** | Debussy | https://youtu.be/CvFH_6DNRCY\n2. Erfunden | X | https://youtu.be/abcdefghijk" }), "D"); assert.deepEqual(g.map((x) => [x.titel, x.wer]), [["Clair", "Debussy"]]);
     await assert.rejects(songs(none, "D"), /nicht erreichbar/); await assert.rejects(songs(async () => ({ text: "Nichts." }), "D"), /nichts gefunden/);
-    assert.deepEqual(stored({ herz: "x", listen: [null, { titel: "a" }] }), { herz: [], listen: [{ titel: "a" }], zuletzt: [] });
+    assert.deepEqual(stored({ herz: "x", listen: [null, { titel: "a" }] }), { herz: [], listen: [{ titel: "a" }], zuletzt: [], letzte: [] });
 });
 test("Stimme: Regieangaben nur für Gemini, Reserve bei Limit", async (t) => {
     assert.equal(plain("[warmly] Hallo! [laughs softly] Na ja."), "Hallo! Na ja."); assert.equal(plain("Quelle [1]"), "Quelle [1]"); assert.ok(pieces("[sighs] Ach.").length);

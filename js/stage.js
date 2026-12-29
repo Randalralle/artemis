@@ -4,6 +4,7 @@ import { clean } from "./data.js";
 import { CLOCKS, clockSvg, tick } from "./clocks.js";
 import { growWorld } from "./grow.js";
 import { likes, own, sayingBy, scenes } from "./life.js";
+import { hues, lean } from "./lied.js";
 import { PATTERNS, TONES, fitting, mixed, pattern } from "./patterns.js";
 import { Pulse, pulseCfg } from "./pulse.js";
 import { STILE } from "./styles.js";
@@ -63,8 +64,8 @@ export class Stage {
     // Jedes Muster kommt einmal dran, bevor sich eines wiederholt. Ab und zu drängelt sich ein Liebling vor.
     turnOf(list) { const l = list.filter((x) => x !== this.art), love = l.filter((x) => this.likes("muster").includes(x)); if (love.length && Math.random() < 0.35) return any(love); let rest = l.filter((x) => !this.used.includes(x)); if (!rest.length) { this.used = []; rest = l; } const x = any(rest.length ? rest : list); this.used.push(x); return x; }
     backdrop(c, kind, want) {
-        const x = this.pictures.lib ? this.pictures.occasion : {}, list = c.muster.length ? c.muster : fitting(x, this.low()), art = want || (kind === "musik" ? "leer" : "") || (kind === "uhr" && c.uhrMuster) || this.turnOf([...new Set(list)]), box = this.$("stageBack");
-        if (kind !== "musik") this.art = art; box.dataset.art = art; box.replaceChildren(...(c.farben === "aus" ? [] : pattern(art, Math.random() * 2e9, mixed(TONES).slice(0, 3))));
+        const tone = this.tone ? this.tone() : "", x = this.pictures.lib ? this.pictures.occasion : {}, list = c.muster.length ? c.muster : fitting(x, this.low()), art = want || (kind === "musik" ? "leer" : "") || (kind === "uhr" && c.uhrMuster) || this.turnOf(lean(tone, [...new Set(list)])), box = this.$("stageBack");
+        if (kind !== "musik") this.art = art; box.dataset.art = art; box.replaceChildren(...(c.farben === "aus" ? [] : pattern(art, Math.random() * 2e9, hues(tone) || mixed(TONES).slice(0, 3))));
     }
     // want: "uhr", "zeichen", "wachsen", "gedanke", "musik", "spruch", "leben", "ich" oder leer. what: { muster, stil, uhr } zeigt etwas Bestimmtes.
     show(want = "", first = false, what = {}) {

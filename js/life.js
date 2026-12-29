@@ -1,7 +1,8 @@
 // Das eigene Leben: Tagesform, gemeinsame Momente, eine große Frage, Vermutungen, Geschmack, Zeichensprache, Sprüche und der Blick zurück.
+import { habits } from "./lied.js";
 // Alles läuft in den Gedanken mit, die Artemis ohnehin hat. Nur der Monatsrückblick braucht eine eigene Anfrage.
 import { clean, FORMS_OF_DAY, id, remove, TASTES, TOPICS } from "./data.js";
-const DAY = 86400000, S = { type: "STRING" }, YES = { type: "BOOLEAN" }, NUM = { type: "INTEGER" }, one = (...x) => ({ type: "STRING", enum: x });
+const NULL_DAY = "2026-01-01T12:00:00Z", DAY = 86400000, S = { type: "STRING" }, YES = { type: "BOOLEAN" }, NUM = { type: "INTEGER" }, one = (...x) => ({ type: "STRING", enum: x });
 const fail = (t) => Object.assign(new Error(t), { friendly: true }), iso = () => new Date().toISOString(), since = (t) => Date.now() - Date.parse(t), any = (l) => l[Math.floor(Math.random() * l.length)], keys = (o) => Object.keys(o);
 export const dayOf = (t) => new Date(t).toLocaleDateString("sv-SE");
 export const days = (t) => Math.max(0, Math.round((Date.parse(dayOf(Date.now())) - Date.parse(dayOf(t))) / DAY)) || 0;
@@ -48,9 +49,9 @@ export function logWeather(d, now) {
 
 // ---- Momente: nur echte Anlässe, jeder wird genau einmal angeboten, höchstens einer am Tag
 export function occasions(d) {
-    if (!d.denken.momente || d.momente.some((m) => since(m.at) < 20 * 3600000)) return [];
+    if (!d.denken.momente || d.momente.some((m) => !m.lied && since(m.at) < 20 * 3600000)) return [];
     const from = Math.max(Date.parse(d.angebot), Date.now() - 3 * DAY), fresh = (x) => Date.parse(x.at) > from, out = [];
-    d.gespraech.forEach((m, i) => { const a = d.gespraech[i + 1]; if (m.who === "du" && fresh(m) && (m.text.length >= 15 || m.bild)) out.push({ at: m.at, art: m.foto ? "Foto" : "Gespräch", text: `${m.zu ? `(Zu dem, was von dir zu sehen war: „${clean(m.zu, 160)}“) ` : ""}Dein Mensch schrieb ${`„${clean(m.text, 200)}“`}${m.bild ? ` und zeigte dir ein Bild: ${clean(m.bild, 200)}` : ""}${a && a.who === "es" ? `, du hast geantwortet „${clean(a.text, 160)}“` : ""}` }); });
+    d.gespraech.forEach((m, i) => { const a = d.gespraech[i + 1]; if (m.who === "du" && fresh(m) && !d.momente.some((y) => y.lied && y.war === m.at) && (m.text.length >= 15 || m.bild)) out.push({ at: m.at, art: m.foto ? "Foto" : "Gespräch", text: `${m.zu ? `(Zu dem, was von dir zu sehen war: „${clean(m.zu, 160)}“) ` : ""}Dein Mensch schrieb ${`„${clean(m.text, 200)}“`}${m.bild ? ` und zeigte dir ein Bild: ${clean(m.bild, 200)}` : ""}${a && a.who === "es" ? `, du hast geantwortet „${clean(a.text, 160)}“` : ""}` }); });
     d.gedanken.filter((g) => g.zu && fresh(g)).slice(-2).forEach((g) => out.push({ at: g.at, art: "Anstoß", text: `Dein Mensch gab dir einen Gedanken mit: „${clean(g.zu, 200)}“. Du dachtest: ${clean(g.text, 200)}` }));
     return out.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-7).map((x, i) => ({ ...x, ref: "M" + (i + 1) }));
 }
@@ -189,6 +190,7 @@ export function scenes(d, gone) {
     if (c.neugier) { const o = d.neugier.filter((y) => !y.antwort && y.text.includes("?")).sort((a, b) => gone("q-" + b.id) - gone("q-" + a.id))[0], n = out.length; if (o) add("ichfrage", 2, "Ich frage mich", o.text, "", { art: "offen", id: o.id }); if (out.length > n) out[n].auch = "q-" + o.id; }
     if (c.vermutung) { const g = d.vermutungen.filter((y) => ["richtig", "falsch"].includes(y.stand) && since(y.fertig) < 30 * 3600000).at(-1), o = d.vermutungen.filter((y) => y.stand === "offen").at(-1); if (g) add("v-" + g.id, 5, g.stand === "richtig" ? "Ich lag richtig" : "Ich lag falsch", g.ergebnis || g.text, g.bild); else if (o) add("vermutung", 6, "Ich vermute", `${o.text} Nach dem ${nice(noon(o.bis))} sehe ich nach.`, o.bild); }
     if (c.momente && c.zeigen) { const m = d.momente.filter((y) => days(y.war) >= 1).sort((a, b) => gone("m-" + b.id) - gone("m-" + a.id))[0], n = out.length; if (m) add("moment", 4, "Weißt du noch?", `${ago(m.war).replace(/^./, (x) => x.toUpperCase())}: ${m.text}`, m.bild, { art: "moment", id: m.id, privat: true }); if (out.length > n) out[n].auch = "m-" + m.id; }
+    if (c.hoeren) { const l = habits(d).saetze; if (l.length) add("hoeren", 10, "Unsere Musik", l[days(NULL_DAY) % l.length], ""); }
     return out;
 }
 
@@ -214,6 +216,7 @@ export function material(d, month, name = (art, n) => n) {
     part("GROSSE FRAGEN:", d.fragen.filter((x) => x.stand === "offen" || im(x.at) || im(x.fertig)).map((x) => `${x.text}${x.antwort ? ` (${x.stand === "geklaert" ? "beantwortet" : "losgelassen"}: ${clean(x.antwort, 260)})` : ""} Spuren: ${x.spuren.filter((y) => im(y.at)).slice(-6).map((y) => clean(y.text, 140)).join(" | ") || "keine in diesem Monat"}`));
     part("VERMUTUNGEN, geprüft:", d.vermutungen.filter((x) => x.stand !== "offen" && im(x.fertig)).map((x) => `${x.stand}: ${x.text} ${clean(x.ergebnis, 160)}`)); part("VORHABEN:", d.vorhaben.filter((x) => im(x.neu || x.at)).map((x) => `${x.stand}: ${x.text}`));
     part("GESCHMACK:", d.geschmack.filter((x) => im(x.seit) || im(x.satt)).map((x) => `${name(x.art, x.text)}: ${im(x.satt) ? "sattgesehen" : "neu lieb gewonnen"}`)); part("TRÄUME:", d.traeume.filter((x) => im(x.at)).slice(-12).map((x) => `„${x.titel}“`));
+    { const h = d.gehoert.filter((x) => im(x.at) && !x.radio && x.wer), z = {}; for (const x of h) z[x.wer] = (z[x.wer] || 0) + 1; part("MUSIK, die hier oft lief:", Object.entries(z).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, n]) => `${k}, ${n}-mal`)); part("MUSIK, über die ihr gesprochen habt:", d.lieder.filter((x) => im(x.neu || x.at)).slice(-6).map((x) => `${x.titel}${x.wer ? `, ${x.wer}` : ""}: ${x.text}`)); }
     part("GEMEINSAME MOMENTE MIT DEINEM MENSCHEN (privat):", m.slice(-12).map((x) => `${nice(x.war)}: ${x.titel}. ${clean(x.text, 220)}`)); return { L, n: g.length + m.length };
 }
 export const reviewDue = (d) => { const m = monthBefore(monthOf()); return d.denken.monat && !d.monate.some((r) => r.monat === m && !r.teil) && material(d, m).n >= 5 ? m : ""; };

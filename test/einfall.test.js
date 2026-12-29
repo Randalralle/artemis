@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Bremse, Einfall, pickPlay, PLAYS } from "../js/einfall.js";
 import { eyeCfg, shaped } from "../js/auge.js";
 globalThis.document ||= { createElement: () => ({}) };
-const thing = () => { const k = new Set(); return { kids: 0, style: {}, dataset: {}, set className(v) { k.clear(); if (v) k.add(v); }, get className() { return [...k].join(" "); }, classList: { add: (x) => k.add(x), toggle: (x, on) => (on ? k.add(x) : k.delete(x)) }, replaceChildren(...l) { this.kids = l.length; } }; };
+const thing = () => { const k = new Set(); return { kids: 0, style: {}, dataset: {}, set className(v) { k.clear(); if (v) k.add(v); }, get className() { return [...k].join(" "); }, classList: { add: (x) => k.add(x), toggle: (x, on) => (on ? k.add(x) : k.delete(x)) }, replaceChildren(...l) { this.kids = l.length; }, querySelectorAll: () => [], querySelector: () => ({}) }; };
 test("Jeder Einfall läuft zu Ende, bleibt im Rahmen und räumt auf", () => {
     const W = 390, B = 700, R = 90;
     for (const art of Object.keys(PLAYS)) for (const side of [-1, 1]) for (const [x, y] of [[195, 160], [195, 600]]) for (const moves of [true, false]) {

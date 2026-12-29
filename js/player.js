@@ -8,7 +8,7 @@ export const same = (a, b) => Boolean(a && b) && a.art === b.art && (a.list || a
 export class Player {
     // tools: { $, el, toast, cfg() gemerkte Musik, keep(teil), help(lied) wenn nichts spielt }
     constructor(tools) {
-        Object.assign(this, tools, { queue: [], pos: 0, playing: false, mix: false, open: false, skipped: 0, halted: 0, time: 0, length: 0 });
+        Object.assign(this, tools, { queue: [], pos: 0, playing: false, mix: false, open: false, loading: false, run: "", skipped: 0, halted: 0, time: 0, length: 0 });
         const { $ } = this;
         this.audio = new Audio(); this.audio.preload = "none";
         this.audio.onplaying = () => this.set(true); this.audio.onpause = () => this.set(false);
@@ -39,8 +39,10 @@ export class Player {
             const i = m.info && typeof m.info === "object" ? m.info : {}, s = m.event === "onStateChange" ? m.info : i.playerState, d = i.videoData;
             if (Number.isFinite(i.duration)) this.length = i.duration;
             if (Number.isFinite(i.currentTime)) { this.time = i.currentTime; this.progress(); }
+            // Die Stelle in der Playlist, zum späteren Weiterhören
+            if (this.now && this.now.art === "liste" && Number.isInteger(i.playlistIndex) && i.playlistIndex >= 0) this.now.stelle = i.playlistIndex;
             // Die richtigen Namen kennt nur YouTube selbst
-            if (d && d.title && this.now && (this.now.art === "liste" || d.video_id === this.now.id)) { const wer = String(d.author || "").replace(/ - Topic$/, ""); if (this.shown !== d.title + wer) { this.shown = d.title + wer; this.now.echt = { id: d.video_id, titel: d.title.slice(0, 100), wer: wer.slice(0, 80) }; if (this.now.art === "lied") Object.assign(this.now, this.now.echt); this.meta(); this.draw(); } }
+            if (d && d.title && this.now && (this.now.art === "liste" || d.video_id === this.now.id)) { const wer = String(d.author || "").replace(/ - Topic$/, ""); if (this.shown !== d.title + wer) { this.shown = d.title + wer; this.now.echt = { id: d.video_id, titel: d.title.slice(0, 100), wer: wer.slice(0, 80) }; if (this.now.art === "lied") Object.assign(this.now, this.now.echt); this.meta(); if (this.playing) this.keepList(); this.draw(); } }
             if (s === 1) this.set(true); if (s === 2) { const soon = this.playing && !this.hushed && !document.hidden && Date.now() - this.since < 1200 && !this.asked; if (this.playing) this.halted = Date.now(); this.set(false); if (soon) this.waiting(true); }
             if (s === 0 && this.now && this.now.art === "lied" && this.ended !== this.now.id) { this.ended = this.now.id; this.step(1, true); }
         });
@@ -51,20 +53,31 @@ export class Player {
     // Radio und freie Musik sind reiner Ton. Nur der läuft auf dem iPhone auch minimiert weiter.
     get sound() { return Boolean(this.now) && (this.now.art === "radio" || this.now.art === "frei"); }
     seek(s) { if (this.sound) this.audio.currentTime = s; else this.send("seekTo", [s, true]); }
+    // Woran ein Lied zu erkennen ist, auch in einer Playlist von YouTube. Dort steht es erst fest, wenn der Player es nennt.
+    get song() {
+        const n = this.now, t = this.title; if (!n || (n.art === "liste" && !n.echt)) return null;
+        return { key: n.url || (n.art === "liste" ? n.echt.id : n.id), titel: t.titel, wer: n.art === "radio" ? "" : t.wer || "", radio: n.art === "radio", playing: this.playing, sicher: Boolean(n.url || this.shown) };
+    }
     get title() { const n = this.now; return n ? n.echt || n : null; }
     set(on) {
         if (!this.now) return;
         // Beginnt ein Lied, während noch gesprochen wird, wartet es
         if (on && this.hushed) { this.paused = true; this.toggle(false); return; }
-        if (on) { this.waiting(false); this.skipped = 0; this.now.gut = true; this.remember(); }
+        if (on) { this.waiting(false); this.loading = false; this.skipped = 0; this.now.gut = true; this.remember(); this.keepList(); }
         if (this.playing === on) return;
         if (on) this.since = Date.now();
-        this.playing = on; this.draw();
+        this.playing = on; this.draw(); this.progress();
     }
     // Zuletzt gehört: nur, was wirklich lief
     remember() {
         const n = this.now, t = this.title, x = this.sound ? { art: n.art, titel: n.titel, wer: n.wer, url: n.url } : n.art === "liste" ? { art: "liste", titel: n.titel, wer: n.wer, list: n.list, ...(n.id ? { id: n.id } : {}) } : { art: "lied", id: n.id, titel: t.titel, wer: t.wer };
         const old = this.cfg().zuletzt; if (JSON.stringify(old[0]) !== JSON.stringify(x)) this.keep({ zuletzt: [x, ...old.filter((o) => !same(o, x))].slice(0, 30) });
+    }
+    // Die beiden letzten Playlists bleiben gemerkt, mit Reihenfolge und Stelle
+    keepList() {
+        const n = this.now, t = this.title, yt = n.art === "liste", q = this.queue; if (!this.name || (yt ? n.titel === "Ähnliches" : q.length < 2 || !["lied", "frei"].includes(n.art))) return;
+        const x = { run: this.run, titel: this.name, bei: t.titel, pos: this.pos, mix: this.mix, items: q.filter((y) => yt ? y === n : y.art === n.art).map((y) => (yt ? { art: "liste", list: y.list, titel: y.titel, wer: y.wer, id: (y.echt || y).id, ab: y.stelle || y.ab || 0 } : y.art === "frei" ? { art: "frei", titel: y.titel, wer: y.wer, url: y.url } : { art: "lied", id: y.id, titel: y.titel, wer: y.wer })) };
+        if (yt) x.pos = 0; const old = this.cfg().letzte, is = (o) => o.run === x.run || (yt && o.items[0].list === n.list); if (JSON.stringify(old[0]) !== JSON.stringify(x)) this.keep({ letzte: [x, ...old.filter((o) => !is(o))].slice(0, 2) });
     }
     heart() {
         const n = this.now; if (!n) return;
@@ -73,11 +86,14 @@ export class Player {
     }
     meta() { const t = this.title; if (navigator.mediaSession && window.MediaMetadata && t) navigator.mediaSession.metadata = new MediaMetadata({ title: t.titel, artist: t.wer }); }
 
-    start(list, at = 0) { this.queue = list.slice(0, 200).map((x) => ({ ...x })); this.pos = at; this.skipped = 0; this.load(); this.started(); }
+    // name: wie die Liste heißt, wenn sie als Playlist zählt. run: dieselbe Playlist wie vorhin.
+    start(list, at = 0, name = "", run = "") { this.queue = list.slice(0, 200).map((x) => ({ ...x })); this.pos = at; this.skipped = 0; this.name = name || (list[0] && list[0].art === "liste" ? list[0].titel : ""); this.run = run || Math.random().toString(36).slice(2); this.load(); this.started(); return this.run; }
+    // Hängt hinter das laufende Lied, was danach kommen soll
+    follow(run, list, name) { if (this.run !== run || !this.now || !list.length) return; this.queue = [...this.queue.slice(0, this.pos + 1), ...list.map((x) => ({ ...x }))].slice(0, 200); this.name = name; if (this.playing) this.keepList(); this.draw(); }
     load() {
         const n = this.now;
-        this.audio.pause(); this.playing = false; this.ended = this.shown = ""; this.time = this.length = 0; this.waiting(false); this.due = null; this.asked = false;
-        if (this.sound) { this.cued = ""; this.send("stopVideo"); this.audio.src = n.url; this.audio.play().catch(() => this.draw()); }
+        this.audio.pause(); this.playing = false; this.ended = this.shown = ""; this.time = this.length = 0; this.waiting(false); this.due = null; this.asked = false; this.loading = true;
+        if (this.sound) { this.cued = ""; this.send("stopVideo"); this.audio.src = n.url; this.audio.play().catch(() => { this.loading = false; this.draw(); }); }
         else {
             this.audio.removeAttribute("src");
             // Derselbe Rahmen bleibt stehen, dann darf das iPhone das nächste Lied von selbst starten
@@ -94,7 +110,7 @@ export class Player {
     }
     embed(n, start) {
         const f = this.frame = document.createElement("iframe"), q = new URLSearchParams({ enablejsapi: "1", autoplay: start ? "1" : "0", playsinline: "1", rel: "0", origin: location.origin });
-        if (n.art === "liste") q.set("list", n.list);
+        if (n.art === "liste") { q.set("list", n.list); if (n.ab) q.set("index", n.ab); }
         this.heard = false; this.cued = !start && n.art === "lied" ? n.id : ""; f.title = "YouTube"; f.tabIndex = -1; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.referrerPolicy = "strict-origin-when-cross-origin"; f.src = `${YT}/embed/${n.id || "videoseries"}?${q}`;
         f.onload = () => { const hello = () => { if (this.frame !== f) return clearInterval(this.knock); f.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), YT); for (const x of ["onStateChange", "onError"]) this.send("addEventListener", [x]); }; clearInterval(this.knock); this.knock = setInterval(hello, 400); hello(); };
         this.$("video").replaceChildren(f);
@@ -104,7 +120,7 @@ export class Player {
         if (!n || !["lied", "liste"].includes(n.art) || this.now || !navigator.onLine) return;
         if (!this.frame) this.embed(n, false); else if (this.heard && n.art === "lied" && this.cued !== n.id) { this.cued = n.id; this.send("cueVideoById", [n.id]); }
     }
-    waiting(on) { clearTimeout(this.wait); document.body.classList.toggle("wartet", on); if (on) this.toast("Tippe auf Abspielen, dann geht es los."); }
+    waiting(on) { clearTimeout(this.wait); if (on) { this.loading = false; this.progress(); } document.body.classList.toggle("wartet", on); if (on) this.toast("Tippe auf Abspielen, dann geht es los."); }
     // Das iPhone erlaubt Ton erst, wenn der Player einmal beim Tippen lief: stumm anspielen und gleich wieder anhalten
     prime() {
         if (this.primed || !this.frame || !this.heard || !this.cued || this.now) return;
@@ -141,7 +157,7 @@ export class Player {
         else { this.queue.splice(this.pos, 1); if (this.queue.length) { this.pos %= this.queue.length; return this.load(); } }
         this.stop(); this.help(n);
     }
-    stop() { this.waiting(false); this.due = null; this.cued = ""; this.send("stopVideo"); this.audio.pause(); this.audio.removeAttribute("src"); this.queue = []; this.pos = 0; this.open = false; this.paused = false; this.playing = false; this.time = this.length = 0; this.video(false); this.draw(); this.progress(); }
+    stop() { this.waiting(false); this.due = null; this.cued = ""; this.send("stopVideo"); this.audio.pause(); this.audio.removeAttribute("src"); this.queue = []; this.pos = 0; this.open = false; this.loading = false; this.paused = false; this.playing = false; this.time = this.length = 0; this.video(false); this.draw(); this.progress(); }
     // Minimiert hält das iPhone den YouTube-Player an, auch Anstoßen hilft dort nicht. Beim Zurückkommen geht das Lied weiter.
     away() { this.ran = Boolean(this.now) && !this.sound && !this.asked && !this.hushed && (this.playing || Date.now() - this.halted < 1500); }
     back() { if (this.ran) setTimeout(() => { if (this.now && !this.playing && !this.asked) this.toggle(true); }, 300); this.ran = false; }
@@ -156,11 +172,11 @@ export class Player {
     // Für das Musikbild im Seelenbild
     get info() {
         const t = this.title, live = this.now && this.now.art === "radio"; if (!t) return null;
-        return { titel: t.titel, wer: t.wer || (live ? "Radio" : ""), playing: this.playing, zeit: live ? "Radio" : clock(this.time), laenge: !live && this.length ? "von " + clock(this.length) : "", teil: !live && this.length ? Math.min(100, (this.time / this.length) * 100) : 0 };
+        return { titel: t.titel, wer: t.wer || (live ? "Radio" : ""), playing: this.playing, zeit: live ? "live" : clock(this.time), laenge: this.loading ? "Wird geladen …" : !live && this.length ? "von " + clock(this.length) : "", teil: !live && this.length ? Math.min(100, (this.time / this.length) * 100) : 0 };
     }
     progress() {
         const live = this.now && this.now.art === "radio", p = !live && this.length ? Math.min(100, (this.time / this.length) * 100) : 0;
-        this.$("musicArc").setAttribute("stroke-dasharray", `${p.toFixed(2)} 100`); this.$("musicTime").textContent = live ? "Radio" : clock(this.time); this.$("musicLine").textContent = live ? "Radio" : clock(this.time) + (this.length ? "  von " + clock(this.length) : ""); this.$("musicTotal").textContent = !live && this.length ? "von " + clock(this.length) : "";
+        this.$("musicArc").setAttribute("stroke-dasharray", `${p.toFixed(2)} 100`); this.$("musicTime").textContent = live ? "live" : clock(this.time); this.$("musicLine").textContent = this.now && this.loading ? "Wird geladen …" : live ? "live" : clock(this.time) + (this.length ? "  von " + clock(this.length) : ""); this.$("musicTotal").textContent = this.now && this.loading ? "Wird geladen …" : !live && this.length ? "von " + clock(this.length) : "";
     }
     draw() {
         const { $, el } = this, n = this.now, t = this.title, fav = n && this.cfg().herz.some((o) => (this.sound ? o.url === n.url : o.id && o.id === t.id));

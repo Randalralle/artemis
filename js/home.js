@@ -163,8 +163,8 @@ export class Home {
         const { $ } = this, all = this.cfg().zeigen.gedanken ? this.lines() : [], held = this.bezug.held, listen = this.voice.state === "hört zu" && !this.reply && held && held.text;
         if (this.reply && this.reply.until < Date.now() && !this.voice.state) this.reply = null;
         const x = this.reply || listen || !all.length ? null : all[this.spot % all.length], b = $("homeThought"), now = b.firstChild.textContent, t = this.reply ? this.reply.text : listen ? (now.endsWith(listen) ? now : listen) : x ? (x.vor || "") + x.text : "";
-        if (!listen) this.bezug.show("start", this.on ? x : null);
-        b.hidden = !t; b.classList.toggle("antwort", Boolean(this.reply));
+        if (!listen) this.bezug.show("start", this.on && !$("home").classList.contains("musik") ? x : null);
+        b.hidden = !t; b.classList.toggle("antwort", Boolean(this.reply)); b.classList.toggle("hoert", Boolean(listen));
         if (b.firstChild.textContent === t) return;
         b.classList.add("weg"); clearTimeout(this.fade); this.fade = setTimeout(() => { b.firstChild.textContent = clean(t, 700); b.classList.remove("weg"); }, b.firstChild.textContent ? 600 : 0);
     }

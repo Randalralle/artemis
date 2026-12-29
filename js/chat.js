@@ -6,7 +6,7 @@ import { answerRule, answerTake } from "./skizzen.js";
 const CONTEXT = 24, CONTEXT_CHARS = 14000;
 const SCHEMA = { type: "OBJECT", properties: { antwort: { type: "STRING" }, merken: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, statt: { type: "STRING" } }, required: ["text"] } }, vergessen: { type: "ARRAY", items: { type: "STRING" } }, laune: { type: "INTEGER" }, laune_grund: { type: "STRING" } }, required: ["antwort"] };
 const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Drück Gefühl nur mit Worten und Satzzeichen aus, ohne Regieangaben oder Klammern. Nimm deutsche Wörter statt englischer, wo es geht.";
-const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin"], DO = ["musik", "radio", "musik_aus", "design", "zeigen", "liste", "helfer", "jobsuche", "zeichnen", "denken", "sichern"], ROUNDS = 4;
+const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin"], DO = ["musik", "radio", "playlist", "musik_aus", "design", "zeigen", "liste", "helfer", "jobsuche", "zeichnen", "denken", "sichern"], ROUNDS = 4;
 const withDeeds = (may, base) => ({ ...base, properties: { ...base.properties, aktion: { type: "STRING", enum: ["keine", ...may] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" }, aktion_zeit: { type: "STRING" }, weiter: { type: "BOOLEAN" } } });
 const SKILL = {
     suche: "im Internet nachsehen. aktion_text = Suchfrage. Für alles Aktuelle oder was du nicht sicher weißt. Ohne persönliche Angaben über Menschen.",
@@ -14,7 +14,7 @@ const SKILL = {
     verbindung: "der schnellste Weg irgendwohin, mit Bahn, Auto, Rad und zu Fuß. aktion_text = Start oder „hier“, aktion_ziel = Ziel, so genau wie genannt. Nur wenn eine Zeit gewünscht ist: aktion_zeit = „ab 2026-01-31T08:00“ oder „an 2026-01-31T08:00“ für die Ankunft.",
     sehen: "durch die Kamera dieses Handys schauen, wenn du etwas ansehen sollst und noch kein Bild dabei ist. aktion_text = „vorne“ für den Menschen selbst, sonst leer.",
     termin: "einen Termin in den Google-Kalender eintragen, nur wenn dein Mensch es möchte, je Antwort einen. aktion_text = Titel. aktion_zeit = „2026-01-31T14:00 bis 2026-01-31T15:00“, ohne genanntes Ende nur der Beginn, ganztägig nur „2026-01-31“; bei Wiederholung dahinter „, wöchentlich“ (oder täglich, monatlich, jährlich). aktion_ziel = Ort, wenn genannt. Rechne „morgen“ oder „nächsten Freitag“ selbst um. Fehlt der Tag oder bei einer Verabredung die Uhrzeit, frag erst nach. Aufgaben ohne feste Zeit gehören zu liste.",
-    musik: "Lieder abspielen. aktion_text = Interpret, Titel oder Richtung. Auch wenn jemand etwas Musik möchte oder es zu still ist.", radio: "Radiosender abspielen. aktion_text = Sender oder Richtung.", musik_aus: "Musik beenden.",
+    musik: "Lieder abspielen. aktion_text = Interpret, Titel oder Richtung. Auch wenn jemand etwas Musik möchte oder es zu still ist.", radio: "Radiosender abspielen. aktion_text = Sender oder Richtung.", playlist: "Die zuletzt gehörte Playlist weiterhören. aktion_text = „vorn“, wenn sie von vorne beginnen soll, sonst leer.", musik_aus: "Musik beenden.",
     zeigen: "auf der Startseite etwas einblenden. aktion_text = wetter, termine, laune, nachrichten, abfahrten, uhr (alles andere ausblenden) oder „symbol NAME“ für ein großes gezeichnetes Bild, etwa symbol Eule, Mandala, Yggdrasil, Rakete, Katze, Leuchtturm, Lotusblüte, Galaxie.",
     liste: "für deinen Menschen etwas eintragen, nur wenn er es möchte. aktion_text = „einkauf: 2 Brot, 1 l Milch“, „aufgabe: Zahnarzt anrufen | 2026-01-31“ (Datum nur, wenn genannt), „vorrat: 6 Eier“, „erledigt: Zahnarzt anrufen“ oder „wert: Gewicht 81,5“ (auch Schlaf, Schritte, Puls, Training, Wasser). Mehreres vom selben in einem.",
     helfer: "die Seite eines Helfers öffnen. aktion_text = alltag (Aufgaben, Einkauf, Kochen, Kassenzettel), freizeit (Ausflüge mit Kosten), job (Stellen, Bewerbung, Lebenslauf), gesund (Werte, Training, Essen), seele (Tagebuch, Atmen, Meditation) oder agenten (suchen regelmäßig von selbst nach Jobs, Angeboten, Ausflügen).",
@@ -38,7 +38,7 @@ export async function transcribe(ask, audio) {
 
 export class Chat {
     // ask(system, contents, schema, ctx) fragt die gewählte KI und trägt sie in ctx.ki ein, save() sichert state.data auf dem Gerät
-    constructor(state, soul, ask, save) { Object.assign(this, { state, soul, ask, save, busy: false, error: null, tools: null, bezug: null, doing: "", pics: new Map() }); }
+    constructor(state, soul, ask, save) { Object.assign(this, { state, soul, ask, save, busy: false, error: null, tools: null, bezug: null, lied: null, doing: "", pics: new Map() }); }
     get log() { return this.state.data.gespraech; }
 
     // Gemini erwartet abwechselnde Rollen und den Menschen zuerst
@@ -83,14 +83,14 @@ export class Chat {
         const entry = () => this.log.find((m) => m.id === asked.id);
         this.first(); this.busy = true; this.error = null;
         try {
-            const name = (n) => (this.soul.names ? this.soul.names("symbole", n) : n), ref = this.bezug ? this.bezug.get() : null, seen0 = askRule(this.state.data, ref, name), draw = answerRule(this.state.data, this.soul.names || ((_, n) => n)), about = this.log.slice(-3).map((m) => m.text).join(" "), t = this.tools, talk = this.contents();
+            const name = (n) => (this.soul.names ? this.soul.names("symbole", n) : n), ref = this.bezug ? this.bezug.get() : null, seen0 = askRule(this.state.data, ref, name, Boolean(this.bezug && this.bezug.music())), song = this.lied ? await this.lied.rule() : { P: {}, text: "" }, draw = answerRule(this.state.data, this.soul.names || ((_, n) => n)), about = this.log.slice(-3).map((m) => m.text).join(" "), t = this.tools, talk = this.contents();
             // Für die natürliche Stimme schreibt es sich selbst die Betonung dazu
-            const loud = Boolean(t && t.loud && t.loud()), aloud = (s) => (loud ? { ...s, properties: { ...s.properties, gesprochen: { type: "STRING" } } } : s), ask = (skills) => this.soul.prompt(about, when(), skills) + (loud ? "\n" + TALK : "") + draw.text + seen0.text;
+            const loud = Boolean(t && t.loud && t.loud()), aloud = (s) => (loud ? { ...s, properties: { ...s.properties, gesprochen: { type: "STRING" } } } : s), ask = (skills) => this.soul.prompt(about, when(), skills) + (loud ? "\n" + TALK : "") + draw.text + seen0.text + song.text;
             this.spoken = "";
             // Bilder der letzten Nachrichten bleiben im Blick, damit Nachfragen möglich sind
             const near = this.log.slice(-5).filter((m) => m.who === "du" && this.pics.has(m.id)).at(-1), pics = near ? this.pics.get(near.id) : [];
             if (pics.length) talk.at(-1).parts.push(...pics.map(image));
-            const ctx = {}, { a, found, deeds, seen, full } = await this.steps(ask, talk, t ? ALL.filter((k) => k !== "sehen" || !this.pics.has(asked.id)) : [], aloud, pics.length > 0, ctx, { ...draw.P, ...seen0.P });
+            const ctx = {}, { a, found, deeds, seen, full } = await this.steps(ask, talk, t ? ALL.filter((k) => k !== "sehen" || !this.pics.has(asked.id)) : [], aloud, pics.length > 0, ctx, { ...draw.P, ...seen0.P, ...song.P });
             // Alle zusammen: Die anderen antworten auch, dann wird daraus eine Antwort. Bei reinen Taten lohnt das nicht.
             const rat = t && t.others && !deeds.length && a && a.antwort ? await this.council(ask, full, a, aloud, ctx) : null;
             const reply = a && typeof a.antwort === "string" ? a.antwort.trim().slice(0, 12000) : "", mine = entry();
@@ -108,6 +108,7 @@ export class Chat {
             const gone = wants && Array.isArray(a.vergessen) ? this.soul.forget(a.vergessen.slice(0, 10).map(String)) : [];
             const said = takeSaying(this.state.data, a, this.log.filter((m) => m.who === "du").slice(-3).map((m) => m.text), wants, this.soul.soul.name); if (said) msg.tat = clean([...deeds, said].join(" · "), 160);
             const view = askTake(this.state.data, ref, a, mine.text, name); if (view) { mine.zu = view.zu; msg.tat = clean([msg.tat, view.tat].filter(Boolean).join(" · "), 160); }
+            const tune = this.lied && this.lied.take(a, mine.text); if (tune) { mine.zu = mine.zu || tune.zu; msg.tat = clean([msg.tat, tune.tat].filter(Boolean).join(" · "), 160); if (tune.moment) this.state.data.momente.filter((m) => m.lied).at(-1).war = mine.at; }
             const learned = (Array.isArray(a.merken) ? a.merken : []).slice(0, 3).map((m) => m && this.soul.remember(m.text, m.statt)).filter(Boolean);
             if (learned.length) msg.learned = learned;
             if (gone.length) msg.forgot = gone.length;
