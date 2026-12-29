@@ -49,6 +49,7 @@ export function normalize(raw) {
             if (Number.isInteger(o.forgot) && o.forgot > 0) e.forgot = o.forgot;
             const q = (Array.isArray(o.quellen) ? o.quellen : []).filter((x) => x && /^https:\/\/[^\s]{4,900}$/.test(x.u) && clean(x.t, 80)).slice(0, 6).map((x) => ({ t: clean(x.t, 80), u: x.u }));
             if (q.length) e.quellen = q;
+            if (clean(o.zu, 220)) e.zu = clean(o.zu, 220);
             if (clean(o.tat, 160)) e.tat = clean(o.tat, 160);
             if (Number.isInteger(o.foto) && o.foto > 0 && o.foto < 10) e.foto = o.foto;
             if (clean(o.bild, 400)) e.bild = clean(o.bild, 400);
@@ -81,11 +82,11 @@ const INNER = {
     ichzeichen: (o, e) => { e.text = clean(o.text, 200); sign(o, e); },
     // Eigenes Leben
     momente: (o, e) => { e.text = clean(o.text, 320); e.titel = clean(o.titel, 60) || "Ohne Titel"; e.anlass = clean(o.anlass, 260); e.war = time(o.war || o.at); sign(o, e); e.zurueck = count(o.zurueck, 0, 9999); if (o.zuletzt) e.zuletzt = time(o.zuletzt); },
-    fragen: (o, e) => { e.text = clean(o.text, 220); e.warum = clean(o.warum, 220); e.stand = ["offen", "geklaert", "losgelassen"].includes(o.stand) ? o.stand : "offen"; if (o.antwort) e.antwort = clean(o.antwort, 500); if (o.fertig) e.fertig = time(o.fertig); sign(o, e); e.spuren = (Array.isArray(o.spuren) ? o.spuren : []).filter((x) => x && clean(x.text, 260)).slice(-40).map((x) => ({ at: time(x.at), text: clean(x.text, 260) })); },
+    fragen: (o, e) => { e.text = clean(o.text, 220); e.warum = clean(o.warum, 220); e.stand = ["offen", "geklaert", "losgelassen"].includes(o.stand) ? o.stand : "offen"; if (o.antwort) e.antwort = clean(o.antwort, 500); if (o.fertig) e.fertig = time(o.fertig); sign(o, e); e.spuren = (Array.isArray(o.spuren) ? o.spuren : []).filter((x) => x && clean(x.text, 260)).slice(-40).map((x) => ({ at: time(x.at), text: clean(x.text, 260), ...(x.von === "du" ? { von: "du" } : {}) })); if (clean(o.meinung, 500)) e.meinung = clean(o.meinung, 500); },
     vermutungen: (o, e) => { e.text = clean(o.text, 220); e.thema = TOPICS.includes(o.thema) ? o.thema : "Anderes"; e.sicher = count(o.sicher, 50, 95); e.bis = day(o.bis) || e.at.slice(0, 10); e.stand = ["offen", "richtig", "falsch", "unklar"].includes(o.stand) ? o.stand : "offen"; e.versuche = count(o.versuche, 0, 9); if (o.ergebnis) e.ergebnis = clean(o.ergebnis, 320); if (o.fertig) e.fertig = time(o.fertig); sign(o, e); },
     monate: (o, e) => { e.text = clean(o.text, 2400); e.monat = /^20\d\d-(0[1-9]|1[0-2])$/.test(o.monat) ? o.monat : e.at.slice(0, 7); e.kurz = clean(o.kurz, 700); e.wandel = clean(o.wandel, 260); if (o.teil === true) e.teil = true; sign(o, e); },
     sprueche: (o, e) => { e.text = clean(o.text, 260); e.von = clean(o.von, 60) || "du"; if (o.selbst === true) e.selbst = true; },
-    neugier: (o, e) => { e.text = clean(o.text, 200); e.stichwort = clean(o.stichwort, 60); e.versuche = count(o.versuche, 0, 9); if (o.antwort) e.antwort = clean(o.antwort, 500); if (o.quelle) e.quelle = clean(o.quelle, 100); },
+    neugier: (o, e) => { e.text = clean(o.text, 200); e.stichwort = clean(o.stichwort, 60); e.versuche = count(o.versuche, 0, 9); if (o.antwort) e.antwort = clean(o.antwort, 500); if (o.quelle) e.quelle = clean(o.quelle, 100); if (clean(o.meinung, 500)) e.meinung = clean(o.meinung, 500); if (o.von === "du" && e.antwort) e.von = "du"; },
     // Je Tag ein Eintrag, die Kennung ist der Tag
     wetterlog: (o, e) => { e.text = clean(o.text, 20); e.arten = (Array.isArray(o.arten) ? o.arten : []).map((x) => clean(x, 20)).filter(Boolean).slice(0, 8); for (const k of ["min", "max"]) if (Number.isFinite(o[k])) e[k] = Math.round(o[k]); },
     geschmack: (o, e) => { e.text = clean(o.text, 60); e.art = TASTES.includes(o.art) ? o.art : "musik"; e.punkte = Math.max(0, num(o.punkte, 14)); if (o.warum) e.warum = clean(o.warum, 120); if (o.seit) e.seit = time(o.seit); if (o.satt) e.satt = time(o.satt); },

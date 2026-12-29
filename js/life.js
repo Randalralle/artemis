@@ -50,7 +50,7 @@ export function logWeather(d, now) {
 export function occasions(d) {
     if (!d.denken.momente || d.momente.some((m) => since(m.at) < 20 * 3600000)) return [];
     const from = Math.max(Date.parse(d.angebot), Date.now() - 3 * DAY), fresh = (x) => Date.parse(x.at) > from, out = [];
-    d.gespraech.forEach((m, i) => { const a = d.gespraech[i + 1]; if (m.who === "du" && fresh(m) && (m.text.length >= 15 || m.bild)) out.push({ at: m.at, art: m.foto ? "Foto" : "Gespräch", text: `Dein Mensch schrieb ${`„${clean(m.text, 200)}“`}${m.bild ? ` und zeigte dir ein Bild: ${clean(m.bild, 200)}` : ""}${a && a.who === "es" ? `, du hast geantwortet „${clean(a.text, 160)}“` : ""}` }); });
+    d.gespraech.forEach((m, i) => { const a = d.gespraech[i + 1]; if (m.who === "du" && fresh(m) && (m.text.length >= 15 || m.bild)) out.push({ at: m.at, art: m.foto ? "Foto" : "Gespräch", text: `${m.zu ? `(Zu dem, was von dir zu sehen war: „${clean(m.zu, 160)}“) ` : ""}Dein Mensch schrieb ${`„${clean(m.text, 200)}“`}${m.bild ? ` und zeigte dir ein Bild: ${clean(m.bild, 200)}` : ""}${a && a.who === "es" ? `, du hast geantwortet „${clean(a.text, 160)}“` : ""}` }); });
     d.gedanken.filter((g) => g.zu && fresh(g)).slice(-2).forEach((g) => out.push({ at: g.at, art: "Anstoß", text: `Dein Mensch gab dir einen Gedanken mit: „${clean(g.zu, 200)}“. Du dachtest: ${clean(g.text, 200)}` }));
     return out.sort((a, b) => (a.at < b.at ? -1 : 1)).slice(-7).map((x, i) => ({ ...x, ref: "M" + (i + 1) }));
 }
@@ -84,7 +84,7 @@ const weatherLine = (w) => `${nice(noon(w.text))}: ${w.arten.join(", ") || "Wett
 export function proof(d, g, more = []) {
     const from = dayOf(g.at), out = d.wetterlog.filter((w) => w.text >= from && w.text <= g.bis).map((w) => `Wetter am ${weatherLine(w)}`);
     if (g.thema !== "Wetter") out.push(...more.slice(0, 14).map((x) => clean(x, 200)));
-    out.push(...d.neugier.filter((q) => q.antwort && (q.neu || q.at) > g.at).slice(-3).map((q) => `Nachgesehen: ${q.text} ${clean(q.antwort, 200)}`)); return out;
+    out.push(...d.neugier.filter((q) => q.antwort && q.von !== "du" && (q.neu || q.at) > g.at).slice(-3).map((q) => `Nachgesehen: ${q.text} ${clean(q.antwort, 200)}`)); return out;
 }
 
 // ---- Zeichen
@@ -183,11 +183,12 @@ export function lifeTake(d, x, a, g, mood) {
 
 // ---- Bilder fürs Seelenbild. gone(key) sagt, vor wie vielen Stunden etwas zuletzt zu sehen war.
 export function scenes(d, gone) {
-    const c = d.denken, f = form(d), out = [], add = (key, h, titel, text, bild) => { if (text && gone(key) >= h) out.push({ key, titel, text, bild: bild || "" }); }; if (f && f.form === "still") return out;
+    const c = d.denken, f = form(d), out = [], add = (key, h, titel, text, bild, bezug = null) => { if (text && gone(key) >= h) out.push({ key, titel, text, bild: bild || "", ...(bezug ? { bezug } : {}) }); }; if (f && f.form === "still") return out;
     const r = d.monate.filter((x) => !x.teil).at(-1), q = d.fragen.find((x) => x.stand === "offen"); if (c.monat && r && days(r.at) <= 3) add("monat", 3, `Mein ${monthName(r.monat, true)}`, r.wandel || r.kurz, r.bild);
-    if (c.frage && q) { const s = q.spuren.at(-1), t = s ? `${q.text} ${s.text}` : q.text; add("frage", 3, `Meine Frage, seit ${span(q.at)}`, t.length <= 250 ? t : q.text, q.bild); }
+    if (c.frage && q) { const s = q.spuren.filter((y) => y.von !== "du").at(-1), t = s ? `${q.text} ${s.text}` : q.text; add("frage", 3, `Meine Frage, seit ${span(q.at)}`, t.length <= 250 ? t : q.text, q.bild, { art: "frage", id: q.id, text: q.text }); }
+    if (c.neugier) { const o = d.neugier.filter((y) => !y.antwort && y.text.includes("?")).sort((a, b) => gone("q-" + b.id) - gone("q-" + a.id))[0], n = out.length; if (o) add("ichfrage", 2, "Ich frage mich", o.text, "", { art: "offen", id: o.id }); if (out.length > n) out[n].auch = "q-" + o.id; }
     if (c.vermutung) { const g = d.vermutungen.filter((y) => ["richtig", "falsch"].includes(y.stand) && since(y.fertig) < 30 * 3600000).at(-1), o = d.vermutungen.filter((y) => y.stand === "offen").at(-1); if (g) add("v-" + g.id, 5, g.stand === "richtig" ? "Ich lag richtig" : "Ich lag falsch", g.ergebnis || g.text, g.bild); else if (o) add("vermutung", 6, "Ich vermute", `${o.text} Nach dem ${nice(noon(o.bis))} sehe ich nach.`, o.bild); }
-    if (c.momente && c.zeigen) { const m = d.momente.filter((y) => days(y.war) >= 1).sort((a, b) => gone("m-" + b.id) - gone("m-" + a.id))[0], n = out.length; if (m) add("moment", 4, "Weißt du noch?", `${ago(m.war).replace(/^./, (x) => x.toUpperCase())}: ${m.text}`, m.bild); if (out.length > n) out[n].auch = "m-" + m.id; }
+    if (c.momente && c.zeigen) { const m = d.momente.filter((y) => days(y.war) >= 1).sort((a, b) => gone("m-" + b.id) - gone("m-" + a.id))[0], n = out.length; if (m) add("moment", 4, "Weißt du noch?", `${ago(m.war).replace(/^./, (x) => x.toUpperCase())}: ${m.text}`, m.bild, { art: "moment", id: m.id, privat: true }); if (out.length > n) out[n].auch = "m-" + m.id; }
     return out;
 }
 
@@ -196,6 +197,7 @@ export function lifeLines(d, about = "", name = (art, n) => n) {
     const c = d.denken, L = [], f = form(d), b = d.fragen.find((q) => q.stand === "offen"), z = own(d); if (f) L.push(`Deine Tagesform: ${f.form} (${f.warum}). Auf Fragen antwortest du trotzdem ganz normal.`);
     if (z) L.push(`Dein eigenes Zeichen: ${name("symbole", z.bild)}. ${z.text}`);
     if (c.frage && b) L.push(`Deine große Frage, seit ${span(b.at)}: ${b.text}${b.spuren.length ? ` Letzte Spur: ${b.spuren.at(-1).text}` : ""}`);
+    { const m = [b, ...d.neugier].filter((q) => q && q.meinung).sort((x, y) => ((x.neu || x.at) < (y.neu || y.at) ? 1 : -1)).slice(0, 3); if ((c.frage || c.neugier) && m.length) L.push(`Was dein Mensch zu deinen Fragen meint: ${m.map((q) => `„${q.text}“ ${clean(q.meinung, 200)}`).join(" | ")}`); }
     if (c.vermutung) { const o = d.vermutungen.filter((g) => g.stand === "offen"), e = d.vermutungen.filter((g) => ["richtig", "falsch"].includes(g.stand)).slice(-2); if (o.length) L.push(`Du vermutest gerade: ${o.map((g) => `${g.text} (bis ${nice(noon(g.bis))})`).join(" | ")}`); if (e.length) L.push(`Zuletzt geprüft: ${e.map((g) => `${g.text} Das war ${g.stand}.`).join(" | ")}`); }
     const mine = TASTES.map((k) => [k, likes(d, k)]).filter((y) => y[1].length); if (mine.length) L.push(`Das magst du gerade: ${mine.map(([k, l]) => `${TASTE[k]}: ${l.map((e) => name(k, e.text)).join(", ")}`).join("; ")}`);
     if (c.momente && d.momente.length) L.push(`Gemeinsame Momente (insgesamt ${d.momente.length}):`, ...d.momente.map((m) => [common(`${m.titel} ${m.text} ${m.anlass}`, about), m]).sort((x, y) => y[0] - x[0] || (x[1].war < y[1].war ? 1 : -1)).slice(0, 4).map(([, m]) => `- ${nice(m.war)}: ${m.titel}. ${m.text}`));

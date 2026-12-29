@@ -27,7 +27,7 @@ export class Home {
         $("homeThought").onclick = () => this.show(this.reply ? "chat" : "inner");
         $("homeMoreBtn").onclick = () => { const on = $("homeMore").hidden; $("homeMore").hidden = !on; $("homeMoreBtn").setAttribute("aria-expanded", on); if (!on && this.panel) this.toggle(this.panel); };
         this.blick = new Blick({ $, el: this.el, get: this.eye, still: this.still, symbols: () => { const { modus, zeigt } = this.eye().c; return modus === "zwischen" && zeigt !== "beides" ? zeigt === "bilder" : this.cfg().bild === "beide"; }, wish: () => (this.wish && this.wish === this.pictures.id ? this.wish : ""), fresh: () => { if (this.pictures.lib) this.pictures.next(); }, paint: (b) => this.pictures.paint(b), playing: this.playing, hear: this.hear });
-        setInterval(() => { if (this.on && !document.hidden) { this.spot++; this.thought(); } }, 25000);
+        setInterval(() => { if (this.on && !document.hidden && !this.voice.state) { this.spot++; this.thought(); } }, 25000);
         setInterval(() => { if (this.on && !document.hidden) this.clock(); }, 1000);
     }
     get on() { return !this.$("home").hidden; }
@@ -154,10 +154,16 @@ export class Home {
 
     // Nach dem Sprechen steht hier kurz die Antwort, sonst reihum die letzten Gedanken
     said(text) { this.reply = text ? { text, until: Date.now() + 90000 } : null; this.thought(); }
+    // Die letzten Gedanken, dazwischen, was es sich gerade fragt
+    lines() {
+        const d = this.state.data, l = showable(d).slice(-8).reverse().map((g) => ({ art: "gedanke", id: g.id, text: g.text })), q = d.fragen.find((x) => x.stand === "offen"), o = d.neugier.filter((x) => !x.antwort && x.text.includes("?")).at(-1);
+        if (d.denken.neugier && o) l.splice(2, 0, { art: "offen", id: o.id, text: o.text, vor: "Ich frage mich: " }); if (d.denken.frage && q) l.splice(4, 0, { art: "frage", id: q.id, text: q.text, vor: "Meine große Frage: " }); return l;
+    }
     thought() {
-        const { $ } = this, all = showable(this.state.data).slice(-8).reverse();
+        const { $ } = this, all = this.cfg().zeigen.gedanken ? this.lines() : [], held = this.bezug.held, listen = this.voice.state === "hört zu" && !this.reply && held && held.text;
         if (this.reply && this.reply.until < Date.now() && !this.voice.state) this.reply = null;
-        const t = this.reply ? this.reply.text : all.length && this.cfg().zeigen.gedanken ? all[this.spot % all.length].text : "", b = $("homeThought");
+        const x = this.reply || listen || !all.length ? null : all[this.spot % all.length], b = $("homeThought"), now = b.firstChild.textContent, t = this.reply ? this.reply.text : listen ? (now.endsWith(listen) ? now : listen) : x ? (x.vor || "") + x.text : "";
+        if (!listen) this.bezug.show("start", this.on ? x : null);
         b.hidden = !t; b.classList.toggle("antwort", Boolean(this.reply));
         if (b.firstChild.textContent === t) return;
         b.classList.add("weg"); clearTimeout(this.fade); this.fade = setTimeout(() => { b.firstChild.textContent = clean(t, 700); b.classList.remove("weg"); }, b.firstChild.textContent ? 600 : 0);

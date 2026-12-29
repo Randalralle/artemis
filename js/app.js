@@ -26,6 +26,7 @@ import { isSafe, lock, unlock, pack, unpack } from "./safe.js";
 import { Player } from "./player.js";
 import { PATTERNS } from "./patterns.js";
 import { MOVE, showable, stageCfg } from "./stage.js";
+import { Bezug } from "./bezug.js";
 import { StageForm } from "./stageform.js";
 import { chosen, readFree } from "./choice.js";
 import { Ohr } from "./ohr.js";
@@ -40,7 +41,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.33.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.34.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -67,7 +68,9 @@ mind.sketch = sketch; mind.drew = (e) => { toast(`${soul.soul.name} hat ein Symb
 pictures.mine = (lib) => { if (!lib.setOwn(state.data.eigene, state.data.bausteine, state.data.denken.erfinden.bewegung)) return false; sign = ""; ownMotifs(); return true; };
 const catalog = () => pictures.lib && pictures.mine(pictures.lib);
 mind.held = (t) => setLocal({ denkPause: t });
-const inner = new Inner(state, mind, { pictures, sketch, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => gaze(soul.mood().score), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, hear: (z) => ohr.read(z), colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
+// Was gerade von Artemis zu sehen ist, für Rückfragen
+const bezug = new Bezug(() => (home.on && !$("homeSign").hidden && look().bild !== "aus" && (!home.blick.active || home.blick.phase === "bild") && !$("homeSign").classList.contains("zu") ? pictures.now : "")); chat.bezug = bezug;
+const inner = new Inner(state, mind, { pictures, sketch, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => gaze(soul.mood().score), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, hear: (z) => ohr.read(z), colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, ref: (x) => bezug.show("voll", x), talkAbout: (t, x) => { show("chat"); if (x) bezug.hold(x); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
 const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik", "cyber", "film", "anime", "eigen"];
@@ -94,8 +97,8 @@ const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: 
     help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
 // Die Form rund um den Musikring schlägt auch auf der Musikseite und der Startseite
 const beats = new Pulse($("musicBars"), null, () => { const m = stageNow().musik, t = player.info; return { cfg: m, colors: tint(m), song: t ? t.titel : "", on: Boolean(t && t.playing), hear: (z) => ohr.read(z) }; }, still);
-// Das Gehör für Ring und Auge. Zum Sprechen gibt es das Mikrofon sofort her.
-const ohr = new Ohr({ player, toast, cfg: () => (still() ? "aus" : stageNow().musik.gehoer), free: () => !player.hushed && !voice.state }); player.quiet = () => ohr.shut();
+// Das Gehör für Ring und Auge
+const ohr = new Ohr({ player, cfg: () => (still() ? "aus" : stageNow().musik.gehoer) });
 const eye = new Eye($("eye"), $("eyeVideo"));
 let pics = [];
 // Alle Bilder für die nächste Nachricht: angehängte Fotos und, wenn die Kamera offen ist, ihr Bild von jetzt
@@ -166,6 +169,7 @@ chat.tools = {
             home.open(p); return `${PARTS[p]} eingeblendet`;
         }
         if (kind === "zeichnen") { await pictures.load(); const [e, t] = await sketch.order(text); if (e) { catalog(); chat.drawn = e.id; if (current() === "home") { home.shut(); pictures.pin(e.id); home.wish = e.id; home.draw(); } } return t; }
+        if (kind === "denken") { const t = bezug.seed(text, NAMES.symbole); if (t.length < 3) throw fail("Sag mir, worüber ich nachdenken soll."); ponder(t); return "Denkt gleich in Ruhe darüber nach"; }
         if (kind === "sichern") { const n = await keepSafe("Auf deinen Wunsch"); return `Auf diesem Gerät gesichert, ${n === 1 ? "eine Sicherung" : n + " Sicherungen"} insgesamt`; }
         if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
         if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele", "agenten"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
@@ -183,7 +187,9 @@ chat.tools = {
         if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
     }
 };
-const home = new Home({ pictures, still, hear: (z) => ohr.read(z), playing: () => document.body.classList.contains("spielt"), eye: () => ({ c: stageNow().auge, colors: inner.tones(), base: inner.gaze(), doing: inner.doing(), rest: inner.stage.on }), $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, musing, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+const home = new Home({ bezug, pictures, still, hear: (z) => ohr.read(z), playing: () => document.body.classList.contains("spielt"), eye: () => ({ c: stageNow().auge, colors: inner.tones(), base: inner.gaze(), doing: inner.doing(), rest: inner.stage.on }), $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, musing, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+// Erst wenn das Gespräch still ist, denkt es über das nach, worum du es gebeten hast
+function ponder(t, tries = 0) { setTimeout(() => { if (chat.busy || voice.state || mind.busy) { if (tries < 90) ponder(t, tries + 1); return; } mind.think({ seed: t }).then((g) => { if (g) { home.spot = 0; home.said(""); home.draw(); if (current() !== "home") toast(`${soul.soul.name} hat darüber nachgedacht. Du findest es unter Innenleben.`); } }).catch((e) => { if (!e.friendly) console.error(e); toast(mind.error || "Das Nachdenken hat nicht geklappt."); }); }, 4000); }
 const idle = () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !chat.alone && !voice.state && !$("text").value && !pics.length;
 const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
@@ -265,7 +271,7 @@ async function converse() {
     if (voice.state) { if (voice.stop) voice.stop(); return; }
     if (chat.busy) return;
     if (!local.apiKey) { show("settings"); throw fail("Zum Sprechen braucht es den Gemini-Schlüssel, denn Gemini schreibt deine Worte auf."); }
-    voice.unlock(); player.unlock(); player.primeEnd(); player.hush(true); spokenTurn = true;
+    voice.unlock(); player.unlock(); player.primeEnd(); player.hush(true); spokenTurn = true; { const x = bezug.now(); if (!bezug.held || (current() !== "chat" && x && x.text)) bezug.hold(x); }
     try { await turns(); } finally { spokenTurn = false; player.hush(false); }
 }
 async function turns() {
@@ -300,6 +306,7 @@ async function speakUp(text, acted, plain) {
 // Lädt den Musikplayer im Voraus, wenn du schon Musik gehört hast
 const warm = () => { const m = stored(local.musik); player.warm([...m.zuletzt, ...m.herz].find((x) => x.art === "lied")); };
 function show(view) {
+    if (view !== "home" && current() === "home") bezug.show("start", null);
     $("app").classList.toggle("start", view === "home"); $("app").dataset.view = view;
     $("toast").classList.remove("on");
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== view;
@@ -555,7 +562,7 @@ if (window.visualViewport) {
         typed(open); if (open) { $("send").scrollIntoView({ block: "end" }); bottom(); }
     });
 }
-$("text").oninput = () => { const l = $("log"), end = l.scrollHeight - l.scrollTop - l.clientHeight < 40; grow(); if (end) bottom(); };
+$("text").oninput = () => { if (!bezug.held) bezug.hold(); const l = $("log"), end = l.scrollHeight - l.scrollTop - l.clientHeight < 40; grow(); if (end) bottom(); };
 // Am Computer sendet Enter, am Handy macht es eine neue Zeile
 $("text").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) { e.preventDefault(); $("send").requestSubmit(); } };
 $("addMemory").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { if (!soul.remember($("newMemory").value)) throw fail("Das geht so nicht. Vielleicht ist es schon bekannt, zu kurz oder enthält etwas Geheimes wie ein Passwort."); $("newMemory").value = ""; await save(); memories(); }); };

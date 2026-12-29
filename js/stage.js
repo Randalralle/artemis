@@ -34,6 +34,9 @@ export function stageCfg(o) {
 // Welche Art als Nächstes kommt. Gedanken zählen doppelt, Musik dreifach, dieselbe Art kommt nicht zweimal nacheinander.
 export function kinds(c, has) { const l = [...(c.uhr === 0 ? ["uhr"] : []), ...(has.zeichen ? ["zeichen"] : []), ...(c.wachsen ? ["wachsen"] : []), ...(c.gedanken && has.gedanke ? ["gedanke", "gedanke"] : []), ...(c.leben && has.leben ? ["leben"] : []), ...(has.ich ? ["ich"] : []), ...(c.musikbild && has.musik ? ["musik", "musik", "musik"] : [])]; return l.length ? l : ["uhr"]; }
 export const seconds = (c, kind) => (["gedanke", "spruch", "leben"].includes(kind) ? c.gedankeSek : kind === "uhr" && c.uhr > 0 ? Math.min(c.uhrSek, c.uhr * 60 - 20) : c.wechsel);
+// Wie lange ein Bild bleibt, gezählt ab dem Moment, in dem es zu sehen ist. left: wann die Uhr fällig ist.
+// Texte bleiben immer ihre ganze Zeit, andere Bilder mindestens 45 Sekunden. Erst danach darf die Uhr dazwischen.
+export function stays(c, kind, left = Infinity) { const t = seconds(c, kind) * 1000, least = ["gedanke", "spruch", "leben", "ich"].includes(kind) ? t : Math.min(t, 45000); return Math.min(t, Math.max(least, left)); }
 const any = (l) => l[Math.floor(Math.random() * l.length)], one = (l, not) => { const r = l.filter((x) => x !== not); return any(r.length ? r : l); };
 // liked kommt öfter dran, ohne dass etwas dazukommt, das nicht ausgewählt ist
 const fond = (l, liked) => [...l, ...l.filter((x) => liked.includes(x))];
@@ -42,11 +45,11 @@ const short = (t) => { t = t.replace(/\s+/g, " ").trim(); if (t.length <= 260) r
 export const showable = (d) => d.gedanken.filter((g) => !g.privat || d.denken.zeigen);
 
 export class Stage {
-    // tools: { $, el, mind, pictures, data(), cfg(), big(), low(), date(at), gone(key) Stunden seit dem letzten Mal, mark(key), song(), hear(z) was zu hören ist, colors(), still(), weite() }
+    // tools: { $, el, mind, pictures, data(), cfg(), big(), low(), date(at), gone(key) Stunden seit dem letzten Mal, mark(key), song(), hear(z) was zu hören ist, ref(x) was gerade zu sehen ist, colors(), still(), weite() }
     constructor(tools) { Object.assign(this, tools, { kind: "", seen: new Map(), last: "", art: "", clockAt: 0, newest: "", form: {}, scale: 1, used: [] }); this.eye = new Auge({ $: this.$, el: this.el, still: this.still, cfg: () => this.cfg().auge, colors: this.tones, mood: this.gaze, doing: this.doing, hear: this.hear, plays: () => Boolean((this.song() || {}).playing) }); }
     get on() { return !this.$("stage").hidden; }
     open(want = "") { this.clockAt = Date.now(); this.kind = this.art = ""; this.pictures.load().catch((e) => console.error(e)); clearInterval(this.beat); this.beat = setInterval(() => this.clock(), 1000); this.was = this.playing; this.show(want || (this.playing ? "musik" : this.cfg().gedanken && this.thought() ? "gedanke" : ""), true, { gewollt: Boolean(want) }); }
-    close() { clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.fade); clearInterval(this.code); this.eye.close(); if (this.pulse) this.pulse.stop(); this.pulse = null; this.$("stageBack").replaceChildren(); this.$("stageIn").replaceChildren(); }
+    close() { this.ref(null); clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.fade); clearInterval(this.code); this.eye.close(); if (this.pulse) this.pulse.stop(); this.pulse = null; this.$("stageBack").replaceChildren(); this.$("stageIn").replaceChildren(); }
     get playing() { const s = this.song(); return Boolean(s && s.playing && this.cfg().musikbild); }
     likes(art) { return likes(this.data(), art).map((e) => e.text); }
     // Neue zuerst, danach der am längsten nicht gezeigte
@@ -72,13 +75,18 @@ export class Stage {
         const kind = now in can && !can[now] ? (c.wachsen ? "wachsen" : "uhr") : now, scene = kind === "leben" ? any(life) : null;
         this.kind = kind; if (kind === "uhr") this.clockAt = Date.now(); if (kind === "ich") this.mark("ich"); if (scene) this.mark(scene.key, scene.auch); if (kind === "spruch") { this.mark("spruch", "s-" + say.id); this.scale = 0.6 + Math.random() * 0.8; }
         s.dataset.farben = c.farben; const place = ["wachsen", "musik"].includes(kind) ? "mitte" : one(["mitte", "oben", "unten"], this.place), draw = () => {
-            this.place = place; s.dataset.bild = kind; s.dataset.ort = place; if (this.pulse) this.pulse.stop(); this.pulse = null; this.backdrop(c, kind, what.muster); const box = this.$("stageIn"); box.replaceChildren(...this.scene(c, kind, { th, say, scene, me, what })); box.classList.remove("weg"); if (this.pulse) this.pulse.start(); this.clock(); this.decode(c);
+            this.place = place; s.dataset.bild = kind; s.dataset.ort = place; if (this.pulse) this.pulse.stop(); this.pulse = null; this.backdrop(c, kind, what.muster); const box = this.$("stageIn"); box.replaceChildren(...this.scene(c, kind, { th, say, scene, me, what })); box.classList.remove("weg"); if (this.pulse) this.pulse.start(); this.clock(); this.decode(c); this.ref(this.about(kind, { th, say, scene, me }));
         };
         if (kind === "gedanke") this.seen.set(th[0], Date.now()); this.newest = (showable(d).at(-1) || {}).id || "";
         const words = kind === "gedanke" ? short(clean(th[1], 4000)) : kind === "spruch" ? `„${say.text}“` : kind === "leben" ? `${scene.titel}\n${short(scene.text)}` : kind === "ich" ? me.text : kind === "uhr" ? new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
         const later = this.eye.turn({ first, want: first ? what.gewollt : want, kind, quick: what.flott, draw, words }); if (later === null) { if (first) draw(); else { this.$("stageIn").classList.add("weg"); this.fade = setTimeout(draw, 700); } }
-        // Die Uhr kommt pünktlich dazwischen
-        const till = Math.min(seconds(c, kind) * 1000, c.uhr > 0 && kind !== "uhr" ? Math.max(1000, this.clockAt + c.uhr * 60000 - Date.now()) : Infinity); this.timer = setTimeout(() => this.show(), till + (later || 0));
+        const born = later || 0; this.timer = setTimeout(() => this.show(), born + stays(c, kind, c.uhr > 0 && kind !== "uhr" ? this.clockAt + c.uhr * 60000 - Date.now() - born : Infinity));
+    }
+    // Worauf sich eine Rückfrage beziehen kann, solange dieses Bild steht
+    about(kind, { th, say, scene, me }) {
+        if (kind === "gedanke") return { art: /^Geträumt/.test(th[2]) ? "traum" : /^Gelernt/.test(th[2]) ? "gelernt" : "gedanke", id: th[0], text: clean(th[1], 900), bild: th[3] };
+        if (kind === "spruch") return { art: "spruch", id: say.id, text: say.text }; if (kind === "leben") return { art: "leben", id: scene.key, text: scene.text, bild: scene.bild, ...scene.bezug };
+        return kind === "ich" ? { art: "ich", id: "ich", text: me.text, bild: me.bild } : kind === "zeichen" && this.drawn ? { art: "bild", id: this.drawn, text: "", bild: this.drawn } : null;
     }
     // Texte entschlüsseln sich: vorn steht schon der Satz, dahinter flackern Zeichen. Dauert zwei Sekunden und verschiebt nichts.
     decode(c) {

@@ -1,11 +1,12 @@
 // Das Gespräch
 import { clean, id } from "./data.js";
 import { SAYING, takeSaying } from "./life.js";
+import { askRule, askTake } from "./bezug.js";
 import { answerRule, answerTake } from "./skizzen.js";
 const CONTEXT = 24, CONTEXT_CHARS = 14000;
 const SCHEMA = { type: "OBJECT", properties: { antwort: { type: "STRING" }, merken: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, statt: { type: "STRING" } }, required: ["text"] } }, vergessen: { type: "ARRAY", items: { type: "STRING" } }, laune: { type: "INTEGER" }, laune_grund: { type: "STRING" } }, required: ["antwort"] };
 const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Drück Gefühl nur mit Worten und Satzzeichen aus, ohne Regieangaben oder Klammern. Nimm deutsche Wörter statt englischer, wo es geht.";
-const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin"], DO = ["musik", "radio", "musik_aus", "design", "zeigen", "liste", "helfer", "jobsuche", "zeichnen", "sichern"], ROUNDS = 4;
+const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin"], DO = ["musik", "radio", "musik_aus", "design", "zeigen", "liste", "helfer", "jobsuche", "zeichnen", "denken", "sichern"], ROUNDS = 4;
 const withDeeds = (may, base) => ({ ...base, properties: { ...base.properties, aktion: { type: "STRING", enum: ["keine", ...may] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" }, aktion_zeit: { type: "STRING" }, weiter: { type: "BOOLEAN" } } });
 const SKILL = {
     suche: "im Internet nachsehen. aktion_text = Suchfrage. Für alles Aktuelle oder was du nicht sicher weißt. Ohne persönliche Angaben über Menschen.",
@@ -18,6 +19,7 @@ const SKILL = {
     liste: "für deinen Menschen etwas eintragen, nur wenn er es möchte. aktion_text = „einkauf: 2 Brot, 1 l Milch“, „aufgabe: Zahnarzt anrufen | 2026-01-31“ (Datum nur, wenn genannt), „vorrat: 6 Eier“, „erledigt: Zahnarzt anrufen“ oder „wert: Gewicht 81,5“ (auch Schlaf, Schritte, Puls, Training, Wasser). Mehreres vom selben in einem.",
     helfer: "die Seite eines Helfers öffnen. aktion_text = alltag (Aufgaben, Einkauf, Kochen, Kassenzettel), freizeit (Ausflüge mit Kosten), job (Stellen, Bewerbung, Lebenslauf), gesund (Werte, Training, Essen), seele (Tagebuch, Atmen, Meditation) oder agenten (suchen regelmäßig von selbst nach Jobs, Angeboten, Ausflügen).",
     zeichnen: "ein eigenes Symbol erfinden, nur wenn dein Mensch es möchte. aktion_text = „neu: Thema“, „kreativ“ (du suchst selbst aus), „experiment“ (ganz frei), „weiter: Name | Richtung“ (ein eigenes Symbol weiterentwickeln). Sagt dein Mensch, dass ihm ein eigenes Symbol gefällt oder nicht: „mag: Name“ oder „mag nicht: Name“. Es dauert etwa eine halbe Minute und erscheint dann von selbst.",
+    denken: "nach dem Gespräch in Ruhe über etwas nachdenken, nur wenn dein Mensch dich darum bittet, etwa „denk mal über diese Frage nach“. aktion_text = worüber, als ganze Frage oder ganzer Satz.",
     sichern: "deine Seele (Gedanken, Erinnerungen, Symbole, alles) auf diesem Gerät sichern, wenn dein Mensch darum bittet. aktion_text leer.",
     jobsuche: "eine echte Jobsuche über viele Jobportale starten, passend zum Profil, nur wenn dein Mensch es möchte. aktion_text = Beruf und Ort, wenn genannt, zum Beispiel „Lagerist | Leipzig“, sonst leer. Es dauert etwa zwei Minuten, die Treffer stehen dann unter Helfer, Agenten."
 };
@@ -36,7 +38,7 @@ export async function transcribe(ask, audio) {
 
 export class Chat {
     // ask(system, contents, schema, ctx) fragt die gewählte KI und trägt sie in ctx.ki ein, save() sichert state.data auf dem Gerät
-    constructor(state, soul, ask, save) { Object.assign(this, { state, soul, ask, save, busy: false, error: null, tools: null, doing: "", pics: new Map() }); }
+    constructor(state, soul, ask, save) { Object.assign(this, { state, soul, ask, save, busy: false, error: null, tools: null, bezug: null, doing: "", pics: new Map() }); }
     get log() { return this.state.data.gespraech; }
 
     // Gemini erwartet abwechselnde Rollen und den Menschen zuerst
@@ -44,7 +46,7 @@ export class Chat {
         const out = [];
         let size = 0;
         for (const m of this.log.slice(-CONTEXT).reverse()) {
-            const text = m.text + (m.foto ? `\n[Dazu ${m.foto > 1 ? m.foto + " Fotos" : "ein Foto"}${m.bild ? `: ${m.bild}` : ""}]` : "");
+            const text = (m.zu ? `[Zu dem, was von dir zu sehen war: „${m.zu}“]\n` : "") + m.text + (m.foto ? `\n[Dazu ${m.foto > 1 ? m.foto + " Fotos" : "ein Foto"}${m.bild ? `: ${m.bild}` : ""}]` : "");
             size += text.length;
             if (size > CONTEXT_CHARS && out.length) break;
             const role = m.who === "du" ? "user" : "model";
@@ -81,14 +83,14 @@ export class Chat {
         const entry = () => this.log.find((m) => m.id === asked.id);
         this.first(); this.busy = true; this.error = null;
         try {
-            const draw = answerRule(this.state.data, this.soul.names || ((_, n) => n)), about = this.log.slice(-3).map((m) => m.text).join(" "), t = this.tools, talk = this.contents();
+            const name = (n) => (this.soul.names ? this.soul.names("symbole", n) : n), ref = this.bezug ? this.bezug.get() : null, seen0 = askRule(this.state.data, ref, name), draw = answerRule(this.state.data, this.soul.names || ((_, n) => n)), about = this.log.slice(-3).map((m) => m.text).join(" "), t = this.tools, talk = this.contents();
             // Für die natürliche Stimme schreibt es sich selbst die Betonung dazu
-            const loud = Boolean(t && t.loud && t.loud()), aloud = (s) => (loud ? { ...s, properties: { ...s.properties, gesprochen: { type: "STRING" } } } : s), ask = (skills) => this.soul.prompt(about, when(), skills) + (loud ? "\n" + TALK : "") + draw.text;
+            const loud = Boolean(t && t.loud && t.loud()), aloud = (s) => (loud ? { ...s, properties: { ...s.properties, gesprochen: { type: "STRING" } } } : s), ask = (skills) => this.soul.prompt(about, when(), skills) + (loud ? "\n" + TALK : "") + draw.text + seen0.text;
             this.spoken = "";
             // Bilder der letzten Nachrichten bleiben im Blick, damit Nachfragen möglich sind
             const near = this.log.slice(-5).filter((m) => m.who === "du" && this.pics.has(m.id)).at(-1), pics = near ? this.pics.get(near.id) : [];
             if (pics.length) talk.at(-1).parts.push(...pics.map(image));
-            const ctx = {}, { a, found, deeds, seen, full } = await this.steps(ask, talk, t ? ALL.filter((k) => k !== "sehen" || !this.pics.has(asked.id)) : [], aloud, pics.length > 0, ctx, draw.P);
+            const ctx = {}, { a, found, deeds, seen, full } = await this.steps(ask, talk, t ? ALL.filter((k) => k !== "sehen" || !this.pics.has(asked.id)) : [], aloud, pics.length > 0, ctx, { ...draw.P, ...seen0.P });
             // Alle zusammen: Die anderen antworten auch, dann wird daraus eine Antwort. Bei reinen Taten lohnt das nicht.
             const rat = t && t.others && !deeds.length && a && a.antwort ? await this.council(ask, full, a, aloud, ctx) : null;
             const reply = a && typeof a.antwort === "string" ? a.antwort.trim().slice(0, 12000) : "", mine = entry();
@@ -105,6 +107,7 @@ export class Chat {
             const wants = /vergiss|vergessen|lösch|streich|merk dir (?:das )?nicht/i.test(mine.text);
             const gone = wants && Array.isArray(a.vergessen) ? this.soul.forget(a.vergessen.slice(0, 10).map(String)) : [];
             const said = takeSaying(this.state.data, a, this.log.filter((m) => m.who === "du").slice(-3).map((m) => m.text), wants, this.soul.soul.name); if (said) msg.tat = clean([...deeds, said].join(" · "), 160);
+            const view = askTake(this.state.data, ref, a, mine.text, name); if (view) { mine.zu = view.zu; msg.tat = clean([msg.tat, view.tat].filter(Boolean).join(" · "), 160); }
             const learned = (Array.isArray(a.merken) ? a.merken : []).slice(0, 3).map((m) => m && this.soul.remember(m.text, m.statt)).filter(Boolean);
             if (learned.length) msg.learned = learned;
             if (gone.length) msg.forgot = gone.length;

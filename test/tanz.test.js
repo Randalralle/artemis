@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { beatAnalyser, HOP, loudest, RATE } from "../js/gehoer.js";
-import { Ohr, thin } from "../js/ohr.js";
+import { Ohr } from "../js/ohr.js";
 import { LEVELS, mindOf, spot, STEPS, Tanz } from "../js/tanz.js";
 import { beat, pulseCfg } from "../js/pulse.js";
 import { eyeCfg } from "../js/auge.js";
@@ -47,6 +47,5 @@ test("Freie Lieder liest das Ohr mit, sonst gilt der eigene Takt", () => {
     mode = "aus"; assert.equal(o.read(1).real, false); mode = "lied"; player.now = { art: "lied", id: "y" }; m = o.read(5000); assert.equal(m.real, false); assert.ok(m.w < 50 && m.h >= 0 && m.h < 1);
 });
 test("Verkleinern, Platz und Einstellungen", () => {
-    let rest = [], n = 0; for (let i = 0; i < 10; i++) { const [x, r] = thin(new Float32Array(4410).fill(0.5), 44100, rest); rest = r; n += x.length; assert.ok(x.every((y) => Math.abs(y - 0.5) < 1e-6)); } assert.ok(Math.abs(n - RATE) < 20);
     const s = spot(0.9, true); assert.ok(s.k < 0.8 && s.room > 0 && spot(0.9, false).k === 0.9); assert.equal(eyeCfg({}).tanz, true); assert.equal(eyeCfg({ tanz: false }).tanz, false); assert.equal(pulseCfg({}).gehoer, "lied"); assert.equal(pulseCfg({ gehoer: "x" }).gehoer, "lied"); const b = beat("a", 12.3); assert.ok(b.at >= 0 && b.at < 1 && b.len > 0.4);
 });

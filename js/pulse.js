@@ -4,7 +4,7 @@ const SHARP = 1.5;
 export const PULSE = {
     kraft: { sanft: "Sanft", normal: "Normal", stark: "Stark", extrem: "Extrem" }, dicke: { fein: "Fein", normal: "Normal", kraeftig: "Kräftig" }, farbart: { bunt: "Bunt", eine: "Eine Farbe", verlauf: "Verlauf", laut: "Nach Lautstärke" },
     drehen: { aus: "Aus", langsam: "Langsam", ruck: "Ruck beim Schlag" }, rand: { linien: "Linien", wellen: "Gefüllte Wellen", balken: "Balken", stadt: "Neonstadt", aus: "Nichts" },
-    gehoer: { lied: "Freie Musik", mikro: "Alles, auch mit dem Mikrofon", aus: "Nein, eigener Takt" }
+    gehoer: { lied: "Ja", aus: "Nein, eigener Takt" }
 };
 export const RINGS = { strahlen: "Strahlen", spitzen: "Spitzen", perlen: "Perlen", bluete: "Blüte", welle: "Fließende Welle", boegen: "Bögen", staub: "Sternenstaub", sonne: "Sonnenkranz", hochhaus: "Neonstadt", bloecke: "Blockring", bruch: "Bruchwelle" };
 export const EVERY = [[0, "Nur mit neuem Lied"], [30, "30 Sek."], [60, "1 Min."], [180, "3 Min."], [300, "5 Min."]];
@@ -18,8 +18,12 @@ export function pulseCfg(o) {
 const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h ^ (h >>> 15)) >>> 0; };
 // Der erfundene Takt: 24 Werte von Bass bis Höhen und der Schlag, je nach Lied 84 bis 132 Schläge in der Minute
 export function beat(song, s) {
-    const h = hash(song), len = 60 / (84 + (h % 49)), at = (s % len) / len, off = ((s + len / 2) % len) / len, kick = Math.exp(-at * 3.2) * (Math.floor(s / len) % 4 ? 0.85 : 1), high = Math.exp(-off * 4.5);
-    return { n: Math.floor(s / len), len, at, bass: kick, v: Array.from({ length: 24 }, (_, k) => Math.max(0.04, Math.min(1, (k < 7 ? kick * (1 - k * 0.06) : k > 15 ? high * 0.7 : 0.3 + 0.25 * Math.sin(s * 3 + k + (h % 7))) * (0.8 + 0.2 * Math.sin(s * 5 + k * 2.3))))) };
+    const h = hash(song), len = 60 / (84 + (h % 49)); return shape(Math.floor(s / len), (s % len) / len, len, s, h);
+}
+// Zeichnet einen bekannten Schlag nach: n zählt die Schläge, at ist die Stelle darin
+export function shape(n, at, len, s, h) {
+    const kick = Math.exp(-at * 3.2) * (n % 4 ? 0.85 : 1), high = Math.exp(-((at + 0.5) % 1) * 4.5);
+    return { n, len, at, bass: kick, v: Array.from({ length: 24 }, (_, k) => Math.max(0.04, Math.min(1, (k < 7 ? kick * (1 - k * 0.06) : k > 15 ? high * 0.7 : 0.3 + 0.25 * Math.sin(s * 3 + k + (h % 7))) * (0.8 + 0.2 * Math.sin(s * 5 + k * 2.3))))) };
 }
 
 // Ein stehendes Bild für die Auswahl
