@@ -42,8 +42,8 @@ const short = (t) => { t = t.replace(/\s+/g, " ").trim(); if (t.length <= 260) r
 export const showable = (d) => d.gedanken.filter((g) => !g.privat || d.denken.zeigen);
 
 export class Stage {
-    // tools: { $, el, mind, pictures, data(), cfg(), big(), low(), date(at), gone(key) Stunden seit dem letzten Mal, mark(key), song(), colors(), still(), weite() }
-    constructor(tools) { Object.assign(this, tools, { kind: "", seen: new Map(), last: "", art: "", clockAt: 0, newest: "", form: {}, scale: 1, used: [] }); this.eye = new Auge({ $: this.$, el: this.el, still: this.still, cfg: () => this.cfg().auge, colors: this.tones, mood: this.gaze, doing: this.doing }); }
+    // tools: { $, el, mind, pictures, data(), cfg(), big(), low(), date(at), gone(key) Stunden seit dem letzten Mal, mark(key), song(), hear(z) was zu hören ist, colors(), still(), weite() }
+    constructor(tools) { Object.assign(this, tools, { kind: "", seen: new Map(), last: "", art: "", clockAt: 0, newest: "", form: {}, scale: 1, used: [] }); this.eye = new Auge({ $: this.$, el: this.el, still: this.still, cfg: () => this.cfg().auge, colors: this.tones, mood: this.gaze, doing: this.doing, hear: this.hear, plays: () => Boolean((this.song() || {}).playing) }); }
     get on() { return !this.$("stage").hidden; }
     open(want = "") { this.clockAt = Date.now(); this.kind = this.art = ""; this.pictures.load().catch((e) => console.error(e)); clearInterval(this.beat); this.beat = setInterval(() => this.clock(), 1000); this.was = this.playing; this.show(want || (this.playing ? "musik" : this.cfg().gedanken && this.thought() ? "gedanke" : ""), true, { gewollt: Boolean(want) }); }
     close() { clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.fade); clearInterval(this.code); this.eye.close(); if (this.pulse) this.pulse.stop(); this.pulse = null; this.$("stageBack").replaceChildren(); this.$("stageIn").replaceChildren(); }
@@ -107,7 +107,7 @@ export class Stage {
     music() {
         const { el } = this, ring = el("canvas"), low = el("canvas", "unten"), disc = el("div"), id = (e, i) => { e.id = i; return e; }; disc.id = "stageMusic"; disc.innerHTML = '<svg viewBox="0 0 290 290" aria-hidden="true"><circle cx="145" cy="145" r="141" fill="none" stroke="#38383D" stroke-width="7"/><circle id="stageArc" cx="145" cy="145" r="141" fill="none" class="arc" stroke-width="7" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 145 145)"/></svg>';
         const mid = el("div", "zeit"); mid.append(id(el("b"), "stageSongTime"), id(el("small"), "stageSongAll")); disc.prepend(ring); disc.append(mid); if (this.cfg().farben !== "aus") this.$("stageBack").append(low);
-        this.pulse = new Pulse(ring, low.isConnected ? low : null, () => { const s = this.song() || {}, m = this.cfg().musik; return { cfg: m, colors: this.colors(m), song: s.titel || "", on: Boolean(s.playing) }; }, this.still);
+        this.pulse = new Pulse(ring, low.isConnected ? low : null, () => { const s = this.song() || {}, m = this.cfg().musik; return { cfg: m, colors: this.colors(m), song: s.titel || "", on: Boolean(s.playing), hear: this.hear }; }, this.still);
         return [disc, id(el("small"), "stageLine"), id(el("p"), "stageSong"), id(el("small"), "stageWho")];
     }
     clock() {

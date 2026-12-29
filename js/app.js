@@ -28,6 +28,7 @@ import { PATTERNS } from "./patterns.js";
 import { MOVE, showable, stageCfg } from "./stage.js";
 import { StageForm } from "./stageform.js";
 import { chosen, readFree } from "./choice.js";
+import { Ohr } from "./ohr.js";
 import { Pulse } from "./pulse.js";
 import { STILE } from "./styles.js";
 import { lookup } from "./wiki.js";
@@ -39,7 +40,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.32.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.33.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -66,7 +67,7 @@ mind.sketch = sketch; mind.drew = (e) => { toast(`${soul.soul.name} hat ein Symb
 pictures.mine = (lib) => { if (!lib.setOwn(state.data.eigene, state.data.bausteine, state.data.denken.erfinden.bewegung)) return false; sign = ""; ownMotifs(); return true; };
 const catalog = () => pictures.lib && pictures.mine(pictures.lib);
 mind.held = (t) => setLocal({ denkPause: t });
-const inner = new Inner(state, mind, { pictures, sketch, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => gaze(soul.mood().score), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
+const inner = new Inner(state, mind, { pictures, sketch, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => gaze(soul.mood().score), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, hear: (z) => ohr.read(z), colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, talkAbout: (t) => { show("chat"); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
 const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik", "cyber", "film", "anime", "eigen"];
@@ -92,7 +93,9 @@ const player = new Player({ $, el, toast, cfg: () => stored(local.musik), keep: 
     started: () => { for (const v of ["home", "music"]) $(v).scrollTo({ top: 0, behavior: "smooth" }); },
     help: (x) => { toast("Dieses Lied lässt sich hier nicht abspielen. Such es mit Interpret und Titel noch einmal oder füge einen YouTube-Link ein."); } });
 // Die Form rund um den Musikring schlägt auch auf der Musikseite und der Startseite
-const beats = new Pulse($("musicBars"), null, () => { const m = stageNow().musik, t = player.info; return { cfg: m, colors: tint(m), song: t ? t.titel : "", on: Boolean(t && t.playing) }; }, still);
+const beats = new Pulse($("musicBars"), null, () => { const m = stageNow().musik, t = player.info; return { cfg: m, colors: tint(m), song: t ? t.titel : "", on: Boolean(t && t.playing), hear: (z) => ohr.read(z) }; }, still);
+// Das Gehör für Ring und Auge. Zum Sprechen gibt es das Mikrofon sofort her.
+const ohr = new Ohr({ player, toast, cfg: () => (still() ? "aus" : stageNow().musik.gehoer), free: () => !player.hushed && !voice.state }); player.quiet = () => ohr.shut();
 const eye = new Eye($("eye"), $("eyeVideo"));
 let pics = [];
 // Alle Bilder für die nächste Nachricht: angehängte Fotos und, wenn die Kamera offen ist, ihr Bild von jetzt
@@ -180,7 +183,7 @@ chat.tools = {
         if (!Object.keys(o).length) throw fail("Dieses Aussehen kenne ich nicht."); await saveLook(o); return "Aussehen geändert";
     }
 };
-const home = new Home({ pictures, still, playing: () => document.body.classList.contains("spielt"), eye: () => ({ c: stageNow().auge, colors: inner.tones(), base: inner.gaze(), doing: inner.doing(), rest: inner.stage.on }), $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, musing, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
+const home = new Home({ pictures, still, hear: (z) => ohr.read(z), playing: () => document.body.classList.contains("spielt"), eye: () => ({ c: stageNow().auge, colors: inner.tones(), base: inner.gaze(), doing: inner.doing(), rest: inner.stage.on }), $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, musing, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
 const idle = () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !chat.alone && !voice.state && !$("text").value && !pics.length;
 const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);

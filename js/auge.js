@@ -1,5 +1,6 @@
 // Das Auge: Artemis zeigt sich als Auge in einer Kugel, das schaut, blinzelt und im Seelenbild zu Bildern wird.
 // motor() zeichnet nur in seine eigene kleine Fläche. Wo sie schwebt und wie groß sie ist, macht die Klasse Auge per Verschiebung, das übernimmt die Grafikkarte.
+import { lively, mindOf, spot, Tanz } from "./tanz.js";
 import { Bremse, CHANCE, Einfall, PACE, pickPlay } from "./einfall.js";
 export function motor(blatt) {
     var N = 18, O = 13, J = 72, T = Math.PI * 2, g = blatt.getContext("2d");
@@ -215,7 +216,7 @@ export const EYE = {
 export function eyeCfg(raw) {
     const o = raw && typeof raw === "object" ? raw : {}, pick = (k, or) => (EYE[k].some((x) => x[0] === o[k]) ? o[k] : or);
     // „Immer“ hieß bis Fassung 1 auf der Startseite: Auge zeigen. Seit Fassung 2 entstehen die Bilder dort aus dem Auge.
-    return { v: 2, modus: o.modus === "immer" && o.v !== 2 ? "zwischen" : pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), start: pick("start", "wechsel"), zeigt: pick("zeigt", "beides"), halten: pick("halten", 20), spiel: pick("spiel", "normal"), tempo: pick("tempo", "normal"), musik: o.musik !== false, funke: o.funke !== false, spar: o.spar === true };
+    return { v: 2, modus: o.modus === "immer" && o.v !== 2 ? "zwischen" : pick("modus", "aus"), art: pick("art", "beides"), groesse: pick("groesse", 100), sekunden: pick("sekunden", 20), start: pick("start", "wechsel"), zeigt: pick("zeigt", "beides"), halten: pick("halten", 20), spiel: pick("spiel", "normal"), tempo: pick("tempo", "normal"), musik: o.musik !== false, tanz: o.tanz !== false, funke: o.funke !== false, spar: o.spar === true };
 }
 // So schaut es, wenn sonst nichts ist: nach Uhrzeit und Laune
 export function gaze(score, t = new Date()) { const h = t.getHours() + t.getMinutes() / 60; return h >= 23 || h < 5.5 ? (score < 60 ? "schlaf" : "muede") : h >= 22 || h < 6.5 ? "muede" : score < 35 ? "beleidigt" : score >= 75 ? "froh" : "ruhig"; }
@@ -226,8 +227,8 @@ export const aim = (e) => { const r = e.getBoundingClientRect(); return { x: r.l
 export const shaped = (s, k) => { const [turn, x, y] = (s && s.shape) || [0, 1, 1]; return `${turn ? `rotate(${turn.toFixed(3)}rad) ` : ""}scale(${(k * x).toFixed(4)},${(k * y).toFixed(4)})`; };
 
 export class Auge {
-    // tools: { $, el, cfg(), colors() fünf feste Farben, mood(), doing() "hoert", "denkt", "spricht" oder "", still() }
-    constructor(tools) { Object.assign(this, tools, { on: false, at: "weg", times: [], run: 0, vx: 0, vy: 0, way: Math.random() * 90, step: 0, greeted: 0, textTill: 0, piece: null, brake: new Bremse() }); }
+    // tools: { $, el, cfg(), colors() fünf feste Farben, mood(), doing() "hoert", "denkt", "spricht" oder "", still(), hear(z) was zu hören ist, plays() }
+    constructor(tools) { Object.assign(this, tools, { on: false, at: "weg", times: [], run: 0, vx: 0, vy: 0, way: Math.random() * 90, step: 0, greeted: 0, textTill: 0, piece: null, dance: new Tanz(), brake: new Bremse() }); }
     get c() { const c = this.cfg(); return c.modus === "aus" || this.still() ? null : c; }
     after(s, fn) { const r = this.run; this.times.push(setTimeout(() => { if (this.run === r) fn(); }, s * 1000)); }
     halt() { this.run++; this.times.forEach(clearTimeout); this.times = []; this.drop(); this.textTill = 0; if (this.text) this.text.style.opacity = "0"; }
@@ -285,14 +286,14 @@ export class Auge {
         if (this.on) return; this.on = true; this.pos = null; this.vx = this.vy = this.step = this.drawn = 0; const r = (this.loop = (this.loop || 0) + 1), f = (z) => { if (!this.on || this.loop !== r) return; this.frame(z); requestAnimationFrame(f); }; requestAnimationFrame(f);
     }
     feeling() {
-        const base = this.mood(), d = this.doing(), t = Date.now(); if (this.at !== "bild") { if (d === "hoert") return "neugierig"; if (d === "denkt") return "denkt"; if (d === "spricht") return base === "beleidigt" ? base : "froh"; } if (this.at === "ring") return "froh";
+        const base = this.mood(), d = this.doing(), t = Date.now(); if (this.at !== "bild") { if (d === "hoert") return "neugierig"; if (d === "denkt") return "denkt"; if (d === "spricht") return base === "beleidigt" ? base : "froh"; } if (this.at === "ring") return this.cfg().tanz ? mindOf(this.dance, this.plays()) : "froh";
         if (this.piece) return this.piece.mood; if (this.mind && t < this.mindTill) return this.mind; if (TIRED.test(base)) return base; if (!(t < this.turnAt)) { this.turnAt = t + 6000 + Math.random() * 7000; this.own = any(base === "froh" ? ["froh", "neugierig", "ruhig"] : ["ruhig", "ruhig", "neugierig", "denkt"]); } return this.own;
     }
     // Gezeichnet wird selten, bewegt wird oft: Dazwischen verschiebt sich nur die fertige Kugel
     frame(z) {
         const c = this.c, m = this.m, W = innerWidth, H = innerHeight; if (!c) { this.halt(); this.go(0.2); return this.gone(); }
         const dt = this.step ? Math.max(0, Math.min(0.4, (z - this.step) / 1000)) : 0.05; this.step = z; let far = 14, calm = 6.4, Z = this.at === "bild" ? this.goal : null;
-        if (this.at === "ring") { if (!this.place || z - this.seen > 500) { const e = this.$("stageMusic"); this.seen = z; if (!e) { this.go(0.2); } else { const r = e.getBoundingClientRect(); this.place = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width * 0.5 * Math.min(0.92, (0.74 * c.groesse) / 100) }; } } Z = this.place; }
+        if (this.at === "ring") { if (!this.place || z - this.seen > 500) { const e = this.$("stageMusic"); this.seen = z; if (!e) { this.go(0.2); } else { const r = e.getBoundingClientRect(), { k, room } = spot(Math.min(0.92, (0.74 * c.groesse) / 100), c.tanz); this.place = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width * 0.5 * k }; this.room = room; } } Z = this.place; }
         const floor = H * 0.94, reads = Date.now() < this.textTill, high = reads ? this.textHigh || 0 : 0; let R;
         if (!Z) {
             const r = Math.max(24, Math.min(this.base, W / 2.3, (floor - high) / 2.9)), quick = { aus: 0, langsam: 0.4, normal: 1, schnell: 2.2 }[c.tempo], my = reads ? Math.max(r * 1.3, (floor - high - r * 0.3) * 0.5) : floor * 0.5, want = m.nah || reads || !quick ? 0 : m.stim === "schlaf" ? 0.12 : m.stim === "muede" ? 0.4 : 1;
@@ -307,9 +308,10 @@ export class Auge {
         // Fertig verwandelt muss es genau auf dem Bild liegen
         if (this.at === "bild" && m.morph > 0.5) { const i = (m.morph - 0.5) * 2; p.x += (Z.x - p.x) * i; p.y += (Z.y - p.y) * i; p.r += (Z.r - p.r) * i; }
         this.hop = Math.max(0, (this.hop || 0) - dt); const up = this.hop ? Math.abs(Math.sin(this.hop * 7)) * Math.min(1, this.hop) * 0.3 * p.r : 0;
-        this.sheet.style.transform = `translate3d(${p.x.toFixed(2)}px,${(p.y - up).toFixed(2)}px,0) ${shaped(s, p.r / this.base)}`; this.text.style.top = `${Math.round(Math.min(p.y + p.r * 1.3, floor - (this.textHigh || 0)))}px`;
+        const ring = this.at === "ring" && c.tanz && this.place, x = ring ? this.dance.step(dt, this.hear(z), this.plays(), this.room) : null;
+        this.sheet.style.transform = `translate3d(${(p.x + (x ? x[0] * p.r : 0)).toFixed(2)}px,${(p.y - up + (x ? x[1] * p.r : 0)).toFixed(2)}px,0) ${shaped(x ? { shape: x.slice(2, 5) } : s, p.r / this.base)}`; this.text.style.top = `${Math.round(Math.min(p.y + p.r * 1.3, floor - (this.textHigh || 0)))}px`;
         if (this.drawn && z - this.drawn < m.pause() - 6) return; const gap = this.drawn ? Math.min(0.4, (z - this.drawn) / 1000) : 0.05; this.drawn = z;
-        m.stim = this.feeling(); m.musik = this.at === "ring"; if (this.doing() === "spricht" || m.musik) m.pegelZiel = Math.max(m.pegelZiel, 0.12 + 0.5 * Math.abs(Math.sin(z / 97) * Math.sin(z / 233))); m.wx = this.vx / p.r; m.wy = this.vy / p.r;
+        m.stim = this.feeling(); m.musik = this.at === "ring"; if (this.doing() === "spricht" || m.musik) m.pegelZiel = Math.max(m.pegelZiel, 0.12 + 0.5 * Math.abs(Math.sin(z / 97) * Math.sin(z / 233))); m.wx = this.vx / p.r; m.wy = this.vy / p.r; if (ring) lively(this.dance, m);
         const start = performance.now(); m.bild(gap); if (this.brake.add(performance.now() - start, c.spar)) { this.look(c); this.drawn = 0; }
     }
 }

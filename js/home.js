@@ -26,7 +26,7 @@ export class Home {
         $("homeSign").onclick = () => { if (this.wish && this.blick.active) this.wish = ""; if (this.blick.tap()) return; this.pictures.next(); this.wish = this.wish && this.pictures.id; this.draw(); };
         $("homeThought").onclick = () => this.show(this.reply ? "chat" : "inner");
         $("homeMoreBtn").onclick = () => { const on = $("homeMore").hidden; $("homeMore").hidden = !on; $("homeMoreBtn").setAttribute("aria-expanded", on); if (!on && this.panel) this.toggle(this.panel); };
-        this.blick = new Blick({ $, el: this.el, get: this.eye, still: this.still, symbols: () => { const { modus, zeigt } = this.eye().c; return modus === "zwischen" && zeigt !== "beides" ? zeigt === "bilder" : this.cfg().bild === "beide"; }, wish: () => (this.wish && this.wish === this.pictures.id ? this.wish : ""), fresh: () => { if (this.pictures.lib) this.pictures.next(); }, paint: (b) => this.pictures.paint(b), playing: this.playing });
+        this.blick = new Blick({ $, el: this.el, get: this.eye, still: this.still, symbols: () => { const { modus, zeigt } = this.eye().c; return modus === "zwischen" && zeigt !== "beides" ? zeigt === "bilder" : this.cfg().bild === "beide"; }, wish: () => (this.wish && this.wish === this.pictures.id ? this.wish : ""), fresh: () => { if (this.pictures.lib) this.pictures.next(); }, paint: (b) => this.pictures.paint(b), playing: this.playing, hear: this.hear });
         setInterval(() => { if (this.on && !document.hidden) { this.spot++; this.thought(); } }, 25000);
         setInterval(() => { if (this.on && !document.hidden) this.clock(); }, 1000);
     }

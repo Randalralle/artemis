@@ -148,6 +148,7 @@ export class Player {
     // Pause, solange gesprochen wird
     hush(on) {
         this.hushed = Math.max(0, (this.hushed || 0) + (on ? 1 : -1));
+        if (on && this.quiet) this.quiet();
         if (on && this.playing) { this.paused = true; this.toggle(false); } else if (!this.hushed && this.paused) { this.paused = false; this.toggle(true); }
     }
     // Das iPhone lässt Ton später nur von selbst starten, wenn er einmal beim Tippen lief

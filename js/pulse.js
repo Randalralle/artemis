@@ -1,9 +1,10 @@
-// Das Musikbild: eine Form rund um den Kreis, die mit der Musik schlägt. Eine Webseite darf den Ton von YouTube und Radio
-// nicht mithören. Deshalb bewegt sich das Bild zu einem erfundenen Takt, der zu jedem Lied ein anderer ist.
+// Das Musikbild: eine Form rund um den Kreis, die mit der Musik schlägt. Was zu hören ist, sagt das Gehör (ohr.js).
+// Kann es ein Lied nicht hören, bewegt sich das Bild zu einem erfundenen Takt, der zu jedem Lied ein anderer ist.
 const SHARP = 1.5;
 export const PULSE = {
     kraft: { sanft: "Sanft", normal: "Normal", stark: "Stark", extrem: "Extrem" }, dicke: { fein: "Fein", normal: "Normal", kraeftig: "Kräftig" }, farbart: { bunt: "Bunt", eine: "Eine Farbe", verlauf: "Verlauf", laut: "Nach Lautstärke" },
-    drehen: { aus: "Aus", langsam: "Langsam", ruck: "Ruck beim Schlag" }, rand: { linien: "Linien", wellen: "Gefüllte Wellen", balken: "Balken", stadt: "Neonstadt", aus: "Nichts" }
+    drehen: { aus: "Aus", langsam: "Langsam", ruck: "Ruck beim Schlag" }, rand: { linien: "Linien", wellen: "Gefüllte Wellen", balken: "Balken", stadt: "Neonstadt", aus: "Nichts" },
+    gehoer: { lied: "Freie Musik", mikro: "Alles, auch mit dem Mikrofon", aus: "Nein, eigener Takt" }
 };
 export const RINGS = { strahlen: "Strahlen", spitzen: "Spitzen", perlen: "Perlen", bluete: "Blüte", welle: "Fließende Welle", boegen: "Bögen", staub: "Sternenstaub", sonne: "Sonnenkranz", hochhaus: "Neonstadt", bloecke: "Blockring", bruch: "Bruchwelle" };
 export const EVERY = [[0, "Nur mit neuem Lied"], [30, "30 Sek."], [60, "1 Min."], [180, "3 Min."], [300, "5 Min."]];
@@ -12,20 +13,20 @@ export const four = (x) => (Array.isArray(x) && x.length === 4 && x.every((f) =>
 export function pulseCfg(o) {
     const c = o && typeof o === "object" ? o : {}, has = (k, or) => (typeof c[k] === "string" && Object.hasOwn(PULSE[k], c[k]) ? c[k] : or);
     // formen: leer heißt alle im Wechsel
-    return { formen: Array.isArray(c.formen) ? Object.keys(RINGS).filter((k) => c.formen.includes(k)) : ["spitzen"], wechsel: EVERY.some((x) => x[0] === c.wechsel) ? c.wechsel : 60, kraft: has("kraft", "stark"), dicke: has("dicke", "normal"), farbart: has("farbart", "bunt"), farben: four(c.farben), drehen: has("drehen", "ruck"), ringe: c.ringe !== false, rand: has("rand", "linien") };
+    return { formen: Array.isArray(c.formen) ? Object.keys(RINGS).filter((k) => c.formen.includes(k)) : ["spitzen"], wechsel: EVERY.some((x) => x[0] === c.wechsel) ? c.wechsel : 60, kraft: has("kraft", "stark"), dicke: has("dicke", "normal"), farbart: has("farbart", "bunt"), farben: four(c.farben), drehen: has("drehen", "ruck"), ringe: c.ringe !== false, rand: has("rand", "linien"), gehoer: has("gehoer", "lied") };
 }
 const hash = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h ^ (h >>> 15)) >>> 0; };
 // Der erfundene Takt: 24 Werte von Bass bis Höhen und der Schlag, je nach Lied 84 bis 132 Schläge in der Minute
 export function beat(song, s) {
     const h = hash(song), len = 60 / (84 + (h % 49)), at = (s % len) / len, off = ((s + len / 2) % len) / len, kick = Math.exp(-at * 3.2) * (Math.floor(s / len) % 4 ? 0.85 : 1), high = Math.exp(-off * 4.5);
-    return { n: Math.floor(s / len), bass: kick, v: Array.from({ length: 24 }, (_, k) => Math.max(0.04, Math.min(1, (k < 7 ? kick * (1 - k * 0.06) : k > 15 ? high * 0.7 : 0.3 + 0.25 * Math.sin(s * 3 + k + (h % 7))) * (0.8 + 0.2 * Math.sin(s * 5 + k * 2.3))))) };
+    return { n: Math.floor(s / len), len, at, bass: kick, v: Array.from({ length: 24 }, (_, k) => Math.max(0.04, Math.min(1, (k < 7 ? kick * (1 - k * 0.06) : k > 15 ? high * 0.7 : 0.3 + 0.25 * Math.sin(s * 3 + k + (h % 7))) * (0.8 + 0.2 * Math.sin(s * 5 + k * 2.3))))) };
 }
 
 // Ein stehendes Bild für die Auswahl
 export function paintRing(canvas, form, colors) { canvas.width = canvas.height = 208; circle(canvas.getContext("2d"), { sharp: 0.4, form, farbe: colors, ringe: [], phase: 0, bass: 0.8, ist: beat("Vorschau", 0.02).v.map((x) => x * 0.95) }, { ...pulseCfg(null), dicke: "kraeftig", ringe: false }, 24, 0.02); }
 
 export class Pulse {
-    // ring und low sind Zeichenflächen (low darf fehlen), get() liefert { cfg, colors, song, on }. still() heißt: Bewegung ist abgeschaltet.
+    // ring und low sind Zeichenflächen (low darf fehlen), get() liefert { cfg, colors, song, on, hear }. still() heißt: Bewegung ist abgeschaltet.
     constructor(ring, low, get, still) { Object.assign(this, { ring, low, get, still, t: { ist: Array(24).fill(0.12), ringe: [], phase: 0, bass: 0 }, at: 0, beat: -1, job: 0 }); ring.width = ring.height = 520 * SHARP; }
     start() { if (!this.job) this.job = requestAnimationFrame((z) => this.frame(z)); }
     stop() { cancelAnimationFrame(this.job); this.job = 0; }
@@ -37,12 +38,12 @@ export class Pulse {
     }
     frame(z) {
         this.job = 0; if (!this.ring.isConnected) return;
-        const { cfg: m, colors, song, on } = this.get(), quiet = this.still(), again = () => { if (on && !quiet && !document.hidden) this.start(); };
+        const { cfg: m, colors, song, on, hear } = this.get(), quiet = this.still(), again = () => { if (on && !quiet && !document.hidden) this.start(); };
         // Nicht zu sehen oder zu früh: nur warten, etwa 30 Bilder je Sekunde reichen
         if ((z - this.at < 30 && z > this.at) || !this.ring.offsetParent) return again();
         const dt = Math.max(0, Math.min(0.2, (z - this.at) / 1000)), t = this.t, s = z / 1000; this.at = z; this.pick(m, song);
         const key = JSON.stringify([colors, m.farbart]); if (this.key !== key) { this.key = key; t.farbe = m.farbart === "eine" ? Array(4).fill(colors[0]) : colors; t.verlauf = t.stufen = null; }
-        const b = beat(song, s), up = 1 - Math.exp(-dt * 38), down = 1 - Math.exp(-dt * 9), to = (x, y) => x + (y - x) * (quiet ? 1 : y > x ? up : down), rest = !on || quiet;
+        const b = on && !quiet && hear ? hear(z) : beat(song, s), up = 1 - Math.exp(-dt * 38), down = 1 - Math.exp(-dt * 9), to = (x, y) => x + (y - x) * (quiet ? 1 : y > x ? up : down), rest = !on || quiet;
         if (!rest && b.n !== this.beat) { this.beat = b.n; if (m.ringe && t.ringe.length < 3) t.ringe.push(0); if (m.drehen === "ruck") t.stoss = t.seite = -(t.seite || 1); }
         t.ist = t.ist.map((x, k) => to(x, rest ? 0.2 + 0.1 * Math.sin(k * 0.9) : b.v[k])); t.bass = to(t.bass, rest ? 0.2 : b.bass);
         circle(this.ring.getContext("2d"), t, m, 48, dt);

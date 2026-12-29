@@ -1,5 +1,6 @@
 // Das Auge auf der Startseite: Symbol, Uhrzeit und Musikring entstehen aus seinen Linien und werden wieder zum Auge, wie auf dem Spiegel.
 import { motor, linesOf, aim, KIND, hex, TIRED, shaped } from "./auge.js";
+import { lively, mindOf, spot, Tanz } from "./tanz.js";
 import { Bremse, CHANCE, Einfall, PACE, pickPlay, PLAYS } from "./einfall.js";
 
 // Zieht die Umrisse einer Fläche nach (alpha 0 bis 255, w mal h). Gibt geschlossene Linienzüge [[x, y], …] zurück.
@@ -30,8 +31,8 @@ function textLines(e, goal) {
 }
 
 export class Blick {
-    // tools: { $, el, get() { c, colors, base, doing, rest }, still(), symbols() Symbole erlaubt?, wish() gewünschtes Symbol oder "", fresh() wählt das nächste, paint(box), playing() }
-    constructor(tools) { Object.assign(this, tools, { phase: "weg", busy: false, times: [], run: 0, next: 0, last: "bild", greeted: 0, on: false, piece: null, playAt: 0, demo: "", hop: 0, brake: new Bremse() }); setInterval(() => this.tick(), 500); }
+    // tools: { $, el, get() { c, colors, base, doing, rest }, still(), symbols() Symbole erlaubt?, wish() gewünschtes Symbol oder "", fresh() wählt das nächste, paint(box), playing(), hear(z) was zu hören ist }
+    constructor(tools) { Object.assign(this, tools, { phase: "weg", busy: false, times: [], run: 0, next: 0, last: "bild", greeted: 0, on: false, piece: null, playAt: 0, demo: "", hop: 0, dance: new Tanz(), brake: new Bremse() }); setInterval(() => this.tick(), 500); }
     get sign() { return this.$("homeSign"); }
     get home() { return this.$("home"); }
     // Hat das Auge gerade den Platz des Symbols?
@@ -121,7 +122,7 @@ export class Blick {
     where() {
         const c = this.get().c; if (this.at === "ziel") { this.place = this.goal; return; }
         if (this.at === "uhr") { this.place = this.local(this.around(words(this.$("homeTime")))); return; }
-        const e = this.at === "ring" ? this.$("musicDisc") : this.sign, w = e.offsetWidth, r = e.getBoundingClientRect(); if (w) this.place = this.local({ x: r.left + r.width / 2, y: r.top + r.height / 2, r: this.at === "ring" ? w * 0.5 * Math.min(0.86, (0.72 * c.groesse) / 100) : (w / 2) * (this.swap ? Math.min(1.12, (0.8 * c.groesse) / 100) : 1) });
+        const e = this.at === "ring" ? this.$("musicDisc") : this.sign, w = e.offsetWidth, r = e.getBoundingClientRect(), { k, room } = spot(Math.min(0.86, (0.72 * c.groesse) / 100), c.tanz); this.room = room; if (w) this.place = this.local({ x: r.left + r.width / 2, y: r.top + r.height / 2, r: this.at === "ring" ? w * 0.5 * k : (w / 2) * (this.swap ? Math.min(1.12, (0.8 * c.groesse) / 100) : 1) });
     }
     come(at, jump) {
         if (!this.sheet) { this.box = this.el("div"); this.box.id = "homeEye"; this.box.setAttribute("aria-hidden", "true"); this.sheet = this.el("canvas"); this.thing = this.el("div"); this.thing.id = "homeThing"; this.box.append(this.sheet, this.thing); this.home.append(this.box); this.m = motor(this.sheet); this.base = 0; }
@@ -132,10 +133,10 @@ export class Blick {
         if (this.base && r < this.base * 1.05 && r > this.base * 0.7) return; this.base = r; const css = Math.round(r * 3), px = Math.min([640, 440, 320][this.brake.level(this.get().c.spar)], Math.round(css * (devicePixelRatio || 1)));
         Object.assign(this.sheet.style, { width: `${css}px`, height: `${css}px`, margin: `${-css / 2}px 0 0 ${-css / 2}px` }); if (this.sheet.width !== px) { this.sheet.width = this.sheet.height = px; this.drawn = 0; }
     }
-    put(y = 0) { const p = this.pos; this.sheet.style.transform = `translate3d(${p.x.toFixed(2)}px,${(p.y + y).toFixed(2)}px,0) ${shaped(this.piece, p.r / this.base)}`; }
+    put(y = 0, x = null) { const p = this.pos; this.sheet.style.transform = `translate3d(${(p.x + (x ? x[0] * p.r : 0)).toFixed(2)}px,${(p.y + (x ? x[1] * p.r : y)).toFixed(2)}px,0) ${shaped(x ? { shape: x.slice(2, 5) } : this.piece, p.r / this.base)}`; }
     draw() { if (this.looping) return; this.looping = true; this.step = this.drawn = 0; const f = (z) => { if (!this.on || !this.seen) { this.looping = false; return; } this.frame(z); requestAnimationFrame(f); }; requestAnimationFrame(f); }
     feeling(x, z) {
-        const t = Date.now(); if (this.busy) return "denkt"; if (this.piece) return this.piece.mood; if (x.doing) return { hoert: "neugierig", denkt: "denkt" }[x.doing] || (x.base === "beleidigt" ? x.base : "froh"); if (this.at === "ring" || z < this.glad) return "froh"; if (TIRED.test(x.base)) return x.base;
+        const t = Date.now(); if (this.busy) return "denkt"; if (this.piece) return this.piece.mood; if (x.doing) return { hoert: "neugierig", denkt: "denkt" }[x.doing] || (x.base === "beleidigt" ? x.base : "froh"); if (this.at === "ring" && x.c.tanz) return mindOf(this.dance, this.playing()); if (this.at === "ring" || z < this.glad) return "froh"; if (TIRED.test(x.base)) return x.base;
         if (!(t < this.turnAt)) { const l = x.base === "froh" ? ["froh", "neugierig", "ruhig"] : ["ruhig", "ruhig", "neugierig", "denkt"]; this.turnAt = t + 6000 + Math.random() * 7000; this.own = l[Math.floor(Math.random() * l.length)]; } return this.own;
     }
     frame(z) {
@@ -148,9 +149,9 @@ export class Blick {
         for (let i = 0; i < n; i++) { this.vx += ((Z.x - p.x) * far - this.vx * calm) * d; this.vy += ((Z.y - p.y) * far - this.vy * calm) * d; p.x += this.vx * d; p.y += this.vy * d; } p.r += (Z.r - p.r) * (1 - Math.exp(-dt * 4));
         // Fertig verwandelt liegt es genau auf dem Bild
         if (this.at === "ziel" && m.morph > 0.4) { const i = (m.morph - 0.4) / 0.6; p.x += (Z.x - p.x) * i; p.y += (Z.y - p.y) * i; p.r += (Z.r - p.r) * i; }
-        this.size(Math.max(p.r, Z.r)); this.hop = Math.max(0, this.hop - dt); this.put(this.at === "ziel" || (s && s.path) ? 0 : (c.tempo === "aus" ? 0 : Math.sin(z / 1300) * p.r * 0.03) - (this.hop ? Math.abs(Math.sin(this.hop * 7)) * Math.min(1, this.hop) * 0.3 * p.r : 0));
+        this.size(Math.max(p.r, Z.r)); this.hop = Math.max(0, this.hop - dt); const ring = this.at === "ring" && c.tanz, dance = ring ? this.dance.step(dt, this.hear(z), this.playing(), this.room) : null; this.put(this.at === "ziel" || (s && s.path) ? 0 : (c.tempo === "aus" ? 0 : Math.sin(z / 1300) * p.r * 0.03) - (this.hop ? Math.abs(Math.sin(this.hop * 7)) * Math.min(1, this.hop) * 0.3 * p.r : 0), dance);
         if (this.drawn && z - this.drawn < m.pause() - 6) return; const gap = this.drawn ? Math.min(0.4, (z - this.drawn) / 1000) : 0.05; this.drawn = z || 1; const x = this.look();
-        m.stim = this.feeling(x, z); m.musik = this.at === "ring" && this.playing(); if (x.doing === "spricht" || m.musik) m.pegelZiel = Math.max(m.pegelZiel, 0.12 + 0.5 * Math.abs(Math.sin(z / 97) * Math.sin(z / 233))); m.wx = this.vx / p.r; m.wy = this.vy / p.r;
+        m.stim = this.feeling(x, z); m.musik = this.at === "ring" && this.playing(); if (x.doing === "spricht" || m.musik) m.pegelZiel = Math.max(m.pegelZiel, 0.12 + 0.5 * Math.abs(Math.sin(z / 97) * Math.sin(z / 233))); m.wx = this.vx / p.r; m.wy = this.vy / p.r; if (ring) lively(this.dance, m);
         const start = performance.now(); m.bild(gap); if (this.brake.add(performance.now() - start, c.spar)) this.base = 0;
     }
 }
