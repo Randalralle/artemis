@@ -13,7 +13,7 @@ export function schema(text) {
 }
 const fail = (m) => Object.assign(new Error(m), { friendly: true });
 
-// app: { ask, soul, save, get() Stand auf diesem Gerät, set(stand), daten(), pictures, player, sprich(text), palette, augenArt, ruhig, photo, schrift }
+// app: { ask, soul, save, get() Stand auf diesem Gerät, set(stand), daten(), pictures, player, sprich(text), schweig(), musik() läuft gerade Musik, palette, augenArt, ruhig, photo, schrift }
 export async function starte(host, app) {
     const lib = await app.pictures.load(), merk = { ...(app.get() || {}) }, sichere = () => app.set({ ...merk });
     const kern = neuesSpiel({
@@ -38,14 +38,14 @@ export async function starte(host, app) {
             const r = await fetch(url, { signal: AbortSignal.timeout(20000), referrerPolicy: "no-referrer", credentials: "omit" }); if (!r.ok) throw new Error(`Ausschnitt ${r.status}`);
             const b = await r.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 9e6) throw new Error("Ausschnitt unbrauchbar"); return b;
         },
-        musikStill: (an) => app.player.hush(an), sagen: app.sprich
+        musikStill: (an) => app.player.hush(an), sagen: app.sprich, schweig: app.schweig
     });
     const root = host.shadowRoot || host.attachShadow({ mode: "open" }), css = document.createElement("link"); css.rel = "stylesheet"; css.href = new URL("../../spiele.css", import.meta.url).href;
     // Erst zeigen, wenn das Aussehen da ist
     await new Promise((ok, no) => { css.onload = ok; css.onerror = () => no(fail("Die Spiele konnten nicht geladen werden. Bist du online?")); root.replaceChildren(css); });
-    const ui = seite(root, kern, { palette: app.palette, art: app.augenArt(), ruhig: app.ruhig, schrift: app.schrift, photo: app.photo, merk: merk.klein || {}, merke: (t) => { merk.klein = { ...merk.klein, ...t }; sichere(); } });
+    const ui = seite(root, kern, { palette: app.palette, art: app.augenArt(), ruhig: app.ruhig, musik: app.musik, schrift: app.schrift, photo: app.photo, merk: merk.klein || {}, merke: (t) => { merk.klein = { ...merk.klein, ...t }; sichere(); } });
     return { kern, ui, weg() { try { kern.spielZu(); } catch (e) { console.error(e); } ui.weg(); } };
 }
 // Welches Spiel gemeint ist, wenn du es sagst
-const NAMEN = { malenalle: /alle/, malen: /montagsmaler|ich male|du r[aä]tst/, raten: /du malst|artemis malt|ich rate/, ttt: /tic|tac|drei in/, vier: /vier/, flipper: /flipper/, jagd: /sternenjagd|asteroid/, wer: /wer bin ich/, luege: /l[uü]ge/, abenteuer: /abenteuer|geschichte/, lied: /lied|musikr/, takt: /takt/, bloecke: /kristall/, schlange: /komet|schlange|snake/, memory: /memory/, folge: /farbfolge|senso/, schiffe: /schiff/, foto: /foto/, sudoku: /sudoku/, kreuz: /kreuzwort/, suche: /wortsuche|suchsel/, rechnen: /rechen/, zahlen: /zahlen/, ssp: /schere|papier/ };
+const NAMEN = { malenalle: /alle/, malen: /montagsmaler|ich male|du r[aä]tst|du malst|artemis malt|ich rate/, ttt: /tic|tac|drei in/, vier: /vier/, flipper: /flipper/, jagd: /sternenjagd|asteroid/, wer: /wer bin ich/, luege: /l[uü]ge/, abenteuer: /abenteuer|geschichte/, lied: /lied|musikr/, takt: /takt/, bloecke: /kristall/, schlange: /komet|schlange|snake/, memory: /memory/, folge: /farbfolge|senso/, schiffe: /schiff/, foto: /foto/, sudoku: /sudoku/, kreuz: /kreuzwort/, suche: /wortsuche|suchsel/, rechnen: /rechen/, zahlen: /zahlen/, ssp: /schere|papier/, tetris: /tetris|sternenbl/, mond: /pac.?man|mondhunger/, invasion: /invasion|space.?invader/, pong: /pong|lichtball/, strasse: /frogger|sternenstra/, zwei: /2048|zweitausendachtundvierzig/ };
 export const gemeint = (text) => { const t = String(text || "").toLowerCase(); return NAMEN[t.trim()] ? t.trim() : Object.keys(NAMEN).find((k) => (k === "malenalle" ? /montagsmaler.*alle/.test(t) : NAMEN[k].test(t))) || ""; };

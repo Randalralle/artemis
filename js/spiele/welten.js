@@ -90,7 +90,7 @@ export function jagdWelt(zufall) {
     const neu = 1 + Math.floor(w.zeit / 18); if (neu > w.welle) { w.welle = neu; w.ev.push({ art: 'welle' }); }
     const k = 1 - Math.exp(-dt * 16); w.x += (Math.max(20, Math.min(380, w.zx)) - w.x) * k; w.y += (Math.max(400, Math.min(690, w.zy)) - w.y) * k;
     const a = w.auge, t = w.zeit; a.x = 200 + Math.sin(t * (.5 + w.welle * .05)) * 125; a.y = 78 + Math.sin(t * 1.3) * 12;
-    if ((feuer -= dt) <= 0) { feuer = .2; if (t < w.doppel) w.schuss.push({ x: w.x - 11, y: w.y - 14 }, { x: w.x + 11, y: w.y - 14 }); else w.schuss.push({ x: w.x, y: w.y - 22 }); w.ev.push({ art: 'feuer' }); }
+    if ((feuer -= dt) <= 0 && w.hand !== 0) { feuer = w.hand ? .15 : .2; if (t < w.doppel) w.schuss.push({ x: w.x - 11, y: w.y - 14 }, { x: w.x + 11, y: w.y - 14 }); else w.schuss.push({ x: w.x, y: w.y - 22 }); w.ev.push({ art: 'feuer' }); }
     if ((wurf -= dt) <= 0) { wurf = Math.max(.42, 1.5 - w.welle * .13) * (.7 + rnd() * .6); const r = rnd() < .3 ? 30 : rnd() < .6 ? 19 : 12, v = (85 + w.welle * 15) * (r > 26 ? .75 : 1) * (.8 + rnd() * .5), zx = rnd() < .5 ? w.x : rnd() * 400, d = Math.hypot(zx - a.x, 560); stein(a.x, a.y + 30, r, (zx - a.x) / d * v, 560 / d * v); w.ev.push({ art: 'wurf' }); }
     for (const s of w.schuss) {
       s.y -= 640 * dt;
@@ -195,6 +195,8 @@ export function taktWelt(zufall, stufe) {
   let schlag = 0, achtel = -5;
   w.mal = () => Math.min(4, 1 + Math.floor(w.welle / 10));
   w.setzen = (s) => { w.stueck = s; w.noten = s.noten.map((n) => ({ ...n })); w.schlaege = s.schlaege; w.dauer = s.dauer; w.bahnen = s.bahnen; w.zeit = -2.2; w.spielt = true; w.haelt = []; schlag = 0; achtel = -5; };
+  // Das ganze Lied ist jetzt gelesen: ab der Stelle g gelten die neuen Steine
+  w.nachlegen = (s, g) => { w.noten = w.noten.filter((n) => n.t < g).concat(s.noten.filter((n) => n.t >= g).map((n) => ({ ...n }))); w.schlaege = w.schlaege.filter((t) => t < g).concat(s.schlaege.filter((t) => t >= g)); w.dauer = s.dauer; };
   // rand: wie weit links (-1) oder rechts (1) in der Bahn getippt wurde. Knapp daneben zählt für die Nachbarbahn
   w.tipp = (bahn, rand, spaet) => {
     if (!w.spielt || w.aus) return; const t = w.zeit + (spaet || 0), such = (b, f) => w.noten.filter((q) => !q.fertig && q.bahn === b && Math.abs(q.t - t) < f).sort((p, q) => Math.abs(p.t - t) - Math.abs(q.t - t))[0];

@@ -48,7 +48,7 @@ python3 -m http.server      # lokal ansehen
 3. Sprache, Standort, Wetter, Kalender, Musik mit Tagebuch und „Unser Lied“, Wege, Sehen, eigenes Handeln und bewegtes Seelenbild
 4. Helfer für Alltag, Freizeit, Job, Gesundheit und Seele
 5. Umzug vom Spiegel
-6. Spiele (`js/spiele/`): 24 Spiele mit und gegen Artemis, einige auch zu zweit an einem iPhone. `kern.js` kennt die Regeln, `seite.js` zeigt sie in einem eigenen Shadow Root, `start.js` verbindet sie mit KI, Musik und Stimmung
+6. Spiele (`js/spiele/`): 29 Spiele mit und gegen Artemis, einige auch zu zweit an einem iPhone. Quer gehalten bekommen die Geschicklichkeitsspiele ein Gamepad, die Musik dazu wird auf dem Gerät berechnet. `kern.js` kennt die Regeln, `seite.js` zeigt sie in einem eigenen Shadow Root, `start.js` verbindet sie mit KI, Musik und Stimmung
 7. Beigebracht (`js/regeln.js`): „Wenn es dunkel wird, spiel ruhige Musik“. Uhrzeit, Sonne und Wetter lösen aus, solange die App offen ist
 
 ## Dienste

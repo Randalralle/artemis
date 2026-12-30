@@ -61,3 +61,94 @@ export function taktHoeren(mitte, seite, rate, stufe, instr) {
   });
   return { noten, schlaege: schlagF.map(zeit), dauer, bahnen, bpm: 60 * fps / lag, breit };
 }
+// Löst das gewählte Instrument aus dem Lied. Was ich nicht spiele, fehlt dann wirklich, wie bei einer Band ohne Gitarristen.
+// Hinweise sind: Klingt es lange oder knallt es? Welche Tonhöhe? Sitzt es in der Mitte oder an den Seiten?
+export function taktTrennen(l, r, rate, instr, breit, vor, lang) {
+  const N = 2048, H = 1024, K = N / 2 + 1, F = Math.floor((l.length - N) / H) + 1, c = new Float32Array(N / 2), s = new Float32Array(N / 2), w = new Float32Array(N), d = new Uint16Array(N), hz = rate / N;
+  for (let i = 0; i < N / 2; i++) { c[i] = Math.cos(2 * Math.PI * i / N); s[i] = Math.sin(2 * Math.PI * i / N); } for (let i = 0; i < N; i++) { w[i] = Math.sin(Math.PI * i / N); let q = 0; for (let j = 0; j < 11; j++) if (i >> j & 1) q |= 1 << (10 - j); d[i] = q; }
+  const fft = (re, im) => { for (let g = 2; g <= N; g <<= 1) { const h = g >> 1, q = N / g; for (let i = 0; i < N; i += g) for (let j = 0; j < h; j++) { const C = c[j * q], S = s[j * q], a = i + j, b = a + h, u = re[b] * C + im[b] * S, v = im[b] * C - re[b] * S; re[b] = re[a] - u; im[b] = im[a] - v; re[a] += u; im[a] += v; } } };
+  const Re = new Float32Array(F * N), Im = new Float32Array(F * N), X = new Float32Array(F * K), Q = new Float32Array(F * K), pk = new Float32Array(K), pp = new Float32Array(K);
+  for (let f = 0; f < F; f++) {
+    const re = Re.subarray(f * N, f * N + N), im = Im.subarray(f * N, f * N + N), o = f * H; for (let i = 0; i < N; i++) { re[d[i]] = l[o + i] * w[i]; im[d[i]] = r[o + i] * w[i]; } fft(re, im);
+    for (let k = 0; k < K; k++) { const j = (N - k) % N, a = (re[k] + re[j]) / 2, b = (im[k] - im[j]) / 2, e = (im[k] + im[j]) / 2, g = (re[j] - re[k]) / 2, p = a * a + b * b + e * e + g * g; X[f * K + k] = Math.sqrt(p); pk[k] = pk[k] * .6 + (a * e + b * g) * 2; pp[k] = pp[k] * .6 + p; Q[f * K + k] = Math.max(0, Math.min(1, (1 - pk[k] / (pp[k] + 1e-12)) * 1.9)); }
+  }
+  const t = new Float32Array(17), mitte = (n) => { for (let i = 1; i < n; i++) { const v = t[i]; let j = i - 1; while (j >= 0 && t[j] > v) { t[j + 1] = t[j]; j--; } t[j + 1] = v; } return t[n >> 1]; }, rampe = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+  const fenster = Float32Array.from({ length: K }, (_, k) => { const x = k * hz; return instr === 'bass' ? rampe(x, 25, 45) * (1 - rampe(x, 260, 750)) : instr === 'schlagzeug' ? 1 : rampe(x, 85, 190) * (1 - .6 * rampe(x, 5000, 9000)); });
+  const sl = new Float32Array(lang), sr = new Float32Array(lang), re = new Float32Array(N), im = new Float32Array(N);
+  for (let f = 0; f < F; f++) {
+    const ab = f * H - vor; if (ab + N <= 0 || ab >= lang) continue; const R = f * N, zr = Re.subarray(R, R + N), zi = Im.subarray(R, R + N), a = Math.max(0, f - 6), b = Math.min(F - 1, f + 6);
+    for (let k = 0; k < K; k++) {
+      let g = 0; if (fenster[k]) {
+        let n = 0; for (let q = a; q <= b; q++) t[n++] = X[q * K + k]; const h = mitte(n); n = 0; for (let q = Math.max(0, k - 8); q <= Math.min(K - 1, k + 8); q++) t[n++] = X[f * K + q]; const p = mitte(n), klingt = h * h / (h * h + p * p + 1e-12), seite = Q[f * K + k], x = k * hz;
+        if (instr === 'bass') g = Math.min(1, h / (X[f * K + k] + 1e-9) * 1.15) * (1 - .4 * seite); else if (instr === 'schlagzeug') g = Math.pow(1 - klingt, .8) * (breit && x > 180 && x < 6000 ? 1 - .7 * seite : 1); else g = breit ? Math.max(klingt, seite * .85) * (.2 + .8 * seite) : klingt * .85;
+        g *= fenster[k];
+      }
+      const j = (N - k) % N; re[d[k]] = zr[k] * g; im[d[k]] = -zi[k] * g; if (j !== k) { re[d[j]] = zr[j] * g; im[d[j]] = -zi[j] * g; }
+    }
+    fft(re, im); for (let i = 0; i < N; i++) { const o = ab + i; if (o >= 0 && o < lang) { sl[o] += re[i] * w[i] / N; sr[o] -= im[i] * w[i] / N; } }
+  }
+  const rl = new Float32Array(lang), rr = new Float32Array(lang); for (let i = 0; i < lang; i++) { rl[i] = (l[vor + i] || 0) - sl[i]; rr[i] = (r[vor + i] || 0) - sr[i]; }
+  return { rl, rr, sl, sr };
+}
+// Artemis' eigenes Stück: ein harter Riff, Ton für Ton ausgerechnet. Hier sind Band und Instrument wirklich getrennt
+export function taktRiff(stufe, instr, rate, zufall) {
+  let saat = Math.floor((zufall || .37) * 2147483000) + 1; const rnd = () => (saat = saat * 16807 % 2147483647) / 2147483647, rau = () => rnd() * 2 - 1, BPM = 132, S = 15 / BPM, bahnen = stufe === 'leicht' ? 3 : 4, wahl = (l) => l[Math.floor(rnd() * l.length)];
+  // Zahlen sind Halbtöne über dem tiefen E, x ist Pause, ein m dahinter heißt abgedämpft
+  const R = { a: wahl(['0 0m 0m 3 x 0m 5 x 0 0m 0m 6 5 x 3 x', '0 x 0m 0m 3 x 0m 0m 5 x 3 x 0 0m 0m 0m', '0 0m x 0 0m x 7 x 6 x 5 x 3 x 2 x']), b: wahl(['0 0m 0m 0m 0 0m 0m 0m 3 x 5 x 6 x 5 x', '0m 0m 0 x 0m 0m 3 x 0m 0m 5 x 3 x 0 x']), c1: '0 - - - - - - - 8 - - - - - 8 x', c2: '3 - - - - - - - 10 - - - 10 - 9 -', s: '0 - - - 0m 0m 0 x 3 - - - 3m 3m 5 x' };
+  const PLAN = 'i a a b a c1 c2 c1 c2 a b a a c1 c2 c1 c2 s s s s c1 c2 c1 c2 a a b e'.split(' '), T0 = 0, dauer = PLAN.length * 16 * S + 1.5, n = Math.floor(dauer * rate), neu = () => [new Float32Array(n), new Float32Array(n)], G = neu(), B = neu(), D = neu(), hz = (h) => 82.41 * Math.pow(2, h / 12), ev = { gitarre: [], bass: [], schlagzeug: [] };
+  // Gezupfte Saiten durch einen übersteuerten Verstärker
+  const zupf = (o, t, F, l, dumpf, treib, laut, hell) => {
+    const s = F.map((f) => { const p = Math.max(8, Math.round(rate / f)), y = new Float32Array(p); let v = 0; for (let i = 0; i < p; i++) { v += (rau() - v) * hell; y[i] = v; } return { p, y, j: 0 }; }), i0 = Math.round(t * rate), m = Math.min(Math.round(l * rate), n - i0), zu = dumpf ? .974 : .9988; let a = 0, b = 0, h = 0;
+    for (let i = 0; i < m; i++) { let x = 0; for (const q of s) { const k = q.j + 1 === q.p ? 0 : q.j + 1, v = q.y[q.j]; q.y[q.j] = (v + q.y[k]) * .5 * zu; q.j = k; x += v; } x = Math.tanh(x * treib); a += (x - a) * .34; b += (a - b) * .34; h += (b - h) * .012; o[i0 + i] += (b - h) * laut * Math.min(1, (m - i) / (rate * .012)); }
+  };
+  const trommel = (t, was, laut) => { const i0 = Math.round(t * rate), m = Math.min(Math.round(rate * { kick: .28, snare: .24, becken: .9, hat: .06 }[was]), n - i0); let h = 0; for (let i = 0; i < m; i++) { const s = i / rate, r = rau(); h += (r - h) * .3; let x = was === 'kick' ? Math.sin(6.283 * (48 * s + 3.6 * (1 - Math.exp(-s * 34)))) * Math.exp(-s * 11) * 1.05 + (r - h) * Math.exp(-s * 300) * .5 : was === 'snare' ? r * Math.exp(-s * 17) * .5 + Math.sin(6.283 * (185 * s + .8 * (1 - Math.exp(-s * 60)))) * Math.exp(-s * 22) * .6 : (r - h) * Math.exp(-s * (was === 'hat' ? 75 : 5)) * (was === 'hat' ? .22 : .3); x *= laut * .72; D[0][i0 + i] += x * (was === 'hat' ? .7 : 1); D[1][i0 + i] += x; } };
+  PLAN.forEach((k, takt) => {
+    const t0 = T0 + takt * 16 * S; if (k === 'i') { for (let i = 0; i < 4; i++) { trommel(t0 + i * 4 * S, 'hat', 2.2); trommel(t0 + i * 4 * S, 'kick', .8); if (i) ev.schlagzeug.push({ t: t0 + i * 4 * S, bahn: 0 }); } return; }
+    if (k === 'e') { zupf(G[0], t0, [hz(0), hz(7), hz(12)], 1.9, false, 3, .3, .6); zupf(G[1], t0, [hz(0) * 1.003, hz(7), hz(12)], 1.9, false, 3, .3, .6); zupf(B[0], t0, [hz(-12)], 1.9, false, 1.5, .42, .25); trommel(t0, 'kick', 1); trommel(t0, 'becken', 1); for (const q of ['gitarre', 'bass']) ev[q].push({ t: t0, h: 0, lang: 1.4 }); ev.schlagzeug.push({ t: t0, bahn: 0 }, { t: t0, bahn: bahnen - 1 }); return; }
+    const L = R[k].split(' '), solo = k === 's';
+    L.forEach((x, i) => {
+      if (x === 'x' || x === '-') return; const m = /m$/.test(x), h = parseInt(x, 10), t = t0 + i * S; let l = 1; while (L[i + l] === '-') l++; const d = l * S * (m ? 1 : l > 1 ? .98 : 1.6);
+      const F = m ? [hz(h), hz(h + 7)] : [hz(h), hz(h + 7), hz(h + 12)], g = solo ? .24 : .46; zupf(G[0], t, F, d, m, 3, g, .55); zupf(G[1], t + .008, F.map((f) => f * 1.003), d, m, 3, g, .55); zupf(B[0], t, [hz(h - 12)], d, m, 1.6, .42, .25);
+      if (!solo) ev.gitarre.push({ t, h: h + (m ? -.5 : 0), lang: l > 3 ? l * S * .86 : 0 }); ev.bass.push({ t, h, lang: l > 3 ? l * S * .86 : 0 });
+    });
+    // Solo auf der hohen Saite
+    if (solo) { const P = [0, 3, 5, 7, 10, 12, 15, 17], muster = wahl(['2 0 2 2 0 2 4', '4 0 2 2 4 0 4', '2 2 2 2 2 2 4', '3 0 3 2 4 0 4']).split(' ').map(Number); let i = 0, p = Math.floor(rnd() * 4) + 2; for (const l of muster) { if (!l) continue; p = Math.max(0, Math.min(7, p + wahl([-2, -1, 1, 1, 2]))); const t = t0 + i * S; for (const c of [0, 1]) zupf(G[c], t + c * .006, [hz(P[p] + 24), hz(P[p] + 24) * 1.004], l * S * .97, false, 3.2, .5, .9); ev.gitarre.push({ t, h: P[p] + 24, lang: l > 3 ? l * S * .8 : 0 }); i += l; } }
+    const chor = k[0] === 'c'; if (chor || takt === 1 || takt === 9 || takt === 17) { trommel(t0, 'becken', 1); ev.schlagzeug.push({ t: t0, bahn: bahnen - 1 }); }
+    const kick = chor || solo ? [0, 3, 8, 10] : [0, 2, 6, 8, 11], snare = [4, 12]; for (const i of kick) { trommel(t0 + i * S, 'kick', 1); ev.schlagzeug.push({ t: t0 + i * S, bahn: 0 }); } for (const i of snare) { trommel(t0 + i * S, 'snare', 1); ev.schlagzeug.push({ t: t0 + i * S, bahn: 1 }); } for (let i = 0; i < 16; i += 2) { trommel(t0 + i * S, 'hat', chor ? 1.3 : 1); if (i % 4 === 2) ev.schlagzeug.push({ t: t0 + i * S, bahn: 2, klein: true }); }
+  });
+  B[1].set(B[0]); const X = { gitarre: G, bass: B, schlagzeug: D }, spur = X[instr], rest = Object.keys(X).filter((k) => k !== instr).map((k) => X[k]), rl = new Float32Array(n), rr = new Float32Array(n); for (const q of rest) for (let i = 0; i < n; i++) { rl[i] += q[0][i] * .62; rr[i] += q[1][i] * .62; } for (let i = 0; i < n; i++) { spur[0][i] *= .62; spur[1][i] *= .62; }
+  // Aus den gespielten Tönen Steine machen: je nach Stufe nur die wichtigen
+  const luecke = { leicht: .34, normal: .2, stark: .1 }[stufe], schwer = (e) => { const s = Math.round(e.t / S) % 16; return (s % 8 === 0 ? 4 : s % 4 === 0 ? 3 : s % 2 === 0 ? 2 : 1) + (e.lang ? 2 : 0) - (e.klein ? 1.5 : 0); }, noten = [];
+  for (const e of ev[instr].slice().sort((a, b) => schwer(b) - schwer(a) || a.t - b.t)) if (!noten.some((p) => Math.abs(p.t - e.t) < luecke && !(Math.abs(p.t - e.t) < .001 && p.bahn !== e.bahn && instr === 'schlagzeug' && stufe !== 'leicht'))) noten.push({ t: e.t, bahn: e.bahn || 0, h: e.h, lang: e.lang || 0, wer: instr === 'schlagzeug' ? e.bahn === 0 ? 0 : e.bahn === 1 ? 1 : 2 : instr === 'bass' ? 4 : 3 }); noten.sort((a, b) => a.t - b.t);
+  if (instr !== 'schlagzeug') noten.forEach((e, i) => { const um = [...new Set(noten.slice(Math.max(0, i - 10), i + 11).map((p) => p.h))].sort((a, b) => a - b), r = um.indexOf(e.h); e.bahn = Math.min(bahnen - 1, um.length <= bahnen ? Math.floor(r + (bahnen - um.length) / 2) : Math.floor(r / um.length * bahnen)); });
+  const schlaege = []; for (let t = 0; t < dauer - 1.5; t += S * 4) schlaege.push(t); return { rl, rr, sl: spur[0], sr: spur[1], noten, schlaege, dauer, bahnen };
+}
+// Band und Instrument laufen als zwei Spuren genau gleichzeitig. Das Instrument klingt nur, wenn getroffen wird
+export function taktBand(ctx, ziel, rate, laenge, instr) {
+  var N = function(g) { var n = ctx.createGain(); n.gain.value = g; return n; }, rest = ctx.createBiquadFilter(), spur = N(1), treib = ctx.createWaveShaper(), biss = N(0), summe = N(.8), zwei = ctx.createDynamicsCompressor(), laut = N(1), k = new Float32Array(1025), i, trommel = instr === 'schlagzeug', quellen = [];
+  for (i = 0; i < 1025; i++) k[i] = Math.tanh((i / 512 - 1) * 5) * .5; treib.curve = k; rest.type = 'peaking'; rest.frequency.value = { bass: 90, schlagzeug: 2400 }[instr] || 1000; rest.Q.value = instr === 'bass' ? .6 : .4; rest.gain.value = 0;
+  zwei.threshold.value = -7; zwei.ratio.value = 7; zwei.attack.value = .003; zwei.release.value = .12;
+  spur.connect(summe); spur.connect(treib); treib.connect(biss); biss.connect(summe); rest.connect(summe); summe.connect(zwei); zwei.connect(laut); laut.connect(ziel);
+  var B = { laut: laut, start: 0, still: false,
+    // Das nächste Stück beider Spuren an die richtige Stelle legen. Kommt es zu spät, fehlt nur der Anfang davon
+    stueck: function(nr, rl, rr, sl, sr) {
+      var wann = B.start + nr * laenge / rate, zuspaet = ctx.currentTime + .02 - wann;
+      [[rl, rr, rest], [sl, sr, spur]].forEach(function(x) { if (!x[0] || zuspaet > x[0].length / rate) return; var b = ctx.createBuffer(2, x[0].length, rate), q = ctx.createBufferSource(); b.getChannelData(0).set(x[0]); b.getChannelData(1).set(x[1]); q.buffer = b; q.connect(x[2]); if (zuspaet > 0) q.start(ctx.currentTime + .02, zuspaet); else q.start(wann); quellen.push(q); q.onended = function() { quellen.splice(quellen.indexOf(q), 1); }; });
+    },
+    // Anschlag: springt nach vorn und klingt wieder aus. Ein langer Ton bleibt oben, solange der Finger liegt
+    auf: function(gut, lang) {
+      var t = ctx.currentTime, g = spur.gain, b = biss.gain; B.still = false; [g, b, rest.gain].forEach(function(p) { p.cancelScheduledValues(t); }); rest.gain.setTargetAtTime(0, t, .01);
+      g.setTargetAtTime(gut ? 2.3 : 1.8, t, .005); g.setTargetAtTime(lang ? 1.7 : 1.15, t + (trommel ? .07 : .15), trommel ? .06 : .2); g.setTargetAtTime(.75, t + (lang ? lang : .55), .4);
+      b.setTargetAtTime(trommel ? .25 : gut ? .6 : .35, t, .005); b.setTargetAtTime(lang ? .35 : 0, t + .13, .16); if (lang) b.setTargetAtTime(0, t + lang, .1);
+    },
+    zu: function() { if (B.still) return; B.still = true; var t = ctx.currentTime; [spur.gain, biss.gain, rest.gain].forEach(function(p) { p.cancelScheduledValues(t); }); spur.gain.setTargetAtTime(0, t, .018); biss.gain.setTargetAtTime(0, t, .01); rest.gain.setTargetAtTime(instr === 'bass' ? -12 : -9, t, .03); },
+    offen: function() { B.still = false; var t = ctx.currentTime; [spur.gain, rest.gain].forEach(function(p) { p.cancelScheduledValues(t); }); spur.gain.setTargetAtTime(.9, t, .03); rest.gain.setTargetAtTime(0, t, .03); },
+    // Danebengegriffen: Saiten kratzen dumpf, bei der Trommel klackt der Rand
+    kratz: function(bahn) {
+      var t = ctx.currentTime, l = Math.round(rate * .11), b = ctx.createBuffer(1, l, rate), d = b.getChannelData(0), q = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = N(.9), j, p = Math.round(rate / ({ bass: 62, schlagzeug: 900 }[instr] || 150 + 24 * (bahn || 0)));
+      for (j = 0; j < l; j++) d[j] = j < p ? Math.random() * 2 - 1 : (d[j - p] + d[j - p + 1]) * .455; f.type = 'bandpass'; f.frequency.value = { bass: 260, schlagzeug: 1900 }[instr] || 950; f.Q.value = .7; g.gain.setTargetAtTime(.001, t + .02, .03); q.buffer = b; q.connect(f); f.connect(g); g.connect(summe); q.start(t);
+    },
+    stopp: function() { var t = ctx.currentTime; laut.gain.cancelScheduledValues(t); laut.gain.setTargetAtTime(0, t, .05); quellen.slice().forEach(function(q) { try { q.stop(t + .3); } catch (e) {} }); setTimeout(function() { try { laut.disconnect(); } catch (e) {} }, 600); }
+  };
+  return B;
+}

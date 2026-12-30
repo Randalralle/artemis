@@ -43,7 +43,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.37.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.38.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -348,7 +348,8 @@ async function spielt(was) {
     if (!spiele) {
         if (!spielLaden) { $("gamesState").textContent = "Die Spiele kommen …"; spielLaden = import("./spiele/start.js").then((m) => m.starte($("gamesBox"), {
             ask: (...a) => brains.ask(...a), soul, save, get: () => local.spiele, set: (spiele) => setLocal({ spiele }), daten: () => state.data, pictures, player, palette: spielFarben, augenArt: () => stageNow().auge.art, ruhig: still, photo, schrift: '"Z Figtree"',
-            sprich: (t) => { if (current() === "games") speakUp(t).catch((e) => console.error(e)); }
+            musik: () => document.body.classList.contains("spielt"),
+            sprich: (t) => (current() === "games" ? speakUp(t).catch((e) => console.error(e)) : null), schweig: () => { if (voice.state === "spricht" && voice.stop) voice.stop(); }
         })).then((x) => { spiele = x; spielArt = art; $("gamesState").textContent = ""; }, (e) => { if (!e.friendly) console.error(e); $("gamesState").textContent = e.friendly ? e.message : "Die Spiele konnten nicht geladen werden. Versuch es noch einmal."; }).finally(() => { spielLaden = null; }); }
         await spielLaden;
     }
