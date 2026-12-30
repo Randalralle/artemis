@@ -27,7 +27,7 @@
     <button id="talk" type="button"><i class="orb"></i><span><b id="homeName"></b><span id="homeState" role="status"></span></span></button>
     <div id="homeInfo"><button id="homeWeather" type="button" data-panel="wetter" hidden></button><button id="homeEvents" type="button" data-panel="termine" hidden></button></div>
     <button id="homeMoreBtn" type="button" aria-label="Mehr zeigen" aria-expanded="false"><i></i><i></i><i></i></button>
-    <div id="homeMore" hidden><button type="button" data-panel="laune"></button><button type="button" data-panel="nachrichten">Nachrichten</button><button type="button" data-panel="abfahrten">Abfahrten</button><button type="button" data-panel="verbindung">Weg</button><button type="button" id="eyeBtn">Kamera</button></div>
+    <div id="homeMore" hidden><button type="button" data-panel="laune"></button><button type="button" data-panel="nachrichten">Nachrichten</button><button type="button" data-panel="abfahrten">Abfahrten</button><button type="button" data-panel="verbindung">Weg</button><button type="button" id="eyeBtn">Kamera</button><button type="button" data-view="games">Spiele</button></div>
     <div id="homePanel" hidden></div>
     <button id="homeThought" type="button" hidden><p></p></button>
     <canvas id="voiceWave" aria-hidden="true"></canvas>
@@ -68,6 +68,8 @@
     <ul id="musicList" class="songs"></ul>
   </section>
 
+  <section id="games" class="view" hidden><p class="hint center" id="gamesState" role="status"></p><div id="gamesBox"></div></section>
+
   <section id="inner" class="view" hidden>
     <h2>Innenleben</h2>
     <button id="growBox" type="button" aria-label="Seelenbild im Vollbild zeigen"></button>
@@ -86,6 +88,8 @@
     <details><summary>Was es nicht loslässt</summary><p class="hint">Etwas Kleines, an dem es ein paar Tage grübelt, bis es sich klärt oder verblasst.</p><div id="listNags"></div></details>
     <details><summary>Große Frage</summary><p class="hint">Eine Frage, die es über Wochen begleitet. Gedanken hinterlassen Spuren, bis es eine Antwort findet oder sie loslässt.</p><div id="listQuestions"></div></details>
     <details><summary>Buch der Momente</summary><p class="hint">Was ihr gemeinsam erlebt habt und woran es sich noch lange erinnern möchte. Höchstens einer am Tag.</p><div id="listMoments"></div></details>
+    <details id="teach"><summary>Beigebracht</summary><p class="hint">Was Artemis wann tun soll. Uhrzeit, Sonne und Wetter lösen von selbst aus, solange Artemis offen ist. Als Wecker eignet es sich nicht.</p>
+      <form id="teachForm"><label>Wenn …<input name="wenn" maxlength="160" placeholder="es dunkel wird" autocomplete="off"></label><p class="hint" id="teachWhen" role="status"></p><label>dann …<input name="dann" maxlength="300" placeholder="spiel ruhige Musik" autocomplete="off"></label><button type="submit">Beibringen</button></form><div id="listTaught"></div></details>
     <details><summary>Eure Musik</summary><p class="hint">Frag beim Hören „Was meinst du zu diesem Lied?“ oder erzähl, was es dir bedeutet. Artemis hört Takt und Kraft der Musik, den Text kennt es nur bei Liedern, die es sicher kennt.</p><div id="listSongs"></div><h3>Musiktagebuch</h3><div id="songSum"></div><details><summary>Zuletzt eingetragen</summary><div id="listHeard"></div><button type="button" id="songsClear" hidden>Tagebuch leeren</button></details></details>
     <details><summary>Sprüche</summary><p class="hint">Sätze, die bleiben sollen. Sag im Gespräch „Merk dir den Spruch“ oder schreib hier selbst einen auf. Sie erscheinen ab und zu im Seelenbild.</p>
       <form id="sayForm"><label>Spruch<textarea name="text" rows="2" maxlength="260"></textarea></label><label>Von wem?<input name="von" maxlength="60" placeholder="leer: von dir" autocomplete="off"></label><div class="row"><button type="submit">Aufschreiben</button><button type="button" id="sayStop" hidden>Abbrechen</button></div></form><div id="listSayings"></div></details>

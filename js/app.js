@@ -6,10 +6,11 @@ import { PLAIN, TONES5 } from "./palette.js";
 import { photo as sheetPhoto, Skizzen } from "./skizzen.js";
 import { saveData, loadData, changeLocal, loadFinds, changeFinds, loadRecalls, saveRecalls, loadSaves, changeSaves } from "./store.js";
 import { Soul } from "./soul.js";
-import { Chat, transcribe } from "./chat.js";
+import { ALL, Chat, transcribe } from "./chat.js";
+import { lesen, Regeln, satz, wannText } from "./regeln.js";
 import { Mind } from "./mind.js";
 import { Inner } from "./inner.js";
-import { sky, World } from "./world.js";
+import { sky, skyNow, World } from "./world.js";
 import { Voice } from "./voice.js";
 import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
 import { Transit } from "./tools.js";
@@ -42,7 +43,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.36.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.37.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -170,7 +171,7 @@ chat.tools = {
         if (current() === "home") home.open(kind, value); else home.data[kind] = { at: Date.now(), value };
         return kind === "nachrichten" ? value : { text: kind === "abfahrten" ? Transit.text(value) : Transit.way(value) };
     },
-    act: async (kind, text) => {
+    act: async (kind, text, goal, when) => {
         if (kind === "musik" || kind === "radio") return tunes.play(kind, text);
         if (kind === "zeigen") {
             const p = ["wetter", "termine", "laune", "nachrichten", "abfahrten"].find((x) => text.toLowerCase().includes(x)); show("home"); if (!p) { const lib = await pictures.load(), id = lib.named(text); if (id || /symbol|motiv/i.test(text)) { home.shut(); pictures.pin(id || pictures.next()); home.wish = pictures.id; home.draw(); return `Großes Symbol „${pictures.name()}“ eingeblendet`; } home.shut(); home.wish = ""; return "Startseite aufgeräumt"; }
@@ -179,6 +180,11 @@ chat.tools = {
         }
         if (kind === "zeichnen") { await pictures.load(); const [e, t] = await sketch.order(text); if (e) { catalog(); chat.drawn = e.id; if (current() === "home") { home.shut(); pictures.pin(e.id); home.wish = e.id; home.draw(); } } return t; }
         if (kind === "denken") { const t = lied.seed(text) || bezug.seed(text, NAMES.symbole); if (t.length < 3) throw fail("Sag mir, worüber ich nachdenken soll."); ponder(t); return "Denkt gleich in Ruhe darüber nach"; }
+        if (kind === "spiel") { const { gemeint } = await import("./spiele/start.js"), k = gemeint(text); show("games"); await spielt(k); if (!spiele) throw fail("Die Spiele konnten gerade nicht geladen werden."); return k ? "Spiel geöffnet" : "Spiele geöffnet"; }
+        if (kind === "beibringen") {
+            const weg = /^\s*(?:vergiss|lösche?)\s*:?\s*(.+)$/i.exec(text); if (weg) { const r = regeln.find(weg[1]); if (!r) throw fail("Das finde ich unter dem Beigebrachten nicht."); regeln.drop(r); await save(); taught(); return `Vergessen: ${satz(r)}`; }
+            const last = chat.log.findLast((m) => m.who === "du"), r = regeln.add(when || goal || "", text, last ? last.text : ""); await save(); taught(); const not = regeln.braucht(r); return `Gemerkt: ${r.auto ? wannText(r.auto) : `wenn ${r.wenn}`}: ${r.text}${not ? `. ${not}` : ""}`;
+        }
         if (kind === "sichern") { const n = await keepSafe("Auf deinen Wunsch"); return `Auf diesem Gerät gesichert, ${n === 1 ? "eine Sicherung" : n + " Sicherungen"} insgesamt`; }
         if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
         if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele", "agenten"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
@@ -200,7 +206,7 @@ chat.tools = {
 const home = new Home({ bezug, pictures, still, hear: (z) => ohr.read(z), playing: () => document.body.classList.contains("spielt"), eye: () => ({ c: stageNow().auge, colors: inner.tones(), base: inner.gaze(), doing: inner.doing(), rest: inner.stage.on }), $, el, run, toast, cfg: look, state, soul, mind, world, voice, busy: () => chat.busy, musing, doing: () => chat.doing, show, fetch: (p) => { if (p === "verbindung") { const f = home.wayForm().elements; return transit.plan(f.von.value.trim(), f.nach.value.trim()); } return p === "abfahrten" ? transit.departures(home.want || "") : news(""); }, about: (x) => { show("chat"); $("text").value = `Erzähl mir mehr darüber: ${x}`; grow(); $("text").focus(); } });
 // Erst wenn das Gespräch still ist, denkt es über das nach, worum du es gebeten hast
 function ponder(t, tries = 0) { setTimeout(() => { if (chat.busy || voice.state || mind.busy) { if (tries < 90) ponder(t, tries + 1); return; } mind.think({ seed: t }).then((g) => { if (g) { home.spot = 0; home.said(""); home.draw(); if (current() !== "home") toast(`${soul.soul.name} hat darüber nachgedacht. Du findest es unter Innenleben.`); } }).catch((e) => { if (!e.friendly) console.error(e); toast(mind.error || "Das Nachdenken hat nicht geklappt."); }); }, 4000); }
-const idle = () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !chat.alone && !voice.state && !$("text").value && !pics.length;
+const idle = () => brains.any && navigator.onLine && !document.hidden && !chat.busy && !chat.alone && !voice.state && !$("text").value && !pics.length && !(current() === "games" && spiele && spiele.ui.spielt);
 const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playing: () => Boolean(player.now), done: (m) => { paint(true); inner.draw(); if (current() === "home") home.said(m.text); else if (current() !== "chat") toast(`${soul.soul.name}: ${m.text.slice(0, 160)}`); if (speech().lesen === "immer" && voice.open) speakUp(m.text); } });
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
 const helpCfg = () => helpSettings(local.helfer, brains.have);
@@ -320,17 +326,51 @@ function show(view) {
     $("app").classList.toggle("start", view === "home"); $("app").dataset.view = view;
     $("toast").classList.remove("on");
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== view;
-    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" || view === "memory" ? "inner" : view));
+    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" || view === "memory" ? "inner" : view === "games" ? "home" : view));
     place();
     brainView(); if (view === "chat") { sign = ""; paint(true); }
     if (view === "home") home.draw();
     if (view === "helpers") helpers.draw(true); else helpers.halt();
     if (view === "music") { tunes.draw(); player.draw(); warm(); }
     if (view === "inner") { inner.draw(true); willView(); }
+    if (view === "games") spielt(); else if (spiele) spiele.ui.zu();
     if (view === "memory") memories();
     if (view === "soul" && !soulDirty) fillSoul(soul.soul);
     if (view === "settings") settings();
 }
+// ---- Spiele: eigener Bereich, erst beim Öffnen geladen. Mit neuen Farben oder neuer Schrift entsteht er neu
+// Ist deine Hauptfarbe selbst rosa, bleibt Blau im Spiel trotzdem blau, sonst sähen zwei Stifte gleich aus
+const spielFarben = () => { const p = palette(), z = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = z(p.blau); return ["rosa", "gelb", "flieder", "tuerkis"].some((k) => Math.hypot(...z(p[k]).map((x, i) => x - a[i])) < 70) ? { ...p, blau: "#7FB8FF" } : p; };
+let spiele = null, spielArt = "", spielLaden = null;
+async function spielt(was) {
+    const art = JSON.stringify([spielFarben(), stageNow().auge.art, look().schrift, still()]);
+    if (spiele && spielArt !== art && !spiele.ui.spielt) { spiele.weg(); spiele = null; }
+    if (!spiele) {
+        if (!spielLaden) { $("gamesState").textContent = "Die Spiele kommen …"; spielLaden = import("./spiele/start.js").then((m) => m.starte($("gamesBox"), {
+            ask: (...a) => brains.ask(...a), soul, save, get: () => local.spiele, set: (spiele) => setLocal({ spiele }), daten: () => state.data, pictures, player, palette: spielFarben, augenArt: () => stageNow().auge.art, ruhig: still, photo, schrift: '"Z Figtree"',
+            sprich: (t) => { if (current() === "games") speakUp(t).catch((e) => console.error(e)); }
+        })).then((x) => { spiele = x; spielArt = art; $("gamesState").textContent = ""; }, (e) => { if (!e.friendly) console.error(e); $("gamesState").textContent = e.friendly ? e.message : "Die Spiele konnten nicht geladen werden. Versuch es noch einmal."; }).finally(() => { spielLaden = null; }); }
+        await spielLaden;
+    }
+    if (spiele && current() === "games") { spiele.ui.auf(); if (was) await spiele.ui.starten(was); }
+}
+// ---- Beigebracht
+const regeln = new Regeln(state, {
+    ort: () => (local.wetter ? { lat: local.wetter.lat, lon: local.wetter.lon } : null), stand: () => local.regeln || {}, merke: (s) => setLocal({ regeln: s }), save: () => save().then(taught),
+    act: (k, t) => chat.tools.act(k, t), frei: idle, notiz: (t) => toast(t), wetter: (o) => skyNow(o),
+    own: async (why) => { const m = await chat.own(why, ALL.filter((k) => !["beibringen", "sehen", "termin", "jobsuche", "zeichnen"].includes(k))); if (m) urge.done(m); return m; }
+});
+function taught() {
+    $("listTaught").replaceChildren(...(regeln.list.length ? regeln.list.toReversed().map((r) => {
+        const b = (t, f) => { const x = el("button", "", t); x.type = "button"; x.onclick = () => run(x, f); return x; }, i = el("div", "item"), row = el("div", "acts"), not = regeln.braucht(r);
+        row.append(b(r.an ? "Ausschalten" : "Einschalten", async () => { regeln.toggle(r); await save(); taught(); }), b("Testen", async () => { if (chat.busy || chat.alone) throw fail("Einen Moment, ich bin gerade noch beschäftigt."); await regeln.tun(r); }), b("Löschen", async () => { regeln.drop(r); await save(); taught(); toast("Vergessen"); }));
+        i.append(el("p", "", satz(r)), el("small", "", `${r.an ? "" : "Aus. "}${r.auto ? `Von selbst: ${wannText(r.auto)}` : "Gilt, wenn du es im Gespräch sagst"}${not ? `. ${not}` : ""}`), row); return i;
+    }) : [el("p", "hint", "Noch nichts. Du kannst es hier eintragen oder im Gespräch sagen: „Wenn es dunkel wird, spiel ruhige Musik.“")]));
+}
+soul.world = ((w) => () => [...w(), ...regeln.lines()])(soul.world);
+{ const f = $("teachForm"), w = f.elements.wenn; w.oninput = () => { const a = w.value.trim().length > 3 ? lesen(w.value) : null; $("teachWhen").textContent = w.value.trim().length < 4 ? "" : a && a.vorbei ? "Dieser Zeitpunkt ist schon vorbei." : a ? `Von selbst: ${wannText(a)}` : "Gilt, wenn du es im Gespräch sagst."; };
+  f.onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { regeln.add(w.value, f.elements.dann.value); await save(); f.reset(); $("teachWhen").textContent = ""; taught(); toast("Gemerkt"); }); }; $("teach").ontoggle = taught; }
+
 // Die Musikanzeige steht immer unter „Musik“ und zieht auf die Startseite, sobald etwas läuft. Sonst gibt es unten eine kleine Leiste.
 function place() {
     const v = current(), on = v === "home" && Boolean(player.now), deck = $("musicDeck");
@@ -841,14 +881,14 @@ addEventListener("online", autoSync);
     const page = new URLSearchParams(location.search).get("seite");
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
     $("keyForm").parentElement.open = !local.apiKey;
-    show(!brains.any ? "settings" : ["chat", "helpers", "inner", "music"].includes(page) ? page : "home");
+    show(!brains.any ? "settings" : ["chat", "helpers", "inner", "music", "games"].includes(page) ? page : "home");
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();
     run(null, () => helpers.agents.tick(false)); run(null, () => helpers.recalls.tick());
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
-    setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => helpers.agents.tick(idle())); if (!document.hidden) run(null, () => helpers.recalls.tick()); }, 60000);
+    setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => regeln.tick()); run(null, () => helpers.agents.tick(idle())); if (!document.hidden) run(null, () => helpers.recalls.tick()); }, 60000);
     refresh();
     const later = brains.any && !local.gefragt && (await access(), !world.allowed);
     // Erst der Ort, dann meldet es sich: So weiß es, wo ihr seid

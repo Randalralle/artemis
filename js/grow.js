@@ -1,7 +1,7 @@
 // Das wachsende Bild: Jedes gelernte Thema ist ein Ast, Stern oder Blatt, Vertieftes wird größer, geschaffte Vorhaben blühen.
 import { COL } from "./palette.js";
 import { ART, BEIDE, STILE, lagen, stilisiert } from "./styles.js";
-export const FORMS = { baum: "Baum", sternbild: "Sternbild", blume: "Blüte", galaxie: "Galaxie", kristall: "Eiskristall", ringe: "Jahresringe", zellen: "Zellen", dna: "DNA" };
+export const FORMS = { baum: "Baum", sternbild: "Sternbild", blume: "Blüte", galaxie: "Galaxie", kristall: "Eiskristall", ringe: "Jahresringe", zellen: "Zellen", dna: "DNA", atom: "Atom" };
 const c = { gelb: COL.gelb }, col = [COL.tuerkis, "var(--p-blau)", COL.flieder, COL.rosa];
 
 // items: [{ id, depth }] in der Reihenfolge des Lernens. Der Text enthält nur Zahlen und feste Farben.
@@ -12,7 +12,7 @@ export function growSvg(form, items, won, stil = "klassisch", wie = "") {
         // Die Kennung legt fest, wie ein Thema aussieht: Bestehendes bleibt stehen, Neues kommt dazu
         const rnd = (id, k) => { let h = 2166136261 ^ k; for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 1540483477); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
         const f1 = (x) => x.toFixed(1), rad = (g) => g * Math.PI / 180, lines = col.map(() => ""), dots = col.map(() => ""), glow = [], dot = (x, y, r) => `M${f1(x - r)} ${f1(y)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 * r)} 0a${f1(r)} ${f1(r)} 0 1 0 ${f1(-2 * r)} 0`;
-        let base = "", ends = [];
+        let base = "", ends = []; const laeufer = [];
         // Für fein gezeichnete Formen: Flächen und Striche in Ebenen von hinten (0) nach vorn. Gleiches wird zu einem Pfad zusammengefasst
         const ebenen = new Map(), rein = (e, art, d, farbe, o, w) => { const key = [e, art, farbe, o, w].join("|"), x = ebenen.get(key); if (x) x.d += d; else ebenen.set(key, { e, art, d, farbe: col[farbe] || farbe, o, w }); }, F2 = (e, d, farbe, o) => rein(e, "F", d, farbe, o, 0), L2 = (e, d, farbe, o, w) => rein(e, "L", d, farbe, o, w);
         const fein = items.length > 0 && !fern;
@@ -210,6 +210,56 @@ export function growSvg(form, items, won, stil = "klassisch", wie = "") {
                 const a = rnd(x.id, 5) * 6.283, px = an(voll * rnd(x.id, 7), (rnd(x.id, 8) < 0.5 ? -1 : 1) * (A + 16 + 62 * rnd(x.id, 6)));
                 if (i < 26) { const l = 3 + 4 * rnd(x.id, 9); L2(0, `M${f1(px[0] - Math.cos(a) * l)} ${f1(px[1] - Math.sin(a) * l)}L${f1(px[0] + Math.cos(a) * l)} ${f1(px[1] + Math.sin(a) * l)}`, k, 0.4, 1.4); F2(0, dot(px[0] + Math.cos(a) * l, px[1] + Math.sin(a) * l, 1.6 + rnd(x.id, 10) * 1.4), k, 0.6); }
             });
+        } else if (form === "atom") {
+            // Jedes Thema ist ein Elektron. Die Schalen fassen wie in der Natur 2, 8, 18 und 32, zusammen genau ein volles Bild. Der Kern wächst mit
+            const n = items.length, bahnen = [], P = (p) => `${f1(p[0])} ${f1(p[1])}`;
+            for (let s = 1; s <= 4; s++) for (let j = 0; j < s; j++) bahnen.push({ s, A: [0, 66, 108, 149, 188][s], B: [0, 25, 38, 50, 60][s], phi: rad([0, -24, 28, 4, -10][s] + j * 180 / s), platz: 2 * s, k: (s + j) % 4, j });
+            const auf = (b, w) => { const x = Math.cos(w) * b.A, y = Math.sin(w) * b.B; return [200 + x * Math.cos(b.phi) - y * Math.sin(b.phi), 200 + x * Math.sin(b.phi) + y * Math.cos(b.phi)]; }, bogen = (b, von, bis, m) => "M" + Array.from({ length: m + 1 }, (_, i) => P(auf(b, von + (bis - von) * i / m))).join("L");
+            // Schale für Schale füllen, dabei reihum auf ihre Bahnen verteilen
+            // Stile mit schwarzem Umriss vertragen keinen Lichthof, einfarbige brauchen Lücken zwischen den Kugeln
+            const umriss = stil === "glas" || stil === "anime", einfarbig = ["gold", "aurora", "tusche"].includes(stil), besetzt = []; let rest = Math.max(1, n), start = 0;
+            for (let s = 1; s <= 4; s++) { const da = bahnen.filter(b => b.s === s), hat = Math.min(rest, 2 * s * s); for (let i = 0; i < hat; i++) besetzt.push({ b: da[i % s], q: Math.floor(i / s), x: items[start + i] || { id: "keim", depth: 1 } }); rest -= hat; start += hat; }
+            const benutzt = new Set(besetzt.map(e => e.b)), schale = besetzt[besetzt.length - 1].b.s, m = fern ? 16 : 40;
+            bahnen.forEach(b => {
+                if (!benutzt.has(b)) { if (!fern && b.s <= schale + 1) L2(0, Array.from({ length: 26 }, (_, i) => bogen(b, i / 26 * 6.283, (i + 0.4) / 26 * 6.283, 2)).join(""), b.k, 0.22, 1); return; }
+                // Die hintere Hälfte liegt hinter dem Kern, die vordere davor
+                L2(1, bogen(b, Math.PI, 2 * Math.PI, m / 2), b.k, 0.42, fern ? 2.4 : 1.2); L2(6, bogen(b, 0, Math.PI, m / 2), b.k, 0.85, fern ? 3 : 1.8);
+                if (!fern && !umriss) L2(6, bogen(b, 0.15, Math.PI - 0.15, m / 2), b.k, 0.16, 5.5);
+            });
+            // Kern: rosa Protonen und blaue Neutronen, als Kugel gepackt. Von hinten nach vorn gemalt
+            const kugeln = Math.min(46, n ? 2 + Math.round(n * 0.75) : 1), R = n ? 10.5 : 12, gross = R * 0.86 * Math.cbrt(kugeln) * (kugeln > 1 ? 1 : 0);
+            if (fern) { F2(3, dot(200, 200, 16 + Math.sqrt(n) * 1.6), 3, 0.95); }
+            else {
+                [34, 27, 20, 14].forEach(h => H2(2, dot(200, 200, gross + h), 2, 0.055));
+                const T = Array.from({ length: kugeln }, (_, i) => { const u = (i + 0.5) / kugeln, z = 1 - 2 * ((i * 0.618 + 0.5) % 1), w = i * 2.39996, r = kugeln > 1 ? gross * Math.cbrt(u) : 0, g = Math.sqrt(1 - z * z) * r; return { X: 200 + Math.cos(w) * g, Y: 200 + Math.sin(w) * g, z: z * r, f: i % 2 ? 1 : 3 }; }).sort((a, b) => a.z - b.z);
+                if (einfarbig) {
+                    // Als Wabe nebeneinander: mit jedem dritten Thema kommt eine Kugel dazu
+                    const wabe = []; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) wabe.push([(a + b / 2) * 14.5, b * 12.5]);
+                    wabe.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0])).slice(0, Math.min(19, 1 + Math.round(n * 0.3))).forEach(([x, y]) => { F2(3, dot(200 + x, 200 + y, 6.2), 1, 0.95); F2(3.5, dot(198.2 + x, 198 + y, 1.8), "#F5F5F4", 0.8); });
+                }
+                else T.forEach((t, i) => {
+                    const e = 3 + i / 100, hell = 0.62 + 0.38 * (kugeln > 1 ? i / (kugeln - 1) : 1), g = R * (0.88 + 0.16 * hell);
+                    F2(e, dot(t.X, t.Y, g + 0.9), "#000", 0.85); F2(e + 0.001, dot(t.X, t.Y, g), t.f, hell);
+                    if (!["glas", "anime", "linien"].includes(stil)) F2(e + 0.002, dot(t.X + g * 0.16, t.Y + g * 0.2, g * 0.74), "#000", 0.12);
+                    if (i > kugeln * 0.35) F2(e + 0.003, dot(t.X - g * 0.32, t.Y - g * 0.36, g * 0.24), "#F5F5F4", 0.75);
+                });
+                // Zarte Wolke: Wo ein Elektron gerade ist, weiß man nie ganz genau
+                besetzt.slice(0, 40).forEach(({ x, b }, i) => { for (let j = 0; j < 2; j++) { const w = rnd(x.id, 5 + j) * 6.283, d = b.A * (0.62 + 0.42 * rnd(x.id, 7 + j)); F2(0, dot(200 + Math.cos(w) * d, 200 + Math.sin(w) * d, 0.7 + rnd(x.id, 9 + j)), i % 4, 0.4); } });
+            }
+            // Je Bahn kreist ein Elektron, bei wenigen Themen alle. Die übrigen stehen als Perlen auf der Bahn
+            const steht = Boolean(wie) || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion:reduce)").matches);
+            besetzt.forEach(({ b, q, x }, nr) => {
+                const w = (q + 0.5) / b.platz * 6.283 + b.j * 0.55 + b.s * 0.8 + (rnd(x.id, 1) - 0.5) * 0.24, p = auf(b, w), vorn = Math.sin(w) > 0, d = Math.min(8, x.depth), g = (n > 28 ? 3.1 : n > 10 ? 3.8 : 4.6) + d * 0.34, k = (b.k + q) % 4;
+                if (!steht && (n <= 12 || q === 0)) { b.kreis = b.kreis || bogen(b, 0, 6.2832, 48); laeufer.push({ b, w, g, k, gold: nr < won && n > 0 }); if (n) ends.push([-99, -99]); return; }
+                if (n) ends.push(p);
+                if (fern) { if (q % 2 === 0) F2(7, dot(p[0], p[1], 7), k, 1); return; }
+                // Schweif auf der Bahn, Vertieftes zieht einen längeren
+                const l = Math.min(0.5, (12 + d * 4) / Math.sqrt((b.A * Math.sin(w)) ** 2 + (b.B * Math.cos(w)) ** 2)), e = vorn ? 7 : 2;
+                L2(e, bogen(b, w - l, w, 5), k, vorn ? 0.45 : 0.3, g * 0.95); if (!umriss) L2(e, bogen(b, w - l * 0.5, w, 3), k, vorn ? 0.6 : 0.4, g * 1.4);
+                H2(e, dot(p[0], p[1], g * (d >= 4 ? 2.3 : 1.8)), k, vorn ? 0.24 : 0.14);
+                F2(e + 0.5, dot(p[0], p[1], vorn ? g : g * 0.84), k, vorn ? 1 : 0.72);
+                F2(e + 0.6, dot(p[0] - g * 0.28, p[1] - g * 0.3, g * 0.32), "#F5F5F4", vorn ? 0.95 : 0.55);
+            });
         } else if (form === "ringe") {
             if (!items.length) glow.push(dot(200, 200, 6));
             // Wie ein echter Stamm nicht ganz rund. Dazwischen feine Jahreslinien, außen die Rinde, in der Mitte das Mark
@@ -220,14 +270,14 @@ export function growSvg(form, items, won, stil = "klassisch", wie = "") {
                 for (let j = 0; j < 7; j++) { const g = j * 0.9 + rnd("riss", j) * 0.6, a = rinde * (0.35 + 0.4 * rnd("riss", j + 10)), b = rinde * (0.86 + 0.14 * rnd("riss", j + 20)); L2(1, `M${f1(200 + Math.cos(g) * a)} ${f1(200 + Math.sin(g) * a)}L${f1(200 + Math.cos(g + 0.03) * (a + b) / 2)} ${f1(200 + Math.sin(g + 0.03) * (a + b) / 2)}L${f1(200 + Math.cos(g) * b)} ${f1(200 + Math.sin(g) * b)}`, "#000", 0.6, 1.4); }
                 // Rinde: grobe Schollen mit Rissen
                 const m = Math.max(14, Math.round(rinde / 4)); for (let j = 0; j < m; j++) { const g = j / m * 6.283, w = 6.283 / m * (0.66 + 0.24 * rnd("rinde", j)), r = rinde + 5 + 2.4 * rnd("rinde", j + 60); L2(1, holz(r, g, g + w, 4), "#B9B9B4", 0.85, 4.2); L2(2, holz(r + 3.6, g + w * 0.15, g + w * 0.7, 3), "#B9B9B4", 0.5, 1.2); }
-                H2(2, dot(200, 200, 8), c.gelb, 0.25); F2(2, dot(200, 200, 4.500), c.gelb, 0.9); for (let j = 0; j < 8; j++) L2(2, `M${f1(200 + Math.cos(j * 0.785) * 6)} ${f1(200 + Math.sin(j * 0.785) * 6)}L${f1(200 + Math.cos(j * 0.785) * 10.500)} ${f1(200 + Math.sin(j * 0.785) * 10.500)}`, c.gelb, 0.6, 0.9);
+                H2(2, dot(200, 200, 8), c.gelb, 0.25); F2(2, dot(200, 200, 4.500), c.gelb, 0.9); for (let j = 0; j < 8; j++) L2(2, `M${f1(200 + Math.cos(j * 0.785) * 6)} ${f1(200 + Math.sin(j * 0.785) * 6)}L${f1(200 + Math.cos(j * 0.785) * 10.5)} ${f1(200 + Math.sin(j * 0.785) * 10.5)}`, c.gelb, 0.6, 0.9);
             }
             items.forEach((x, i) => {
                 // Zwölf Ringe zu je fünf Bögen, Vertieftes wird länger
                 const ring = Math.floor(i / 5), r = 18 + ring * 14, k = i % 4, a = rad((i % 5) * 72 + 40 * rnd(ring, 3)), w = rad(Math.min(66, 16 + Math.min(8, x.depth) * 6 + 6 * rnd(x.id, 1))), P = (g) => `${f1(200 + Math.cos(g) * r)} ${f1(200 + Math.sin(g) * r)}`;
                 if (fein) {
                     const n = Math.max(5, Math.round(w * r / 9)), e = a + w, R = welle(e, r);
-                    L2(3, holz(r, a, e, n), k, 0.2, 10.500); L2(3, holz(r, a, e, n), k, 1, 6); L2(4, holz(r + 1.3, a + 0.04, e - 0.04, n), "#F5F5F4", 0.42, 1.2);
+                    L2(3, holz(r, a, e, n), k, 0.2, 10.5); L2(3, holz(r, a, e, n), k, 1, 6); L2(4, holz(r + 1.3, a + 0.04, e - 0.04, n), "#F5F5F4", 0.42, 1.2);
                     if (x.depth > 3) F2(4, dot(200 + Math.cos(a) * welle(a, r), 200 + Math.sin(a) * welle(a, r), 1.7), "#F5F5F4", 0.9);
                     ends.push([200 + Math.cos(e) * R, 200 + Math.sin(e) * R]);
                     return;
@@ -262,14 +312,14 @@ export function growSvg(form, items, won, stil = "klassisch", wie = "") {
             });
         }
         // Geschaffte Vorhaben: Blüten an festen Stellen
-        for (let i = 0; i < Math.min(won, ends.length); i++) glow.push(dot(ends[i][0], ends[i][1], form === "ringe" || form === "galaxie" || form === "dna" ? 5 : form === "zellen" ? 4 : 7));
+        for (let i = 0; i < Math.min(won, ends.length); i++) if (ends[i][0] > 0) glow.push(dot(ends[i][0], ends[i][1], form === "ringe" || form === "galaxie" || form === "dna" || form === "atom" ? 5 : form === "zellen" ? 4 : 7));
         // Fein gezeichnet: am Baum kleine goldene Blüten, sonst ein Leuchten um den goldenen Punkt
-        if (fein && form !== "zellen" && form !== "dna") for (let i = 0; i < Math.min(won, ends.length); i++) {
+        if (fein && form !== "zellen" && form !== "dna" && form !== "atom") for (let i = 0; i < Math.min(won, ends.length); i++) {
             const [x, y] = ends[i]; H2(8, dot(x, y, form === "baum" ? 13 : 11), c.gelb, 0.18);
             if (form === "baum") { for (let j = 0; j < 5; j++) { const w = j * 1.2566 - 1.57; F2(8, dot(x + Math.cos(w) * 5.5, y + Math.sin(w) * 5.5, 3.9), c.gelb, 0.85); } glow[i] = dot(x, y, 2.6); }
         }
         // Für die Stile in derselben Schreibweise wie die Symbole. Blätter bekommen Fläche und Umriss, damit Schraffur, Glas und Neon wirken.
-        const L = (d, f, w, o) => `<path d="${d}" fill="none" stroke="${f}" stroke-width="${w}" opacity="${o}"/>`, F = (d, f, o) => `<path d="${d}" fill="${f}" stroke="none" opacity="${o}"/>`, blatt = form === "baum" || (!items.length && form !== "zellen" && form !== "dna"), ring = form === "ringe", zelle = form === "zellen";
+        const L = (d, f, w, o) => `<path d="${d}" fill="none" stroke="${f}" stroke-width="${w}" opacity="${o}"/>`, F = (d, f, o) => `<path d="${d}" fill="${f}" stroke="none" opacity="${o}"/>`, blatt = form === "baum" || (!items.length && form !== "zellen" && form !== "dna" && form !== "atom"), ring = form === "ringe", zelle = form === "zellen";
         const path = (k) => (!lines[k] ? "" : (zelle || (neu && form === "blume") ? F(lines[k], col[k], zelle ? 0.15 : 0.22) : "") + L(lines[k], col[k], ring ? 6 : neu ? 2.2 : 1.8, ring ? 0.95 : neu ? 0.8 : 0.75)), dotp = (k) => (!dots[k] ? "" : neu && blatt ? F(dots[k], col[k], 0.35) + L(dots[k], col[k], 1.6, 1) : F(dots[k], col[k], 1));
         const stem = base ? L(base, "#B9B9B4", 5, 1) : "", blossoms = glow.length ? F(glow.join(""), c.gelb, 1) : "";
         const lay = form === "baum" ? [path(0) + dotp(0) + path(1) + dotp(1), stem + path(2) + dotp(2) + path(3) + dotp(3) + blossoms] : [[0, 1, 2, 3].map(path).join("") + dotp(0) + dotp(1), dotp(2) + dotp(3) + blossoms];
@@ -279,11 +329,15 @@ export function growSvg(form, items, won, stil = "klassisch", wie = "") {
         const top = form === "baum" ? Math.max(0, Math.floor(Math.min(290, ...ends.map(x => x[1] - 42)))) : 0, kopf = `viewBox="0 ${top} 400 ${400 - top}" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
         // Das Feld ist hier 400 statt 200 breit: Verlauf und Drehpunkt mitnehmen
         const gross = (t) => t.replace(/rotate\((-?[\d.]+) 100 100\)/g, (_, w) => `rotate(${w / 2} 200 200)`).replace(/ (x1|y1|x2|y2)="(\d+)"/g, (_, k, n) => ` ${k}="${n * 2}"`), mal = (lage) => { const s = stilisiert(stil, lay.join(""), lage); return gross(s.defs + s.svg); };
+        // Kreisende Elektronen: eine eigene Lage darüber, die der Browser von allein bewegt. Hinter dem Kern sind sie blasser
+        const kreist = !laeufer.length ? "" : `<svg class="kreist" ${kopf}>${laeufer.map((e) => {
+            const f = e.gold ? c.gelb : col[e.k], d = 7 + e.b.s * 3 + e.b.j * 0.8, t = `dur="${d}s" begin="-${f1(d * (((e.w / 6.2832) % 1 + 1) % 1))}s" repeatCount="indefinite"`;
+            return `<g><path d="${dot(0, 0, e.g * 2)}" fill="${f}" stroke="none" opacity=".2"/><path d="${dot(0, 0, e.g)}" fill="${f}" stroke="none"/><path d="${dot(-e.g * 0.28, -e.g * 0.3, e.g * 0.32)}" fill="#F5F5F4" stroke="none" opacity=".95"/><animateMotion ${t} path="${e.b.kreis}"/><animate attributeName="opacity" ${t} values="1;1;.4;.4;1" keyTimes="0;.47;.53;.97;1"/></g>`; }).join("")}</svg>`;
         if (wie) return `<svg ${kopf}>${neu ? (BEIDE.includes(stil) && !fern ? mal(2) : "") + mal(1) : lay.join("")}</svg>`;
-        if (!neu) return `<div class="wachs w-${form}">${lay.map(x => `<svg ${kopf}>${x}</svg>`).join("")}</div>`;
+        if (!neu) return `<div class="wachs w-${form}">${lay.map(x => `<svg ${kopf}>${x}</svg>`).join("")}${kreist}</div>`;
         // Die leere Zeichnung vorn hält den Platz frei
         const auf = ART[stil].auf[0];
-        return `<div class="wachs neu w-${form}"><svg ${kopf}></svg>${lagen(stil, `<svg ${kopf}>${mal(1)}</svg>`, `<svg ${kopf}>${mal(2)}</svg>`, auf === "zeichnen" ? "spriessen" : auf)}</div>`;
+        return `<div class="wachs neu w-${form}"><svg ${kopf}></svg>${lagen(stil, `<svg ${kopf}>${mal(1)}</svg>`, `<svg ${kopf}>${mal(2)}</svg>`, auf === "zeichnen" ? "spriessen" : auf)}${kreist}</div>`;
 }
 
 // Ab 60 Themen ist ein Bild voll. Es bleibt klein im Hintergrund stehen, davor beginnt ein neues.
@@ -327,7 +381,7 @@ function earlier(form, stil, w) {
         const x = 24 + ((i * 0.382 + 0.1) % 1) * 352, y = 494 - (i % 3) * 32, b = 122 - (i % 3) * 17, o = 0.75 - (i % 3) * 0.13;
         out = `<path d="M${f1(x)} ${y}Q${f1(x + 8)} ${y + 60} ${f1(x - 3)} 600" stroke="${col[0]}" stroke-width="1.6" fill="none" opacity="${o * 0.65}"/>` + bild(g, x, y, b, o) + out;
     }); else {
-        const [b, o] = { sternbild: [105, 0.68], galaxie: [125, 0.95], kristall: [84, 0.95], ringe: [100, 0.6], zellen: [92, 0.7], dna: [104, 0.75] }[form];
+        const [b, o] = { sternbild: [105, 0.68], galaxie: [125, 0.95], kristall: [84, 0.95], ringe: [100, 0.6], zellen: [92, 0.7], dna: [104, 0.75], atom: [104, 0.72] }[form];
         nah.forEach((g, i) => { const [x, y] = ORTE[i]; out += bild(g, x, y, b * (0.8 + zufall(g, 2) * 0.4), o * (0.8 + zufall(g, 3) * 0.2), form === "galaxie" ? `translate(${x} ${y}) rotate(${Math.floor(zufall(g, 4) * 180)}) scale(1 .5) translate(${-x} ${-y})` : form === "dna" ? `rotate(${Math.floor(zufall(g, 4) * 180)} ${x} ${y})` : ""); });
     }
     return `<svg class="alt" viewBox="0 0 400 600" fill="none" stroke-linecap="round" aria-hidden="true">${out}</svg>`;

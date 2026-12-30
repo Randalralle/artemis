@@ -48,6 +48,8 @@ python3 -m http.server      # lokal ansehen
 3. Sprache, Standort, Wetter, Kalender, Musik mit Tagebuch und „Unser Lied“, Wege, Sehen, eigenes Handeln und bewegtes Seelenbild
 4. Helfer für Alltag, Freizeit, Job, Gesundheit und Seele
 5. Umzug vom Spiegel
+6. Spiele (`js/spiele/`): 24 Spiele mit und gegen Artemis, einige auch zu zweit an einem iPhone. `kern.js` kennt die Regeln, `seite.js` zeigt sie in einem eigenen Shadow Root, `start.js` verbindet sie mit KI, Musik und Stimmung
+7. Beigebracht (`js/regeln.js`): „Wenn es dunkel wird, spiel ruhige Musik“. Uhrzeit, Sonne und Wetter lösen aus, solange die App offen ist
 
 ## Dienste
 Gemini (Gespräch, Google-Suche, Stimme), Google Drive und Kalender (eigene Client-ID), YouTube-Player (ohne Anmeldung), Musiksuche über einen öffentlichen [Piped](https://github.com/TeamPiped/Piped)-Server, ersatzweise Gemini mit Google-Suche, [Open-Meteo](https://open-meteo.com/) (Wetter), [Transitous](https://transitous.org/) (Bus und Bahn), [Radio Browser](https://www.radio-browser.info/) (Radio), [Audius](https://audius.co/) (freie Musik). Damit Ring und Auge zur Musik tanzen, misst `js/ohr.js` freie Musik und Radio (`js/strom.js`) im Browser aus. Bei YouTube erkennt `js/takt.js` das Lied und holt dessen Schläge von [MusicBrainz](https://musicbrainz.org/) und [AcousticBrainz](https://acousticbrainz.org/), ersatzweise misst es das Tempo an der Hörprobe von Apple. Schriften unter der SIL Open Font License, siehe `font/LICENSE.txt`. Unter „Mehr“ lassen sich die Gemini-Modelle messen und zu je einer Kette für Gespräch und Suche ordnen (`js/ketten.js`).

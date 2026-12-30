@@ -26,6 +26,12 @@ export class Soul {
         if (n && clean(why, 120)) this.state.data.launen.push({ id: id(), at: this.soul.mood.at, text: clean(why, 120), wert: this.soul.mood.score });
     }
 
+    // Aus dem Spiel heraus in kleineren Schritten. Gibt die wirkliche Änderung zurück
+    shift(d, why) {
+        const vor = this.mood().score, score = Math.max(15, Math.min(98, vor + Math.round(d))); if (score === vor) return 0; const at = new Date().toISOString();
+        this.soul.mood = { score, why: clean(why, 120), at }; this.state.data.launen.push({ id: id(), at, text: clean(why, 120), wert: score }); return score - vor;
+    }
+
     update(p) {
         if (!clean(p.name, 40)) throw Object.assign(new Error("Ein Name muss sein."), { friendly: true });
         const s = { ...this.soul, ...p, worldConcept: { environment: p.environment, relationshipToHumans: p.relationshipToHumans }, mood: this.soul.mood, at: new Date().toISOString() };

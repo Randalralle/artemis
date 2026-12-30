@@ -15,6 +15,12 @@ const midnight = (n = 0) => { const d = new Date(); return new Date(d.getFullYea
 const localDay = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).getTime(); };
 export const dayName = (t) => (t < midnight(1) && t >= midnight() ? "Heute" : t >= midnight(1) && t < midnight(2) ? "Morgen" : new Date(t).toLocaleDateString("de-DE", { weekday: "long" }));
 
+// Das Wetter in diesem Moment, feiner als für die Anzeige: Darauf reagiert, was du Artemis beigebracht hast
+export async function skyNow(o) {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${o.lat}&longitude=${o.lon}&current=temperature_2m,rain,showers,snowfall,weather_code,wind_gusts_10m&timezone=auto`, { signal: AbortSignal.timeout(8000), referrerPolicy: "strict-origin-when-cross-origin" });
+    return r.ok ? (await r.json()).current : null;
+}
+
 export class World {
     // get() liefert die Angaben dieses Geräts, set(teil) ändert sie
     constructor(get, set) { this.get = get; this.set = set; this.error = ""; }
