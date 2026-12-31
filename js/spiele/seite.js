@@ -987,7 +987,7 @@ function aktion(g) {
     if (fl.weiter > performance.now()) { fl.letzter = z; for (const v of fl.finger.values()) v.dx = v.dy = 0; cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(fest, 0, 0); cx.scale(2, 2); cx.textBaseline = 'middle'; spiel.malen(cx, 0); const r = (fl.weiter - performance.now()) / 700, n = Math.ceil(r); satzMitte(cx, String(n), 210, .35 + (r - n + 1) * .65, 96); if (fl.zaehl !== n) { fl.zaehl = n; pling(n === 1 ? 880 : 587, .12); } return requestAnimationFrame(lauf); }
     const dt = Math.min(.05, (z - (fl.letzter || z)) / 1000); fl.letzter = z;
     padSchritt(dt); spiel.rechnen(dt);
-    for (const e of w.ev.splice(0)) { const k = typeof e === 'string' ? { art: e } : e; if (TON[k.art] && !(k.art === 'daneben' && g.art === 'takt')) pling(...TON[k.art]); spiel.ereignis(k); }
+    for (const e of w.ev.splice(0)) { const k = typeof e === 'string' ? { art: e } : e; if (TON[k.art] && g.art !== 'takt') pling(...TON[k.art]); spiel.ereignis(k); }
     if (fl.zeigt !== w.punkte) { fl.zeigt = w.punkte; $('#flPunkte').textContent = zahl(w.punkte); if (w.punkte >= fl.ziel && !fl.da) { fl.da = true; $('#flZiel').textContent = 'Artemis’ Ziel geschafft!'; auge.blinz = .3; } }
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.drawImage(fest, 0, 0); cx.scale(2, 2); cx.textBaseline = 'middle'; spiel.malen(cx, dt); if (!w.aus) requestAnimationFrame(lauf);
   };
@@ -1215,6 +1215,8 @@ function taktSpiel(w, f) {
       // Wer einen Ton auslässt, hört sein Instrument nicht mehr, bis er wieder trifft
       while (zi < w.noten.length && w.noten[zi].t + .06 < w.zeit) { const n = w.noten[zi++]; if (!n.fertig && !(n.wer < 2 && instr !== 'schlagzeug')) zu(); }
       if (wieder && w.zeit > wieder) { wieder = 0; if (!stumm) { if (band) band.offen(); } }
+      // Kommt länger kein Stein, spielt die Band allein weiter, auch bis zum Schluss des Liedes
+      if (stumm && zi && w.zeit - w.noten[zi - 1].t > 1.5 && !(zi < w.noten.length && w.noten[zi].t - w.zeit < 3)) { stumm = false; if (band) band.offen(); }
       w.liegt = {}; for (let i = 0; i < B; i++) druck[i] = 0; for (const v of fl.finger.values()) if (v.bahn !== undefined) { druck[v.bahn] = 1; if (v.lauf === v.bahn) w.liegt[v.bahn] = 1; }
       w.wackel = w.haelt.length ? Math.max(0, w.wackel - dt * 2.2) : 0; { const q = Math.round(w.wackel * 3); if (band && Math.abs(w.wackel - wackelAlt) > .06) { wackelAlt = w.wackel; band.wackel(w.wackel); } }
       if (schluss && performance.now() - schluss > 2900 && !w.aus) { w.aus = true; w.ev.push({ art: 'aus' }); }

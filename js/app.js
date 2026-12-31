@@ -27,7 +27,8 @@ import { LISTS as SHARED, Together, absorb, exchange, outbox, reach, readInvite,
 import { Recalls } from "./rueckruf.js";
 import { result } from "./github.js";
 import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
-import { settings as helpSettings, lines, tell } from "./areas.js";
+import { settings as helpSettings, lines } from "./areas.js";
+import { Abgleich, sage } from "./abgleich.js";
 import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
 import { isSafe, lock, unlock, pack, unpack } from "./safe.js";
@@ -50,7 +51,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.44.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.45.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -196,7 +197,7 @@ chat.tools = {
             const last = chat.log.findLast((m) => m.who === "du"), r = regeln.add(when || goal || "", text, last ? last.text : ""); await save(); taught(); const not = regeln.braucht(r); return `Gemerkt: ${r.auto ? wannText(r.auto) : `wenn ${r.wenn}`}: ${r.text}${not ? `. ${not}` : ""}`;
         }
         if (kind === "sichern") { const n = await keepSafe("Auf deinen Wunsch"); return `Auf diesem Gerät gesichert, ${n === 1 ? "eine Sicherung" : n + " Sicherungen"} insgesamt`; }
-        if (kind === "liste") { const t = tell(state.data, text); helpers.draw(); return t; }
+        if (kind === "liste") { const t = sage(state.data, text); helpers.draw(); return t; }
         if (kind === "helfer") { const k = ["alltag", "freizeit", "job", "gesund", "seele", "agenten"].find((x) => text.toLowerCase().includes(x)); show("helpers"); helpers.go(k); return "Helfer geöffnet"; }
         if (kind === "jobsuche") return helpers.agents.begin(text);
         if (kind === "playlist") return tunes.again(/vorn|anfang/i.test(text));
@@ -239,7 +240,7 @@ helpers.recalls = new Recalls(helpers, {
     get: () => result(helpers.agents.repo, "rueckrufe.json"), load: loadRecalls, keep: saveRecalls, ago: (t) => ago(t),
     cfg: () => ({ land: "", weg: [], gesagt: [], ...local.rueckruf }), set: (x) => setLocal({ rueckruf: { ...local.rueckruf, ...x } })
 });
-helpers.kitchen = new Kitchen(helpers); helpers.house = new Household(helpers);
+helpers.kitchen = new Kitchen(helpers); helpers.house = new Household(helpers); helpers.nachschau = new Abgleich(helpers);
 const together = (helpers.together = new Together(helpers, { get: () => local, set: setLocal, home: HOME, ago: (t) => ago(t), login: (client, silent) => login(client, silent), leave: (u) => location.assign(u), state: () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""), sync: (force) => houseSync(force), data: () => state.data, save }));
 helpers.shop = new Shopping(helpers, {
     // Google bekommt alle Artikel in einer Frage, Tavily je Artikel eine kurze
@@ -249,7 +250,7 @@ helpers.shop = new Shopping(helpers, {
         try { return await search(local, `Welche Angebote deutscher Supermärkte und Discounter gelten diese Woche (heute ist ${new Date().toLocaleDateString("de-DE")})${wo ? ` in ${wo}` : ""} für: ${items.join(", ")}?${laeden ? ` Sieh zuerst nach bei: ${laeden}.` : ""} Nenne je Angebot Produkt, Packungsgröße, Markt, genauen Preis in Euro und bis wann es gilt. Nur was du wirklich gefunden hast, ohne Preis lässt du es weg.`); } catch (e) { if (!netReady(local.netz)) throw e; return each(); }
     }
 });
-soul.world = () => [...world.lines(), ...lied.lines(), ...lines(state.data, helpCfg()), ...helpers.shop.lines(), ...helpers.kitchen.lines(), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
+soul.world = () => [...world.lines(), ...lied.lines(), ...lines(state.data, helpCfg()), ...helpers.shop.lines(), ...helpers.kitchen.lines(), ...helpers.nachschau.lines(), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
 mind.sky = () => (world.now ? { text: sky(world.now.code).text, grad: world.now.grad } : null); mind.open = () => look().seele; mind.lookup = (q, key) => lookup(q, key);
 mind.motifs = async () => { const lib = await pictures.load(), not = look().motive.ohne; return Object.keys(lib.MOTIFS).filter((k) => !not.includes(k)).map((k) => [k, NAMES.symbole(k)]); };
 mind.picture = () => (inner.stage.on ? inner.stage.drawn || "" : ""); mind.near = () => { const s = inner.stage, t = player.info; return { ...(s.on && s.drawn && s.form.stile ? { stile: s.form.stile } : {}), ...(s.on && s.art && s.art !== "leer" ? { muster: s.art } : {}), ...(t && t.playing ? { musik: t.wer && t.wer !== "Radio" ? t.wer : t.titel } : {}) }; };

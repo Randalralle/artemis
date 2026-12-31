@@ -52,7 +52,7 @@ export const latest = (d) => { const m = {}; for (const w of d.werte) if (!m[w.t
 export const valueText = (w) => `${w.wert.toLocaleString("de-DE")}${w.einheit ? " " + w.einheit : ""}`;
 
 // ---- Einstellungen je Bereich, gelten für dieses Gerät. wissen: ob Artemis es im normalen Gespräch kennt
-export const settings = (raw, kis) => Object.fromEntries(Object.keys(NAMES).map((k) => { const o = (raw && raw[k]) || {}; return [k, { ki: kis.includes(o.ki) ? o.ki : "", wissen: typeof o.wissen === "boolean" ? o.wissen : k !== "seele" && k !== "gesund", ...(k === "alltag" ? { zettel: o.zettel !== false } : {}) }]; }));
+export const settings = (raw, kis) => Object.fromEntries(Object.keys(NAMES).map((k) => { const o = (raw && raw[k]) || {}; return [k, { ki: kis.includes(o.ki) ? o.ki : "", wissen: typeof o.wissen === "boolean" ? o.wissen : k !== "seele" && k !== "gesund", ...(k === "alltag" ? { zettel: o.zettel !== false, check: [0, 7, 14].includes(o.check) ? o.check : 7, geprueft: /^20\d\d-\d\d-\d\d$/.test(o.geprueft) ? o.geprueft : "" } : {}) }]; }));
 // Was Artemis im Gespräch davon weiß
 export function lines(d, cfg) {
     const out = [], list = (n, l) => { if (l.length) out.push(`${n}: ${l.join(", ")}`); }, amount = (x) => (x.menge ? `${x.menge} ` : "") + x.text;

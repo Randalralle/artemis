@@ -241,7 +241,7 @@ export function taktWelt(zufall, stufe) {
     if (w.stueck.S8) { const a = Math.floor(t / w.stueck.S8); if (a > achtel) { achtel = a; if (a >= -4) w.ev.push({ art: 'takt', s: a, t }); } }
     // Nur auf „Hero“ pfeift das Publikum einen von der Bühne
     if (st === 'hero' && !w.publikum && t > 15) { w.durch = true; w.spielt = false; w.ev.push({ art: 'liedaus' }); return; }
-    const letzte = w.noten.length ? w.noten[w.noten.length - 1] : null; if (t > w.dauer + .3 || (letzte && t > letzte.t + letzte.lang + 7)) { w.spielt = false; w.ev.push({ art: 'liedaus' }); }
+    if (t > w.dauer + .3) { w.spielt = false; w.ev.push({ art: 'liedaus' }); }
   };
   if (zufall !== undefined) w.setzen(taktStueck(st, zufall));
   return w;

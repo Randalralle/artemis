@@ -6,7 +6,7 @@ const fail = (m) => Object.assign(new Error(m), { friendly: true }), T = { type:
 const find = (l, z) => l.find((x) => key(x.text) === key(z.n)) || l.find((x) => fits(x.text, z.n));
 // Ein Löffel oder eine Prise macht nichts leer
 const LITTLE = /\b(el|tl|essl|teel|prisen?|msp|schuss|spritzer|zehen?|scheiben?|blatt|blätter|zweige?|etwas|wenig|geschmack)/i, num = (n) => String(Math.round(n * 100) / 100).replace(".", ",");
-function left(have, need) {
+export function left(have, need) {
     if (!/\d/.test(have) || !/\d/.test(need) || LITTLE.test(need)) return null; const a = amount(have), b = amount(need); if (a.u !== b.u) return null; const n = a.n - b.n; if (n <= a.n * 0.03) return "";
     if (a.u === "st") return /^\s*\d+(?:[.,]\d+)?/.test(have) ? have.replace(/^\s*\d+(?:[.,]\d+)?/, num(n)) : num(n); return n < 1 ? `${Math.round(n * 1000)} ${a.u === "kg" ? "g" : "ml"}` : `${num(n)} ${a.u}`;
 }
@@ -57,11 +57,5 @@ export class Kitchen {
             ...(w.gerichte || []).map((g) => { const miss = g.zutaten.filter((z) => place(d, z) === "fehlt"); return h.fold([g.text + (miss.length ? `, ${miss.length} fehlt` : ", alles da"), `menue ${g.text}`], false, h.el("p", "pre", recipe(g)), h.el("p", "pre hint", where(g)), h.row(h.btn("Das koche ich", () => this.choose(g), "main"), miss.length ? h.btn("Fehlendes auf den Zettel", () => h.put(() => { buy(this.d, miss.map((z) => ({ text: z.n, menge: z.menge }))); h.toast("Steht auf dem Einkaufszettel."); })) : null, h.btn("Vorlesen", () => h.say(`${g.text}. ${recipe(g)}`, "alltag")), h.btn("Rezept merken", () => h.put(() => { add(this.d, "plaene", { art: "rezept", titel: g.text, text: recipe(g) }); h.toast("Gemerkt."); })))); }),
             ...(d.plaene.some((p) => p.art === "rezept") ? [h.el("h3", "", "Gemerkte Rezepte"), ...h.plan("rezept")] : []),
             done.length ? h.fold([`Zuletzt gekocht (${done.length})`, "gekocht"], false, ...done.slice(0, 20).map((g) => h.item(`${g.text}, ${niceDay(g.am)}`, "", h.btn("Noch einmal kochen", () => this.choose({ text: g.text, minuten: g.minuten, portionen: g.portionen, zutaten: g.zutaten.map((z) => ({ n: z.n, menge: z.menge })), schritte: g.schritte })), h.btn("Löschen", () => h.put(() => drop(this.d, "menues", g.id)))))) : null];
-    }
-    // Kühlschrankfoto, gezeigt im Überblick
-    seeing() {
-        const h = this.h, w = h.work, seen = w.schrank;
-        return [h.row(...h.look("schrank", ["Kühlschrank fotografieren", "Kamera"], "schaut nach …", async (p) => { const a = await h.think("alltag", "Welche Lebensmittel sind auf den Bildern? sachen: nur was du wirklich erkennst, name kurz und allgemein (zum Beispiel „Joghurt“), menge geschätzt oder leer. Nichts Verdecktes raten. hinweis: ein kurzer Satz, falls etwas verdorben aussieht oder nicht zu erkennen ist, sonst leer.", { sachen: L(O({ name: T, menge: T })), hinweis: T }, p), s = arr(a.sachen).map((x) => ({ text: clean(x.name, 80), menge: clean(x.menge, 40), an: true })).filter((x) => x.text); if (!s.length) throw fail("Ich erkenne keine Lebensmittel. Versuch es heller oder näher."); w.schrank = { s, hinweis: clean(a.hinweis, 300) }; }, 1600)),
-            seen ? h.item("Das sehe ich", seen.hinweis) : null, ...(seen ? seen.s.map((x) => h.check(x.text, x.an, () => { x.an = !x.an; h.draw(true); }, x.menge)) : []), seen ? h.row(h.btn("In den Vorrat", () => h.put(() => { store(this.d, seen.s.filter((x) => x.an)); w.schrank = null; }), "main"), h.btn("Verwerfen", () => { w.schrank = null; h.draw(true); })) : null];
     }
 }
