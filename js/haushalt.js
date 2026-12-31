@@ -42,7 +42,8 @@ export class Household {
     }
     page() {
         const h = this.h, d = this.d, l = stock(d), f = forecast(d), ask = l.filter((x) => x.art === "frage"), low = l.filter((x) => x.art === "leer" || x.art === "bald"), old = l.filter((x) => x.tage !== null && x.tage <= 3), here = l.filter((x) => x.id), w = f.woche;
-        return [this.next(),
+        const wir = h.together;
+        return [...(wir && wir.app.get().hausEin && !wir.haus ? wir.page() : []), this.next(),
             ask.length ? h.el("h3", "", "Ist das noch da?") : null, ...ask.slice(0, 3).map((x) => { const r = h.el("div", "haken frage"), s = h.el("span"); s.append(h.el("b", "", x.n), h.el("small", "", x.sicher ? "müsste nach eurem Rhythmus leer sein" : `seit ${niceDay(d.vorrat.find((v) => v.id === x.id).am)} im Haus`)); r.append(s, h.btn("Ja", () => h.put(() => { still(this.d, x.id); h.toast("Gemerkt."); }), "klein"), h.btn("Leer", () => h.put(() => { empty(this.d, x.id); h.toast(`${x.n} steht auf dem Zettel.`); }), "klein")); return r; }),
             ask.length > 3 ? h.hint(`Danach ${ask.length === 4 ? "kommt noch eine Frage" : `kommen noch ${ask.length - 3} Fragen`}.`) : null,
             old.length ? h.el("h3", "", "Bald verbrauchen") : null, ...old.map((x) => this.line(x, true)),
@@ -50,6 +51,7 @@ export class Household {
             f.tage.length ? h.fold(["Prognose für zwei Wochen", "prognose"], true, w.bekannt ? h.hint(`In den nächsten sieben Tagen braucht ihr etwa ${euro(w.summe)}${w.bekannt < w.l.length ? `, bei ${w.l.length - w.bekannt} fehlt mir der Preis` : ""}.`) : null, ...f.tage.map(([t, x]) => { const r = h.el("div", "tag"); r.append(h.el("b", "", t === today() ? "Jetzt" : niceDay(t)), h.el("span", "", x.map((y) => y.n).join(", "))); return r; })) : d.belege.length ? h.hint("Eine Prognose gibt es, sobald ihr etwas mindestens zweimal gekauft habt.") : null,
             h.el("h3", "", here.length ? `Im Haus (${here.length})` : "Im Haus"), here.length ? null : h.hint("Noch nichts eingetragen. Eingelesene Kassenzettel füllen den Vorrat von selbst."),
             ...GROUPED.flatMap((g) => { const x = here.filter((y) => group(y.n) === g); return x.length ? [h.fold([`${g} (${x.length})`, `haus ${g}`], here.length <= 10, ...x.map((y) => this.line(y)))] : []; }),
-            h.fold(["Etwas eintragen", "eintragen"], !here.length, ...h.kitchen.seeing(), h.line([h.field("vor", { label: "Was ist da?", place: "Eier, 1 kg Reis", max: 600 }), h.field("vorBis", { label: "Haltbar bis (freiwillig)", type: "date" })], "Dazu", () => { const x = split(h.val("vor")); if (!x.length) throw fail("Schreib erst, was da ist."); return h.put(() => { store(this.d, x.map((y) => ({ ...y, bis: h.val("vorBis") }))); h.clear("vor", "vorBis"); }); }))];
+            h.fold(["Etwas eintragen", "eintragen"], !here.length, ...h.kitchen.seeing(), h.line([h.field("vor", { label: "Was ist da?", place: "Eier, 1 kg Reis", max: 600 }), h.field("vorBis", { label: "Haltbar bis (freiwillig)", type: "date" })], "Dazu", () => { const x = split(h.val("vor")); if (!x.length) throw fail("Schreib erst, was da ist."); return h.put(() => { store(this.d, x.map((y) => ({ ...y, bis: h.val("vorBis") }))); h.clear("vor", "vorBis"); }); })),
+            ...(wir && !(wir.app.get().hausEin && !wir.haus) ? wir.page() : [])];
     }
 }

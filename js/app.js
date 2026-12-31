@@ -20,6 +20,7 @@ import { Agents, SHOPS } from "./agenten.js";
 import { Shopping } from "./einkaufen.js";
 import { Kitchen } from "./kochen.js";
 import { Household } from "./haushalt.js";
+import { LISTS as SHARED, Together, absorb, exchange, outbox, reach, readInvite, readPick, welcome } from "./gemeinsam.js";
 import { Recalls } from "./rueckruf.js";
 import { result } from "./github.js";
 import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
@@ -46,7 +47,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.42.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.43.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -233,6 +234,7 @@ helpers.recalls = new Recalls(helpers, {
     cfg: () => ({ land: "", weg: [], gesagt: [], ...local.rueckruf }), set: (x) => setLocal({ rueckruf: { ...local.rueckruf, ...x } })
 });
 helpers.kitchen = new Kitchen(helpers); helpers.house = new Household(helpers);
+const together = (helpers.together = new Together(helpers, { get: () => local, set: setLocal, home: HOME, ago: (t) => ago(t), login: (client, silent) => login(client, silent), leave: (u) => location.assign(u), state: () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""), sync: (force) => houseSync(force), data: () => state.data, save }));
 helpers.shop = new Shopping(helpers, {
     // Google bekommt alle Artikel in einer Frage, Tavily je Artikel eine kurze
     offers: async (items, wo, laeden) => {
@@ -418,6 +420,28 @@ function fillSoul(s) {
 }
 
 // ---- Google Drive
+// Der gemeinsame Haushalt gleicht getrennt vom eigenen Gedächtnis ab
+let houseBusy = null, houseSent = "", houseNews = false;
+// Zeigt Neues auch, wenn das Eingabefeld noch aktiv, aber leer ist. Beim Tippen wartet es.
+const houseShow = () => { const on = document.activeElement; if (on && $("helpers").contains(on) && /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName) && (on.tagName === "SELECT" || on.value)) return; houseNews = false; redraw(); helpers.draw(true); };
+const houseSign = () => JSON.stringify(SHARED.map((k) => state.data[k].map((e) => [e.id, e.neu || e.at])));
+async function houseSync(force) {
+    if (houseBusy) { await houseBusy; if (!force) return; }
+    const haus = local.haus, d = local.drive; if (!haus || !drive.linked(d) || !navigator.onLine) return;
+    houseBusy = (async () => {
+        const before = houseSign(), error = together.error; let changed = false;
+        try {
+            const md5 = await exchange(d, haus, before !== houseSent, async (raw) => { const now = houseSign(); state.data = absorb(state.data, haus.at ? raw : welcome(state.data, raw)); changed = now !== houseSign(); if (changed) await save(); return outbox(state.data, raw); });
+            together.error = ""; houseSent = changed ? "" : before; if (local.haus && local.haus.id === haus.id) await setLocal({ haus: { ...local.haus, md5, at: Date.now() } });
+        } catch (e) { together.error = e.friendly ? e.message : "Der gemeinsame Haushalt ließ sich nicht abgleichen."; if (!e.friendly) console.error(e); if (e.code === "abgelaufen" && local.drive && local.drive.token === d.token) await setLocal({ drive: { ...local.drive, token: "", until: 0 } }); }
+        if (changed || error !== together.error) houseNews = true;
+        if (houseNews && !document.hidden) houseShow();
+    })();
+    try { await houseBusy; } finally { houseBusy = null; }
+}
+// Wer gerade auf den Zettel schaut, sieht schnell, was die anderen abhaken
+setInterval(() => { if (!document.hidden && local.haus && current() === "helpers" && helpers.area === "alltag") { if (houseNews) houseShow(); houseSync(); } }, 10000);
+
 async function sync() {
     if (syncing) { again = true; return syncing; }
     const d = local.drive;
@@ -436,7 +460,7 @@ async function sync() {
     })();
     try { await syncing; } finally { redraw(); if (again) { again = false; clearTimeout(syncTimer); syncTimer = setTimeout(autoSync, 500); } }
 }
-function autoSync() { if (drive.linked(local.drive) && navigator.onLine) return sync().catch(() => {}); redraw(); }
+function autoSync() { if (drive.linked(local.drive) && navigator.onLine) return sync().catch(() => {}).then(() => houseSync()); redraw(); }
 // Führt kurz zu Google und wieder zurück
 async function login(client, silent, more) {
     const same = local.drive && local.drive.client === client, d = { ...(same ? local.drive : {}), client }, key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -444,6 +468,7 @@ async function login(client, silent, more) {
     await setLocal({ drive: d, anmeldung: { key, silent: Boolean(silent && d.mail), extra, more: more || {} } });
     location.assign(drive.loginUrl(d, HOME, key, silent && d.mail, extra));
 }
+const household = () => { show("helpers"); helpers.go("alltag", "Überblick"); };
 async function returned() {
     const wait = local.anmeldung, r = drive.readReturn(location.hash, wait && wait.key);
     if (!r) return;
@@ -455,7 +480,8 @@ async function returned() {
         if (!local.drive.mail) await setLocal({ drive: { ...local.drive, mail: await drive.mail(local.drive).catch(() => "") } });
         return run(null, async () => {
             let news = ""; if (dates.ready && dates.open.length) try { const done = await dates.flush(); news = done.length > 1 ? `${done.length} Termine eingetragen` : `Im Kalender eingetragen: ${spell(done[0])}`; } catch (e) { news = e.friendly ? e.message : "Der Termin wurde nicht eingetragen."; if (!e.friendly) console.error(e); }
-            await sync(); if (more.kal && !r.kal) throw fail("Es fehlt noch das Häkchen für den Kalender. Verbinde ihn bitte noch einmal."); 
+            await sync(); if (local.hausEin) { if (await reach(local.drive, local.hausEin.id)) await together.enter(local.hausEin.id); household(); return; } await houseSync();
+            if (more.kal && !r.kal) throw fail("Es fehlt noch das Häkchen für den Kalender. Verbinde ihn bitte noch einmal."); 
             try { await world.calendar(true); } catch (e) {
                 // Fehlt nur die Freischaltung bei Google, einmal melden und danach nur noch unter Mehr zeigen
                 if (e.code !== "api") throw e;
@@ -827,7 +853,7 @@ $("sendWidget").onclick = () => run(null, async () => {
 });
 $("driveForm").onsubmit = (e) => { e.preventDefault(); run(e.submitter, async () => { const c = $("client").value.trim(); if (!drive.validClient(c)) throw fail("Eine Client-ID endet auf „.apps.googleusercontent.com“."); await login(c, false); }); };
 $("driveNow").onclick = (e) => run(e.target, async () => { if (!drive.linked(local.drive)) return login(local.drive.client, true); await sync(); await world.calendar(true); worldView(); toast("Mit Google Drive abgeglichen"); });
-$("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client }, kalender: null, terminOffen: [], terminNeu: [] }); driveError = ""; driveView(); worldView(); await drive.revoke(d); }); };
+$("driveOff").onclick = (e) => { if (confirm("Verbindung zu Google Drive trennen? Die Datei dort bleibt erhalten.")) run(e.target, async () => { const d = local.drive; await setLocal({ drive: { client: d.client }, haus: null, kalender: null, terminOffen: [], terminNeu: [] }); driveError = ""; driveView(); worldView(); await drive.revoke(d); }); };
 // Gibt eine Datei heraus: auf dem Handy über „Teilen“, sonst als Download. Falsch, wenn abgebrochen wurde.
 async function hand(name, inhalt) {
     return give(new File([JSON.stringify(inhalt)], `${name}-${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" }));
@@ -901,9 +927,13 @@ addEventListener("online", autoSync);
     mind.quiet = Math.min(Number(local.denkPause) || 0, Date.now() + 1800000);
     applyLook(); loudView(); $("app").hidden = false;
     const page = new URLSearchParams(location.search).get("seite");
+    // Einladung in den gemeinsamen Haushalt oder zurück von Googles Dateiauswahl
+    const back = [location.search, location.hash], call = readInvite(location.hash), pick = local.hausWahl && readPick(...back, local.hausWahl.state);
+    if (call || pick) { history.replaceState(null, "", HOME); if (call && !(local.haus && local.haus.id === call.id)) await setLocal({ hausEin: call }); }
     if (location.search && !location.hash) history.replaceState(null, "", HOME);
     $("keyForm").parentElement.open = !local.apiKey;
     show(!brains.any ? "settings" : ["chat", "helpers", "inner", "music", "games"].includes(page) ? page : "home");
+    if (call || pick) { household(); if (pick) await run(null, () => together.returned(...back)); helpers.draw(true); }
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();

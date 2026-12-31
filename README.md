@@ -13,7 +13,7 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 ## Helfer
 
 - **Fotos und PDFs:** im Gespräch anhängen oder in den Helfern einlesen, PDFs bis 10 MB
-- **Alltag:** Aufgaben, Einkaufszettel mit Fotoabgleich, Überblick mit Bestand und Prognose (`js/haushalt.js`), Vorrat aus dem Kühlschrankfoto, Menüs, deren Zutaten vom Vorrat abgehen (`js/kochen.js`), Kassenzettel. Aus ihnen entsteht der nächste Zettel, jeder Einkauf wird mit dem Bon verglichen, dazu Preise und Angebote (`js/einkauf.js`)
+- **Alltag:** Aufgaben, Einkaufszettel mit Fotoabgleich, Überblick mit Bestand und Prognose (`js/haushalt.js`), gemeinsamer Haushalt über eine geteilte Datei in Google Drive (`js/gemeinsam.js`), Vorrat aus dem Kühlschrankfoto, Menüs, deren Zutaten vom Vorrat abgehen (`js/kochen.js`), Kassenzettel. Aus ihnen entsteht der nächste Zettel, jeder Einkauf wird mit dem Bon verglichen, dazu Preise und Angebote (`js/einkauf.js`)
 - **Freizeit:** was in der Umgebung los ist, mit Kosten und Weg
 - **Job:** Profil, Stellensuche, Anschreiben und Lebenslauf als PDF, Übersicht der Bewerbungen
 - **Gesundheit:** Werte mit Verlauf, Trainings- und Essensplan
