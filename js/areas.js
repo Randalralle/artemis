@@ -38,30 +38,21 @@ export function split(text) {
     });
 }
 export function buy(d, items) {
-    const put = []; for (const x of items) { if (!clean(x.text, 80)) continue; const old = d.einkauf.find((e) => key(e.text) === key(x.text)); if (old) { if (old.ab || (x.menge && x.menge !== old.menge)) edit(d, "einkauf", old.id, { ab: false, menge: x.menge || old.menge }); else continue; } else add(d, "einkauf", { text: clean(x.text, 80), menge: clean(x.menge, 40), ab: false }); put.push(clean(x.text, 80)); } return put;
+    const put = []; for (const x of items) { if (!clean(x.text, 80)) continue; const old = d.einkauf.find((e) => key(e.text) === key(x.text)); if (old) { if (old.ab || (x.menge && x.menge !== old.menge)) edit(d, "einkauf", old.id, { ab: false, menge: x.menge || old.menge, tipp: x.tipp || old.tipp }); else if (x.tipp && x.tipp !== old.tipp) edit(d, "einkauf", old.id, { tipp: x.tipp }); else continue; } else add(d, "einkauf", { text: clean(x.text, 80), menge: clean(x.menge, 40), ab: false, tipp: x.tipp }); put.push(clean(x.text, 80)); } return put;
 }
-export function store(d, items) { for (const x of items) { if (!clean(x.text, 80)) continue; const old = d.vorrat.find((e) => key(e.text) === key(x.text)); if (old) edit(d, "vorrat", old.id, { menge: x.menge || old.menge, bis: x.bis || old.bis }); else add(d, "vorrat", { text: clean(x.text, 80), menge: clean(x.menge, 40), bis: x.bis || "" }); } }
+export function store(d, items) { for (const x of items) { if (!clean(x.text, 80)) continue; const old = d.vorrat.find((e) => key(e.text) === key(x.text)); if (old) edit(d, "vorrat", old.id, { menge: x.menge || old.menge, bis: x.bis || old.bis, am: x.am ? (x.am > old.am ? x.am : old.am) : today() }); else add(d, "vorrat", { text: clean(x.text, 80), menge: clean(x.menge, 40), bis: x.bis || "", am: x.am || today() }); } }
 const GROUPS = [["Obst und Gemüse", /apfel|äpfel|banan|birne|beere|traube|zitrone|orange|obst|tomate|gurke|salat|paprika|zwiebel|kartoffel|möhre|karotte|kohl|brokkoli|zucchini|spinat|pilz|champignon|lauch|knoblauch|ingwer|avocado|gemüse|kräuter|petersilie/], ["Brot und Frühstück", /brot|brötchen|toast|müsli|haferflocken|marmelade|honig|croissant|aufstrich/], ["Kühlregal", /milch(?!reis)|käse|joghurt|quark|butter|sahne|\bei(er)?\b|wurst|schinken|tofu|frischkäse|mozzarella|skyr/], ["Fleisch und Fisch", /fleisch|hack|hähnchen|huhn|pute|rind|schwein|lachs|fisch|steak|speck/], ["Tiefkühl", /tiefkühl|\btk\b|\beis\b|pizza|pommes/], ["Getränke", /wasser|saft|cola|limo|bier|wein|kaffee|\btee\b|getränk/], ["Haushalt und Drogerie", /papier|spül|wasch|seife|shampoo|zahn|müll|tücher|reiniger|deo|windel|batterie|schwamm/]];
 export const group = (t) => (GROUPS.find((g) => g[1].test(t.toLowerCase())) || ["Vorrat und Sonstiges"])[0];
 export const GROUPED = [...GROUPS.map((g) => g[0]), "Vorrat und Sonstiges"];
 
-// ---- Was du immer kaufst: aus den Kassenzetteln gerechnet, ohne KI
-export function habits(belege, now = today()) {
-    const m = new Map(), days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
-    for (const b of belege) if (b.am) for (const p of b.posten) { const k = key(p.n); if (!k) continue; const e = m.get(k) || { n: p.n, tage: new Set(), preise: [] }; e.tage.add(b.am); if (p.preis > 0) e.preise.push([b.am, p.preis, b.text]); m.set(k, e); }
-    return [...m.values()].filter((e) => e.tage.size > 1).map((e) => {
-        const t = [...e.tage].sort(), alle = Math.max(1, Math.round(days(t[0], t.at(-1)) / (t.length - 1))), seit = days(t.at(-1), now), p = e.preise.sort((a, b) => (a[0] < b[0] ? -1 : 1));
-        return { n: e.n, mal: t.length, alle, seit, faellig: seit >= alle * 0.8 && seit <= Math.max(60, alle * 4), preis: p.length ? p.at(-1)[1] : 0, vorher: p.length > 1 ? p.at(-2)[1] : 0 };
-    }).sort((a, b) => b.mal - a.mal || a.alle - b.alle);
-}
-export const due = (d) => habits(d.belege).filter((h) => h.faellig && !d.einkauf.some((e) => key(e.text) === key(h.n)) && !d.vorrat.some((e) => key(e.text) === key(h.n)));
+// ---- Ausgaben je Monat. Rhythmus, Vergleich und Preise stehen in einkauf.js
 export function months(belege, n = 6) { const m = {}; for (const b of belege) if (b.am) m[b.am.slice(0, 7)] = Math.round(((m[b.am.slice(0, 7)] || 0) + b.summe) * 100) / 100; return Object.entries(m).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, n); }
 export const open = (d) => d.todos.filter((t) => !t.fertig).sort((a, b) => (a.am || "9") < (b.am || "9") ? -1 : (a.am || "9") > (b.am || "9") ? 1 : a.at < b.at ? -1 : 1);
 export const latest = (d) => { const m = {}; for (const w of d.werte) if (!m[w.text] || w.am + w.at >= m[w.text].am + m[w.text].at) m[w.text] = w; return Object.values(m); };
 export const valueText = (w) => `${w.wert.toLocaleString("de-DE")}${w.einheit ? " " + w.einheit : ""}`;
 
 // ---- Einstellungen je Bereich, gelten für dieses Gerät. wissen: ob Artemis es im normalen Gespräch kennt
-export const settings = (raw, kis) => Object.fromEntries(Object.keys(NAMES).map((k) => { const o = (raw && raw[k]) || {}; return [k, { ki: kis.includes(o.ki) ? o.ki : "", wissen: typeof o.wissen === "boolean" ? o.wissen : k !== "seele" && k !== "gesund" }]; }));
+export const settings = (raw, kis) => Object.fromEntries(Object.keys(NAMES).map((k) => { const o = (raw && raw[k]) || {}; return [k, { ki: kis.includes(o.ki) ? o.ki : "", wissen: typeof o.wissen === "boolean" ? o.wissen : k !== "seele" && k !== "gesund", ...(k === "alltag" ? { zettel: o.zettel !== false } : {}) }]; }));
 // Was Artemis im Gespräch davon weiß
 export function lines(d, cfg) {
     const out = [], list = (n, l) => { if (l.length) out.push(`${n}: ${l.join(", ")}`); }, amount = (x) => (x.menge ? `${x.menge} ` : "") + x.text;

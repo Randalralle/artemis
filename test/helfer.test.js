@@ -3,7 +3,8 @@ import assert from "node:assert";
 import { writeFileSync } from "node:fs";
 import { merge, normalize } from "../js/data.js";
 import { AREAS } from "../js/data.js";
-import { FIELDS, NAMES, add, buy, crisis, drop, due, edit, group, habits, key, lines, months, open, portals, setProfile, settings, split, store, system, tell, today } from "../js/areas.js";
+import { FIELDS, NAMES, add, buy, crisis, drop, edit, group, key, lines, months, open, portals, setProfile, settings, split, store, system, tell, today } from "../js/areas.js";
+import { due, habits } from "../js/einkauf.js";
 import { pdf, width, wrap } from "../js/pdf.js";
 const leer = () => normalize(null);
 test("Listen: aufteilen, nichts doppelt, wieder öffnen", () => {
@@ -13,7 +14,7 @@ test("Listen: aufteilen, nichts doppelt, wieder öffnen", () => {
 });
 test("Kaufgewohnheiten und Ausgaben aus Kassenzetteln", () => {
     const d = leer(); for (const n of [-21, -14, -7]) add(d, "belege", { text: "Rewe", am: today(n), summe: 10.1, posten: [{ n: "Milch", preis: 1.09 + n / 100, menge: "" }, ...(n === -7 ? [{ n: "Lampe", preis: 9, menge: "" }] : [])] });
-    const [h, ...rest] = habits(d.belege); assert.equal(rest.length, 0); assert.deepEqual([h.n, h.mal, h.alle, h.seit, h.faellig], ["Milch", 3, 7, 7, true]); assert.equal(due(d).length, 1); store(d, [{ text: "Milch" }]); assert.equal(due(d).length, 0);
+    const [h, ...rest] = habits(d); assert.equal(rest.length, 0); assert.deepEqual([h.n, h.mal, h.alle, h.seit, h.faellig], ["Milch", 3, 7, 7, true]); assert.equal(due(d).length, 1); store(d, [{ text: "Milch" }]); assert.equal(due(d).length, 0);
     assert.equal(months([{ am: "2026-11-02", summe: 0.1 }, { am: "2026-11-03", summe: 0.2 }, { am: "", summe: 5 }])[0][1], 0.3);
 });
 test("Zusammenführen: neuester Stand gewinnt, Gelöschtes bleibt weg, Profile bleiben einzeln", () => {

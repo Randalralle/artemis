@@ -1,13 +1,14 @@
 // Suchagenten: ein gespeicherter Auftrag, der von selbst sucht, auswertet und nur Neues meldet. Sie laufen, solange Artemis offen ist, oder bei GitHub, auch wenn es aus ist.
 import { clean } from "./data.js";
-import { add, buy, drop, due as needed, edit, google, niceDay, portals, profile, profileText } from "./areas.js";
+import { add, buy, drop, edit, google, niceDay, portals, profile, profileText } from "./areas.js";
+import { due as needed } from "./einkauf.js";
 import { HOME, OFTEN, TIMES, clock, mark, newKey, order, packed, same, seal, terms, unseal } from "./stellen.js";
 import { result, runs, start as launch, tokenPage, validToken, wake } from "./github.js";
 import { SAVE, ready, used, validTavily } from "./tavily.js";
 const fail = (m) => Object.assign(new Error(m), { friendly: true }), T = { type: "STRING" }, N = { type: "NUMBER" }, B = { type: "BOOLEAN" }, O = (properties) => ({ type: "OBJECT", properties, required: Object.keys(properties) });
 export { mark };
 const JOBS = ["stepstone.de", "de.indeed.com", "arbeitsagentur.de", "stellenanzeigen.de", "jobware.de", "meinestadt.de", "kimeta.de", "xing.com", "joblift.de", "stellenwerk.de"];
-const SHOPS = ["marktguru.de", "kaufda.de", "meinprospekt.de", "aktionspreis.de", "mydealz.de", "lidl.de", "aldi-nord.de", "aldi-sued.de", "rewe.de", "kaufland.de", "netto-online.de", "penny.de", "edeka.de", "dm.de", "rossmann.de"];
+export const SHOPS = ["marktguru.de", "kaufda.de", "meinprospekt.de", "aktionspreis.de", "mydealz.de", "lidl.de", "aldi-nord.de", "aldi-sued.de", "rewe.de", "kaufland.de", "netto-online.de", "penny.de", "edeka.de", "dm.de", "rossmann.de"];
 export const KINDS = {
     job: { name: "Jobs", bereich: "job", was: "Beruf oder Tätigkeit", muster: "Jobagent" }, angebot: { name: "Angebote", bereich: "alltag", was: "Artikel, leer für deinen Einkaufszettel", muster: "Sparagent" },
     event: { name: "Ausflüge", bereich: "freizeit", was: "Konzert, Flohmarkt, mit Kindern", muster: "Ausflugsagent" }, frei: { name: "Eigener Auftrag", bereich: "alltag", was: "Wonach soll ich suchen?", muster: "Mein Agent" }
@@ -215,7 +216,7 @@ export class Agents {
     }
     store(a, t) {
         const h = this.h;
-        if (a.art === "angebot") return h.btn("Auf den Zettel", () => h.put(() => { h.toast(buy(h.d, [{ text: t.t.slice(0, 80), menge: [t.wer, t.preis].filter(Boolean).join(", ").slice(0, 40) }]).length ? "Steht auf dem Einkaufszettel." : "Steht schon auf dem Einkaufszettel."); }));
+        if (a.art === "angebot") return h.btn("Auf den Zettel", () => h.put(() => { h.toast(buy(h.d, [{ text: t.t.slice(0, 80), tipp: [t.wer, t.preis].filter(Boolean).join(", ").slice(0, 80) }]).length ? "Steht auf dem Einkaufszettel." : "Steht schon auf dem Einkaufszettel."); }));
         return a.art === "event" ? h.btn("Merken", () => h.put(() => { if (!h.d.ausfluege.some((x) => x.text === t.t)) add(h.d, "ausfluege", { text: t.t, was: t.info, wann: "", ort: t.ort || t.wer, preis: t.preis, url: t.u }); h.toast("Im Helfer Freizeit gemerkt."); })) : null;
     }
     fresh(k) { const h = this.h, p = profile(h.d, KINDS[k].bereich); h.clear(...FORM); h.work.agNeu = { art: k, text: KINDS[k].muster, was: "", wo: k === "job" ? this.town() : p.ort || h.place() || "", km: parseInt(p.umkreis, 10) || 30, extra: "", zeit: "egal", leih: true, nicht: "", heim: "egal", profil: k === "job" && Boolean(profileText(h.d, "job")), oft: k === "job" ? "t2" : k === "frei" ? "t1" : "w1", uhr: "06:00", takt: k === "job" || this.button ? "github" : k === "frei" ? "tag" : "woche" }; h.detail = "neu"; h.draw(true); h.box.scrollTop = 0; }

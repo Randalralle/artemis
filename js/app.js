@@ -16,7 +16,8 @@ import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
 import { Transit } from "./tools.js";
 import { Eye, photo, datei, passt } from "./eye.js";
 import { Helpers } from "./helpers.js";
-import { Agents } from "./agenten.js";
+import { Agents, SHOPS } from "./agenten.js";
+import { Shopping } from "./einkaufen.js";
 import { Recalls } from "./rueckruf.js";
 import { result } from "./github.js";
 import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
@@ -43,7 +44,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.39.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.40.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -229,7 +230,15 @@ helpers.recalls = new Recalls(helpers, {
     get: () => result(helpers.agents.repo, "rueckrufe.json"), load: loadRecalls, keep: saveRecalls, ago: (t) => ago(t),
     cfg: () => ({ land: "", weg: [], gesagt: [], ...local.rueckruf }), set: (x) => setLocal({ rueckruf: { ...local.rueckruf, ...x } })
 });
-soul.world = () => [...world.lines(), ...lied.lines(), ...lines(state.data, helpCfg()), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
+helpers.shop = new Shopping(helpers, {
+    // Google bekommt alle Artikel in einer Frage, Tavily je Artikel eine kurze
+    offers: async (items, wo, laeden) => {
+        const each = async () => { const got = await Promise.allSettled(items.slice(0, 5).map((x) => netFind(`${x} Angebot diese Woche Preis ${laeden || "Supermarkt Prospekt"} ${wo}`, { zeit: "week", viele: 5, nur: SHOPS }))), l = got.flatMap((x) => (x.status === "fulfilled" ? x.value : [])); if (!l.length) throw got.find((x) => x.reason)?.reason || fail("Dazu habe ich im Internet nichts gefunden."); const a = asText(l); return { ...a, text: l.map((x) => `${x.t}, ${new URL(x.u).hostname}: ${x.text}`).join("\n\n").slice(0, 14000) }; };
+        if (!googles() && netReady(local.netz)) return each();
+        try { return await search(local, `Welche Angebote deutscher Supermärkte und Discounter gelten diese Woche (heute ist ${new Date().toLocaleDateString("de-DE")})${wo ? ` in ${wo}` : ""} für: ${items.join(", ")}?${laeden ? ` Sieh zuerst nach bei: ${laeden}.` : ""} Nenne je Angebot Produkt, Packungsgröße, Markt, genauen Preis in Euro und bis wann es gilt. Nur was du wirklich gefunden hast, ohne Preis lässt du es weg.`); } catch (e) { if (!netReady(local.netz)) throw e; return each(); }
+    }
+});
+soul.world = () => [...world.lines(), ...lied.lines(), ...lines(state.data, helpCfg()), ...helpers.shop.lines(), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
 mind.sky = () => (world.now ? { text: sky(world.now.code).text, grad: world.now.grad } : null); mind.open = () => look().seele; mind.lookup = (q, key) => lookup(q, key);
 mind.motifs = async () => { const lib = await pictures.load(), not = look().motive.ohne; return Object.keys(lib.MOTIFS).filter((k) => !not.includes(k)).map((k) => [k, NAMES.symbole(k)]); };
 mind.picture = () => (inner.stage.on ? inner.stage.drawn || "" : ""); mind.near = () => { const s = inner.stage, t = player.info; return { ...(s.on && s.drawn && s.form.stile ? { stile: s.form.stile } : {}), ...(s.on && s.art && s.art !== "leer" ? { muster: s.art } : {}), ...(t && t.playing ? { musik: t.wer && t.wer !== "Radio" ? t.wer : t.titel } : {}) }; };
@@ -895,10 +904,10 @@ addEventListener("online", autoSync);
     setInterval(() => { if (voice.state) home.level(voice.state === "spricht" ? 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 260)) : voice.level); }, 100);
     setTimeout(warm, 1500);
     if (location.hash) await returned(); else await autoSync();
-    run(null, () => helpers.agents.tick(false)); run(null, () => helpers.recalls.tick());
+    run(null, () => helpers.agents.tick(false)); run(null, () => helpers.recalls.tick()); run(null, () => helpers.shop.tick());
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     // Erst nach dem Abgleich, damit nichts doppelt gedacht wird
-    setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => regeln.tick()); run(null, () => helpers.agents.tick(idle())); if (!document.hidden) run(null, () => helpers.recalls.tick()); }, 60000);
+    setInterval(() => { mind.tick(); inner.clock(); refresh(); run(null, () => regeln.tick()); run(null, () => helpers.agents.tick(idle())); if (!document.hidden) { run(null, () => helpers.recalls.tick()); run(null, () => helpers.shop.tick()); } }, 60000);
     refresh();
     const later = brains.any && !local.gefragt && (await access(), !world.allowed);
     // Erst der Ort, dann meldet es sich: So weiß es, wo ihr seid
