@@ -149,7 +149,7 @@ function uebersicht() {
   $('#launeTitel').textContent = s ? 'Artemis schmollt' : d.serie === 2 ? 'Artemis will Revanche' : d.lust ? `Artemis hat Lust auf ${d.lust}` : 'Artemis hat Lust zu spielen';
   $('#launeText').textContent = (n ? `Artemis ${d.sie}, du ${d.ihr}${d.remis ? `, unentschieden ${d.remis}` : ''}` : 'Noch kein Spiel gespielt') + (s ? `. ${d.serie}-mal in Folge verloren` : '');
   $('#trost').hidden = !s; $('#launeAn').checked = d.laune; $('#stimmeAn').checked = d.stimme; $('#nameJetzt').textContent = zuZweit ? `${ichName || 'Eins'} und ${zweiName || 'Zwei'}` : ichName || 'Noch keiner'; $('#nameAuf').textContent = ichName ? 'Ändern' : 'Eingeben'; W.querySelectorAll('[data-paar]').forEach((b) => b.setAttribute('aria-pressed', !!b.dataset.paar === zuZweit));
-  W.querySelectorAll('[data-stufe]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.stufe === d.stufe)); W.querySelectorAll('[data-tstufe]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tstufe === d.taktStufe)); if ($('#tsWas')) $('#tsWas').textContent = TAKT_STUFEN.find((x) => x[0] === d.taktStufe)[2]; liederListe();
+  W.querySelectorAll('[data-stufe]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.stufe === d.stufe)); W.querySelectorAll('[data-tstufe]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tstufe === d.taktStufe)); const was = $('#tsWas'), satz = TAKT_STUFEN.find((x) => x[0] === d.taktStufe)[2]; if (was && was.textContent !== satz) was.textContent = satz; liederListe();
 }
 
 // ----- Klänge für Brett-, Karten- und Ratespiele: vergleicht den alten mit dem neuen Stand -----
@@ -170,8 +170,10 @@ function klaenge(b) {
 // Schon gespielte Lieder mit den besten Sternen für das gewählte Instrument und die Schwierigkeit
 const sternReihe = (n, voll) => `<span class="sterne${voll ? ' voll' : ''}" role="img" aria-label="${n} von 5 Sternen">${[0, 1, 2, 3, 4].map((i) => `<svg viewBox="0 0 24 24" class="${i < n ? 'an' : ''}" aria-hidden="true"><path d="M12 2.2l2.9 6.3 6.9.8-5.100 4.700 1.400 6.800L12 17.400 5.900 20.800l1.400-6.800L2.200 9.300l6.900-.8z"/></svg>`).join('')}</span>`;
 function liederListe() {
-  const e = $('#altLieder'), l = d && d.spiel && d.spiel.v && d.spiel.v.gespielt; if (!e) return; if (!l || !l.length) { ein(e).html = ''; return; }
-  ein(e).html = '<h3>Zuletzt gespielt</h3>' + l.map((x, i) => { const s = x.s[taktInstr + '.' + d.taktStufe]; return `<button data-altlied="${i}"><span><b>${esc(x.t)}</b><small>${esc(x.a)}</small></span>${s ? `<span class="best">${sternReihe(s[0], s[1] >= 100)}<small>${s[1]} %</small></span>` : ''}</button>`; }).join('');
+  const e = $('#altLieder'), l = d && d.spiel && d.spiel.v && d.spiel.v.gespielt; if (!e) return;
+  // Nur bei echten Änderungen neu bauen, sonst springt die Seite beim Scrollen
+  const neu = !l || !l.length ? '' : '<h3>Zuletzt gespielt</h3>' + l.map((x, i) => { const s = x.s[taktInstr + '.' + d.taktStufe]; return `<button data-altlied="${i}"><span><b>${esc(x.t)}</b><small>${esc(x.a)}</small></span>${s ? `<span class="best">${sternReihe(s[0], s[1] >= 100)}<small>${s[1]} %</small></span>` : ''}</button>`; }).join('');
+  if (e.stand !== neu) { e.stand = neu; ein(e).html = neu; }
 }
 const punkteText = (t) => String(t || '').replace(/\b\d{4,}\b/g, (n) => zahl(n));
 function zeigen() {
