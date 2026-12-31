@@ -38,6 +38,11 @@ export function habits(d, now = today()) {
 // Was fehlt oder in den nächsten Tagen ausgeht und noch nicht auf dem Zettel steht
 export const due = (d, tage = 0, now = today()) => habits(d, now).filter((h) => !h.nie && !h.pause && !h.ruht && (h.faellig || h.rest <= tage) && !d.einkauf.some((e) => key(e.text) === key(h.n)));
 export const why = (h) => (h.rest > 1 ? `reicht noch etwa ${h.rest} Tage` : h.rest === 1 ? "reicht noch etwa einen Tag" : h.rest === 0 ? "geht heute zu Ende" : "müsste leer sein");
+// Was ihr schon einmal gekauft habt und warum es gerade nicht auf dem Zettel steht
+export function others(d, now = today()) {
+    const h = new Map(habits(d, now).map((x) => [key(x.n), x])), soon = new Set(due(d, 2, now).map((x) => key(x.n))), m = new Map(); for (const b of purchases(d)) for (const p of b.posten) { const k = key(p.n), o = m.get(k); if (k && (!o || b.am >= o.am)) m.set(k, { n: p.n, menge: p.menge, am: b.am }); }
+    return [...m].filter(([k]) => !soon.has(k) && !d.einkauf.some((e) => key(e.text) === k)).map(([k, x]) => { const y = h.get(k); return { n: x.n, menge: y ? y.menge : "", mal: y ? y.mal : 1, grund: !y ? "erst einmal gekauft, der Abstand ist noch unbekannt" : y.nie ? "du wolltest keine Vorschläge" : y.pause ? "du hast es vor Kurzem weggetippt" : y.ruht ? "schon lange nicht mehr gekauft" : y.rest > 0 ? why(y) : "" }; }).sort((a, b) => b.mal - a.mal || a.n.localeCompare(b.n, "de"));
+}
 const suggest = (d, l) => { for (const h of l) add(d, "einkauf", { text: h.n, menge: h.menge, ab: false, von: "artemis" }); return l.length; };
 export const plan = (d, tage = 7) => suggest(d, due(d, tage));
 // Füllt den Zettel von selbst. Nur was mindestens dreimal gekauft wurde, alles andere bleibt ein Vorschlag.
@@ -58,8 +63,12 @@ export function fits(a, b) { if (key(a) === key(b)) return true; const [x, y] = 
 const snap = (l) => l.map((e) => ({ n: e.text, menge: e.menge, ab: e.ab, von: e.von }));
 // „Eingekauft“ ohne Kassenzettel: der Zettel wird gespeichert, Abgehaktes kommt in den Vorrat, Offenes bleibt stehen
 export function finish(d, am = today(), laden = "") {
-    if (!d.einkauf.some((e) => e.ab)) return null; const t = add(d, "einkaeufe", { text: laden || "Einkauf", am, posten: snap(d.einkauf), bons: [] });
+    if (!d.einkauf.some((e) => e.ab)) return null; const t = add(d, "einkaeufe", { text: laden || "Einkauf", am, posten: snap(d.einkauf).map((x) => (d.vorrat.some((v) => key(v.text) === key(x.n)) ? { ...x, hatte: true } : x)), bons: [] });
     store(d, d.einkauf.filter((e) => e.ab && group(e.text) !== "Haushalt und Drogerie").map((e) => ({ ...e, am }))); for (const e of d.einkauf.slice()) if (e.ab) { settle(d, e.text); drop(d, "einkauf", e.id); } return t;
+}
+// „Eingekauft“ war zu früh getippt: Abgehaktes steht wieder im Wagen, frisch in den Vorrat Gelegtes kommt heraus
+export function reopen(d, i) {
+    const t = d.einkaeufe.find((x) => x.id === i); if (!t || t.bons.length) return; for (const x of t.posten.filter((y) => y.ab)) { buy(d, [{ text: x.n, menge: x.menge }]); const e = d.einkauf.find((y) => key(y.text) === key(x.n)); if (e) edit(d, "einkauf", e.id, { ab: true, von: x.von }); const v = !x.hatte && d.vorrat.find((y) => key(y.text) === key(x.n) && y.am === t.am); if (v) drop(d, "vorrat", v.id); } drop(d, "einkaeufe", i);
 }
 // Gekauft: Die Korrektur steckt jetzt im echten Abstand und verblasst
 const settle = (d, n) => { const w = known(d, n); if (w && (w.frueh || w.spaet || w.ruhe)) note(d, n, { frueh: Math.floor(w.frueh / 2), spaet: Math.floor(w.spaet / 2), ruhe: "" }); };

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert";
 import { merge, normalize } from "../js/data.js";
 import { add, buy, edit, key, settings, store, today } from "../js/areas.js";
-import { amount, answer, book, compare, costs, due, early, empty, fill, finish, fits, habits, learned, note, offers, plan, shop, sorted, unsorted } from "../js/einkauf.js";
+import { amount, answer, book, compare, costs, due, early, empty, fill, finish, fits, habits, learned, note, offers, others, plan, reopen, shop, sorted, unsorted } from "../js/einkauf.js";
+import { cooked, decide, place, planned, takes, undo } from "../js/kochen.js";
 const leer = () => normalize(null), P = (n, preis = 1, menge = "", more = {}) => ({ n, preis, menge, ...more }), bon = (d, tag, posten, text = "Rewe") => add(d, "belege", { text, am: today(tag), summe: posten.reduce((s, p) => s + p.preis, 0), posten });
 const one = (d, n) => habits(d).find((h) => key(h.n) === key(n)), auf = (d) => d.einkauf.map((e) => e.text);
 test("Mengen werden vergleichbar", () => {
@@ -62,4 +63,24 @@ test("Preise: eigener Vergleich je Menge, nichts Erfundenes aus dem Netz", () =>
 test("Alte Bons ordnen und Schalter", () => {
     const d = leer(); bon(d, -14, [P("H-Milch")]); bon(d, -7, [P("Weidemilch")]); assert.equal(habits(d).length, 0); assert.equal(sorted(d, [{ name: "H-Milch", art: "Milch" }, { name: "Weidemilch", art: "Milch" }, { name: "Quatsch", art: "x" }]), 2); assert.equal(one(d, "Milch").mal, 2); assert.equal(unsorted(d).length, 0); assert.equal(d.belege[0].posten[0].n, "H-Milch");
     assert.equal(settings(null, []).alltag.zettel, true); assert.equal(settings({ alltag: { zettel: false } }, []).alltag.zettel, false);
+});
+test("Zu früh auf „Eingekauft“ getippt: alles liegt wieder im Wagen", () => {
+    const d = leer(); store(d, [{ text: "Mehl", menge: "1 kg", am: today(-9) }]); buy(d, [{ text: "Milch", menge: "1 l" }, { text: "Mehl" }, { text: "Brot" }]); for (const e of d.einkauf.slice(0, 2)) edit(d, "einkauf", e.id, { ab: true }); const t = finish(d); reopen(d, t.id);
+    assert.deepEqual(d.einkauf.map((e) => [e.text, e.ab]).sort(), [["Brot", false], ["Mehl", true], ["Milch", true]]); assert.deepEqual(d.vorrat.map((v) => v.text), ["Mehl"]); assert.equal(d.einkaeufe.length, 0);
+    const u = finish(d); book(d, { text: "Rewe", am: today(), summe: 1, posten: [P("Milch")] }); reopen(d, u.id); assert.equal(d.einkaeufe.length, 1);
+});
+test("Was nicht vorgeschlagen wird, steht mit Grund daneben", () => {
+    const d = leer(); for (const t of [-21, -14, -7]) bon(d, t, [P("Milch")]); for (const t of [-22, -12, -2]) bon(d, t, [P("Honig")]); bon(d, -5, [P("Kerzen"), P("Pfand")]); for (const t of [-12, -6]) bon(d, t, [P("Chips")]); note(d, "Chips", { takt: -1 }); fill(d);
+    const l = Object.fromEntries(others(d).map((x) => [x.n, x.grund])); assert.deepEqual(Object.keys(l).sort(), ["Chips", "Honig", "Kerzen"]); assert.match(l.Honig, /reicht noch etwa 8/); assert.match(l.Kerzen, /erst einmal/); assert.match(l.Chips, /keine Vorschläge/); buy(d, [{ text: "Kerzen" }]); fill(d); assert.equal(others(d).length, 2); assert.ok(auf(d).includes("Kerzen"));
+});
+test("Kochen: Zutaten gehen vom Vorrat ab und kommen auf Wunsch zurück", () => {
+    const d = leer(); store(d, [{ text: "Reis", menge: "1 kg" }, { text: "Eier", menge: "10 Stück" }, { text: "Milch", menge: "1 l" }, { text: "Zwiebeln" }, { text: "Butter", menge: "250 g" }, { text: "Käse", menge: "100 g" }]); buy(d, [{ text: "Paprika" }]); const vor = structuredClone(d.vorrat.map((v) => [v.text, v.menge]).sort());
+    const g = { text: "Reispfanne", minuten: 20, portionen: "2", schritte: ["Kochen."], zutaten: [["Reis", "300 g"], ["Eier", "4"], ["Milch", "1000 ml"], ["Zwiebeln", "1"], ["Butter", "1 EL"], ["Käse", "200 g"], ["Paprika", "2"], ["Sojasoße", "50 ml"]].map(([n, menge]) => ({ n, menge })) };
+    const l = takes(d, g.zutaten); assert.deepEqual(l.map((x) => [x.n, x.rest, x.leer, x.knapp]), [["Reis", "700 g", false, false], ["Eier", "6 Stück", false, false], ["Milch", "", true, false], ["Zwiebeln", "", true, false], ["Butter", "250 g", false, false], ["Käse", "", true, true]]); assert.deepEqual([place(d, g.zutaten[6]), place(d, g.zutaten[7])], ["zettel", "fehlt"]);
+    const m = decide(d, g, l); assert.deepEqual(d.vorrat.map((v) => `${v.text} ${v.menge}`).sort(), ["Butter 250 g", "Eier 6 Stück", "Reis 700 g"]); assert.deepEqual(auf(d), ["Paprika", "Sojasoße", "Käse"]); assert.equal(planned(d).length, 1); assert.deepEqual(d, normalize(structuredClone(d)));
+    // Erst nach dem Einkauf Gekochtes geht beim Kochen ab, schon Abgezogenes nicht noch einmal
+    store(d, [{ text: "Paprika", menge: "3" }]); const n = takes(d, d.menues[0].zutaten); assert.deepEqual(n.map((x) => [x.n, x.rest]), [["Paprika", "1"]]); const e = normalize(structuredClone(d)); cooked(e, m.id, n); assert.equal(e.vorrat.find((v) => v.text === "Paprika").menge, "1"); assert.equal(planned(e).length, 0); assert.equal(takes(e, e.menues[0].zutaten).length, 0);
+    undo(d, m.id); assert.deepEqual(d.vorrat.map((v) => [v.text, v.menge]).filter((v) => v[0] !== "Paprika").sort(), vor); assert.equal(d.menues.length, 0); assert.equal(merge(normalize(d), e).menues.length, 0);
+    const f = leer(); decide(f, g, takes(f, g.zutaten), false); assert.deepEqual([f.vorrat.length, f.einkauf.length, f.menues.length], [0, 0, 1]);
+    const z = leer(); store(z, [{ text: "Reis", menge: "1 kg" }]); assert.equal(takes(z, [{ n: "Reis", menge: "300 g" }, { n: "Reis", menge: "200 g" }])[0].rest, "500 g");
 });

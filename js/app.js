@@ -18,6 +18,7 @@ import { Eye, photo, datei, passt } from "./eye.js";
 import { Helpers } from "./helpers.js";
 import { Agents, SHOPS } from "./agenten.js";
 import { Shopping } from "./einkaufen.js";
+import { Kitchen } from "./kochen.js";
 import { Recalls } from "./rueckruf.js";
 import { result } from "./github.js";
 import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
@@ -44,7 +45,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.40.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.41.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -230,6 +231,7 @@ helpers.recalls = new Recalls(helpers, {
     get: () => result(helpers.agents.repo, "rueckrufe.json"), load: loadRecalls, keep: saveRecalls, ago: (t) => ago(t),
     cfg: () => ({ land: "", weg: [], gesagt: [], ...local.rueckruf }), set: (x) => setLocal({ rueckruf: { ...local.rueckruf, ...x } })
 });
+helpers.kitchen = new Kitchen(helpers);
 helpers.shop = new Shopping(helpers, {
     // Google bekommt alle Artikel in einer Frage, Tavily je Artikel eine kurze
     offers: async (items, wo, laeden) => {
@@ -238,7 +240,7 @@ helpers.shop = new Shopping(helpers, {
         try { return await search(local, `Welche Angebote deutscher Supermärkte und Discounter gelten diese Woche (heute ist ${new Date().toLocaleDateString("de-DE")})${wo ? ` in ${wo}` : ""} für: ${items.join(", ")}?${laeden ? ` Sieh zuerst nach bei: ${laeden}.` : ""} Nenne je Angebot Produkt, Packungsgröße, Markt, genauen Preis in Euro und bis wann es gilt. Nur was du wirklich gefunden hast, ohne Preis lässt du es weg.`); } catch (e) { if (!netReady(local.netz)) throw e; return each(); }
     }
 });
-soul.world = () => [...world.lines(), ...lied.lines(), ...lines(state.data, helpCfg()), ...helpers.shop.lines(), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
+soul.world = () => [...world.lines(), ...lied.lines(), ...lines(state.data, helpCfg()), ...helpers.shop.lines(), ...helpers.kitchen.lines(), ...(helpCfg().alltag.wissen ? helpers.recalls.lines() : [])]; mind.weather = () => world.weatherLine(); soul.names = mind.names = names;
 mind.sky = () => (world.now ? { text: sky(world.now.code).text, grad: world.now.grad } : null); mind.open = () => look().seele; mind.lookup = (q, key) => lookup(q, key);
 mind.motifs = async () => { const lib = await pictures.load(), not = look().motive.ohne; return Object.keys(lib.MOTIFS).filter((k) => !not.includes(k)).map((k) => [k, NAMES.symbole(k)]); };
 mind.picture = () => (inner.stage.on ? inner.stage.drawn || "" : ""); mind.near = () => { const s = inner.stage, t = player.info; return { ...(s.on && s.drawn && s.form.stile ? { stile: s.form.stile } : {}), ...(s.on && s.art && s.art !== "leer" ? { muster: s.art } : {}), ...(t && t.playing ? { musik: t.wer && t.wer !== "Radio" ? t.wer : t.titel } : {}) }; };
