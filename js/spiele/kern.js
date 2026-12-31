@@ -14,7 +14,7 @@ export const METHODS = {
         try { s = JSON.parse(JSON.stringify(this.geladen() || {})); } catch (e) {}
         const z = (x) => Number.isFinite(x) && x > 0 ? x : 0;
         s = s && typeof s === "object" ? s : {};
-        return this._spielState = { sie: z(s.sie), ihr: z(s.ihr), remis: z(s.remis), serie: z(s.serie), schmollt: z(s.schmollt), stolz: z(s.stolz), tag: String(s.tag || ""), plus: z(s.plus), minus: z(s.minus), runden: z(s.runden), laune: s.laune !== false, stufe: ["leicht", "normal", "stark"].includes(s.stufe) ? s.stufe : "normal", zuletzt: Array.isArray(s.zuletzt) ? s.zuletzt.slice(-40).map(String) : [], stimme: s.stimme === true, malStufe: this.MAL_STUFEN[s.malStufe] ? s.malStufe : "mittel", kunst: (Array.isArray(s.kunst) ? s.kunst : []).filter(x => x && this.RAT_STUFEN[x.st] && Array.isArray(x.wort) && x.wort[0] && Array.isArray(x.falsch) && /^<svg [^<]*>(?:<path [^<]*\/>)+<\/svg>$/.test(String(x.svg || "")) && !/ on\w+=|javascript/i.test(x.svg)).slice(-6), taktNeu: true, taktStufe: this.TAKT_ZIEL[s.taktStufe] ? s.taktStufe : { leicht: "noob", stark: "hero" }[s.stufe] || "amateur", taktAlt: (Array.isArray(s.taktAlt) ? s.taktAlt : []).filter(x => x && typeof x.t === "string" && typeof x.a === "string").slice(0, 3).map(x => ({ t: x.t.slice(0, 70), a: x.a.slice(0, 50) })), taktBest: Object.fromEntries(Object.entries(s.taktBest && typeof s.taktBest === "object" ? s.taktBest : {}).filter(([k, x]) => /^[a-z0-9]{1,130}$/.test(k) && x && x.s && typeof x.s === "object").slice(0, 200).map(([k, x]) => [k, { am: z(x.am), s: Object.fromEntries(Object.entries(x.s).map(([f, y]) => [f.replace(/leicht$/, "noob").replace(/normal$/, "amateur").replace(/stark$/, "hero"), y]).filter(([f, y]) => /^(gitarre|bass|schlagzeug)\.(noob|rookie|amateur|pro|hero)$/.test(f) && Array.isArray(y)).map(([f, y]) => [f, [Math.min(5, z(y[0])), Math.min(100, z(y[1]))]])) }])), offen: s.offen && typeof s.offen === "object" ? s.offen : {}, raetselStufe: s.raetselStufe && typeof s.raetselStufe === "object" ? s.raetselStufe : {}, kreuzAlt: Array.isArray(s.kreuzAlt) ? s.kreuzAlt.slice(-90).map(String) : [], handy: Object.fromEntries(Object.keys(this.SPIEL_HANDY).map(k => {
+        return this._spielState = { sie: z(s.sie), ihr: z(s.ihr), remis: z(s.remis), serie: z(s.serie), taktGanz: s.taktGanz !== false, schmollt: z(s.schmollt), stolz: z(s.stolz), tag: String(s.tag || ""), plus: z(s.plus), minus: z(s.minus), runden: z(s.runden), laune: s.laune !== false, stufe: ["leicht", "normal", "stark"].includes(s.stufe) ? s.stufe : "normal", zuletzt: Array.isArray(s.zuletzt) ? s.zuletzt.slice(-40).map(String) : [], stimme: s.stimme === true, malStufe: this.MAL_STUFEN[s.malStufe] ? s.malStufe : "mittel", kunst: (Array.isArray(s.kunst) ? s.kunst : []).filter(x => x && this.RAT_STUFEN[x.st] && Array.isArray(x.wort) && x.wort[0] && Array.isArray(x.falsch) && /^<svg [^<]*>(?:<path [^<]*\/>)+<\/svg>$/.test(String(x.svg || "")) && !/ on\w+=|javascript/i.test(x.svg)).slice(-6), taktNeu: true, taktStufe: this.TAKT_ZIEL[s.taktStufe] ? s.taktStufe : { leicht: "noob", stark: "hero" }[s.stufe] || "amateur", taktAlt: (Array.isArray(s.taktAlt) ? s.taktAlt : []).filter(x => x && typeof x.t === "string" && typeof x.a === "string").slice(0, 3).map(x => ({ t: x.t.slice(0, 70), a: x.a.slice(0, 50) })), taktBest: Object.fromEntries(Object.entries(s.taktBest && typeof s.taktBest === "object" ? s.taktBest : {}).filter(([k, x]) => /^[a-z0-9]{1,130}$/.test(k) && x && x.s && typeof x.s === "object").slice(0, 200).map(([k, x]) => [k, { am: z(x.am), s: Object.fromEntries(Object.entries(x.s).map(([f, y]) => [f.replace(/leicht$/, "noob").replace(/normal$/, "amateur").replace(/stark$/, "hero"), y]).filter(([f, y]) => /^(gitarre|bass|schlagzeug)\.(noob|rookie|amateur|pro|hero)$/.test(f) && Array.isArray(y)).map(([f, y]) => [f, [Math.min(5, z(y[0])), Math.min(100, z(y[1]))]])) }])), offen: s.offen && typeof s.offen === "object" ? s.offen : {}, raetselStufe: s.raetselStufe && typeof s.raetselStufe === "object" ? s.raetselStufe : {}, kreuzAlt: Array.isArray(s.kreuzAlt) ? s.kreuzAlt.slice(-90).map(String) : [], handy: Object.fromEntries(Object.keys(this.SPIEL_HANDY).map(k => {
             // Der neue Takt-Tipper zählt anders, alte Punkte wären kein Vergleich
             const h = k === "takt" && !s.taktNeu ? { rekord: 0, letzte: [] } : s.handy && s.handy[k] || { rekord: k === "flipper" ? s.rekord : k === "jagd" ? s.jagdRekord : 0, letzte: s[k] };
             return [k, { rekord: z(h.rekord), letzte: Array.isArray(h.letzte) ? h.letzte.map(z).slice(-5) : [] }];
@@ -1159,7 +1159,10 @@ export const METHODS = {
         achtziger: ["80er", "Depeche Mode,a-ha,Duran Duran,Billy Idol,Eurythmics,The Cure,Michael Jackson,Pet Shop Boys,Survivor,Nena,Falco,Toto,Simple Minds"],
         pop: ["Pop", "Dua Lipa,The Weeknd,Lady Gaga,Bruno Mars,P!nk,Imagine Dragons,Coldplay,Rihanna,Katy Perry,OneRepublic,Robbie Williams,Miley Cyrus"]
     },
+    // Ganze Lieder freier Künstler, nach den Richtungen der Quelle
+    TAKT_GANZ: { rock: ["Rock", "Rock"], metal: ["Metal", "Metal"], punk: ["Punk", "Punk"], alternativ: ["Alternative", "Alternative"], pop: ["Pop", "Pop"], hiphop: ["Hip-Hop", "Hip-Hop/Rap"], electro: ["Electro", "Electro"], elektronisch: ["Elektronisch", "Electronic"], techno: ["Techno", "Techno"], house: ["House", "House"], trance: ["Trance", "Trance"], dubstep: ["Dubstep", "Dubstep"], dnb: ["Drum and Bass", "Drum & Bass"], funk: ["Funk", "Funk"] },
     taktRichtungen: function() {
+        if (this.spielState().taktGanz) return Object.entries(this.TAKT_GANZ).map(([k, x]) => [k, x[0]]).concat([["alles", "Alles gemischt"], ["eigen", "Artemis’ Stück"]]);
         const eigene = this.taktEigene();
         return Object.entries(this.TAKT_MUSIK).map(([k, x]) => [k, x[0]]).concat(eigene.length >= 3 ? [["meine", "Meine Musik"]] : [], [["alles", "Alles gemischt"], ["eigen", "Artemis’ Stück"]]);
     },
@@ -1206,8 +1209,23 @@ export const METHODS = {
         g.richtung = z; g.lieder = []; g.toene = {}; g.phase = "spielt"; g.gesagt = Date.now(); this.spielMusikPause(g);
         if (z === "eigen") { g.alle = true; return this.spielZeig(g); }
         g.phase = "laden"; this.spielZeig(g);
-        const fertig = (t, a, ton) => { if (!this.spielLebt(g)) return; g.toene[0] = ton; g.kurz = true; g.lieder = [{ t: t.slice(0, 70), a: a.slice(0, 50) }]; g.alle = true; g.phase = "spielt"; this.spielZeig(g); };
+        const fertig = (t, a, ton, ganz) => { if (!this.spielLebt(g)) return; g.toene[0] = ton; g.kurz = !ganz; g.lieder = [{ t: t.slice(0, 70), a: a.slice(0, 50) }]; g.alle = true; g.phase = "spielt"; this.spielZeig(g); };
+        const mitGanzen = this.spielState().taktGanz, holGanz = async (l) => {
+            for (let i = 0; i < 3 && l.length && this.spielLebt(g); i++) try {
+                const x = this.spielFrisch(l, y => `${y.t}|${y.a}`); l = l.filter(y => y !== x); g.schritt = `Lädt „${x.t}“ von ${x.a}`; this.spielZeig(g); const ton = await this.klang(x.url, true); fertig(x.t, x.a, ton, true); return true;
+            } catch (e) { console.warn("[Spiele] Takt:", e.message); }
+            return false;
+        };
         (async () => {
+            if (mitGanzen) {
+                if (!wunsch) {
+                    const wege = z === "alles" ? this.spielMisch(Object.values(this.TAKT_GANZ).map(x => x[1])).slice(0, 3) : [this.TAKT_GANZ[z][1]];
+                    for (const w of wege) { const l = await this.ganze({ richtung: w }).catch(e => { console.warn("[Spiele] Takt:", e.message); return []; }); if (!this.spielLebt(g) || await holGanz(l)) return; }
+                    if (this.spielLebt(g)) this.spielEnde(g, "nichts", "Ich bekomme gerade kein ganzes Lied. Versuch es noch einmal oder nimm „Bekannte Bands“. „Artemis’ Stück“ geht immer."); return;
+                }
+                // Gibt es den Wunsch nicht als ganzes Lied, kommt die Hörprobe
+                const l = await this.ganze({ wunsch }).catch(() => []); if (!this.spielLebt(g) || await holGanz(l.slice(0, 1))) return;
+            }
             if (wunsch) {
                 try {
                     const j = await this.apple({ limit: "10", term: wunsch }), gut = (j.results || []).filter(r => /^https:\/\/[a-z0-9.-]+\.apple\.com\//.test(r.previewUrl || "") && !/karaoke|tribute|instrumental/i.test(`${r.trackName} ${r.artistName} ${r.collectionName}`)), n = this.spielNorm, x = gut.find(r => n(wunsch) === n(`${r.trackName} ${r.artistName}`)) || gut[0];
@@ -1530,7 +1548,7 @@ export const METHODS = {
 
     spielDabei: function(g, wer) { return !!g && wer !== undefined && (g.wer === wer || !!g.mit && g.mit.includes(wer)); },
     spielAnsicht: function(wer) {
-        const g = this._spiel, s = this.spielState(), o = { success: true, sie: s.sie, ihr: s.ihr, remis: s.remis, laune: s.laune, stufe: s.stufe, taktStufe: s.taktStufe, stimme: s.stimme, name: (this._spielNamen || {})[wer] || "", schmollt: this.spielSchmollt(), serie: s.serie, lust: g ? "" : this.erlebtAn() ? this.SPIEL_NAMEN[this.geschmackLieb("spiele")[0]] || "" : "", score: this.thinkScore(), farben: Object.assign({}, this.mirrorColors() || {}), spiel: null };
+        const g = this._spiel, s = this.spielState(), o = { success: true, sie: s.sie, ihr: s.ihr, remis: s.remis, laune: s.laune, stufe: s.stufe, taktStufe: s.taktStufe, taktGanz: s.taktGanz, stimme: s.stimme, name: (this._spielNamen || {})[wer] || "", schmollt: this.spielSchmollt(), serie: s.serie, lust: g ? "" : this.erlebtAn() ? this.SPIEL_NAMEN[this.geschmackLieb("spiele")[0]] || "" : "", score: this.thinkScore(), farben: Object.assign({}, this.mirrorColors() || {}), spiel: null };
         // Artemis sieht im Spiel so aus, wie es unter „Artemis’ Auge“ eingestellt ist (oder wie ihre Seele es gewählt hat)
         try { o.farben.auge = this.augenArt(); } catch (e) { o.farben.auge = "beides"; }
         if (g && !this.spielDabei(g, wer) && Date.now() - g.da < 20000) o.laeuft = { art: g.art, leute: this.spielAlle(g).map(w => this.spielName(g, w)), titel: this.SPIEL_NAMEN[g.art] + (g.stufe && this.RAETSEL_ART[g.art] ? `, ${this.RAETSEL_STUFEN[g.stufe]}` : "") };
@@ -1572,6 +1590,7 @@ export const METHODS = {
             if (typeof p.laune === "boolean") { s.laune = p.laune; if (!p.laune) s.schmollt = 0; }
             if (["leicht", "normal", "stark"].includes(p.stufe)) s.stufe = p.stufe;
             if (this.TAKT_ZIEL[p.taktStufe]) s.taktStufe = p.taktStufe;
+            if (typeof p.taktGanz === "boolean") s.taktGanz = p.taktGanz;
             if (typeof p.stimme === "boolean") {
                 s.stimme = p.stimme;
                 // Redet sie gerade, ist sofort Ruhe

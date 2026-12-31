@@ -1,5 +1,6 @@
 // Verbindet die Spiele mit der App: Stimmung, KI, Musik, Farben und der Stand auf diesem Gerät. Wird erst geladen, wenn du spielst.
 import { bekannt, proben } from "../hoerprobe.js";
+import { ganze } from "../ganzelieder.js";
 import { neuesSpiel } from "./kern.js";
 import { seite } from "./seite.js";
 import { photo as bildVon } from "../skizzen.js";
@@ -36,10 +37,10 @@ export async function starte(host, app) {
             catch (e) { if (!e.friendly) console.warn("[Spiele]", e.message); throw new Error(e.friendly ? e.message : "Die KI antwortet gerade nicht."); }
         },
         foto: (svg) => { try { return { img: bildVon(svg) }; } catch (e) { return null; } },
-        apple: (suche) => proben(suche), bekannt,
-        klang: async (url) => {
-            const r = await fetch(url, { signal: AbortSignal.timeout(20000), referrerPolicy: "no-referrer", credentials: "omit" }); if (!r.ok) throw new Error(`Ausschnitt ${r.status}`);
-            const b = await r.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 9e6) throw new Error("Ausschnitt unbrauchbar"); return b;
+        apple: (suche) => proben(suche), bekannt, ganze: (suche) => ganze(suche),
+        klang: async (url, lang) => {
+            const r = await fetch(url, { signal: AbortSignal.timeout(lang ? 60000 : 20000), referrerPolicy: "no-referrer", credentials: "omit" }); if (!r.ok) throw new Error(`Ausschnitt ${r.status}`);
+            const b = await r.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > (lang ? 16e6 : 9e6)) throw new Error("Ausschnitt unbrauchbar"); return b;
         },
         musikStill: (an) => app.player.hush(an), sagen: app.sprich, schweig: app.schweig
     });
