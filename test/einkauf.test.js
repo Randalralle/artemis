@@ -81,7 +81,8 @@ test("Kochen: Zutaten gehen vom Vorrat ab und kommen auf Wunsch zurück", () => 
     const m = decide(d, g, l); assert.deepEqual(d.vorrat.map((v) => `${v.text} ${v.menge}`).sort(), ["Butter 250 g", "Eier 6 Stück", "Reis 700 g"]); assert.deepEqual(auf(d), ["Paprika", "Sojasoße", "Käse"]); assert.equal(planned(d).length, 1); assert.deepEqual(d, normalize(structuredClone(d)));
     // Erst nach dem Einkauf Gekochtes geht beim Kochen ab, schon Abgezogenes nicht noch einmal
     store(d, [{ text: "Paprika", menge: "3" }]); const n = takes(d, d.menues[0].zutaten); assert.deepEqual(n.map((x) => [x.n, x.rest]), [["Paprika", "1"]]); const e = normalize(structuredClone(d)); cooked(e, m.id, n); assert.equal(e.vorrat.find((v) => v.text === "Paprika").menge, "1"); assert.equal(planned(e).length, 0); assert.equal(takes(e, e.menues[0].zutaten).length, 0);
-    undo(d, m.id); assert.deepEqual(d.vorrat.map((v) => [v.text, v.menge]).filter((v) => v[0] !== "Paprika").sort(), vor); assert.equal(d.menues.length, 0); assert.equal(merge(normalize(d), e).menues.length, 0);
+    // Das andere Gerät war früher dran, nicht in derselben Millisekunde
+    for (const t = Date.now(); Date.now() < t + 4;); undo(d, m.id); assert.deepEqual(d.vorrat.map((v) => [v.text, v.menge]).filter((v) => v[0] !== "Paprika").sort(), vor); assert.equal(d.menues.length, 0); assert.equal(merge(normalize(d), e).menues.length, 0);
     const f = leer(); decide(f, g, takes(f, g.zutaten), false); assert.deepEqual([f.vorrat.length, f.einkauf.length, f.menues.length], [0, 0, 1]);
     const z = leer(); store(z, [{ text: "Reis", menge: "1 kg" }]); assert.equal(takes(z, [{ n: "Reis", menge: "300 g" }, { n: "Reis", menge: "200 g" }])[0].rest, "500 g");
 });

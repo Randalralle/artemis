@@ -1,7 +1,8 @@
 // Den Ton von YouTube gibt der Browser keiner Webseite heraus. Deshalb erkennt Artemis das Lied und holt sich dessen gemessene Schläge:
 // MusicBrainz kennt die Aufnahme, AcousticBrainz jeden Schlag darin. Fehlt ein Lied dort, misst es das Tempo an der kurzen Hörprobe von Apple.
+import { proben } from "./hoerprobe.js";
 import { beatAnalyser, HOP, loudest } from "./gehoer.js";
-const MB = "https://musicbrainz.org/ws/2/recording", AB = "https://acousticbrainz.org/api/v1", IT = "https://itunes.apple.com/search", NEAR = 4;
+const MB = "https://musicbrainz.org/ws/2/recording", AB = "https://acousticbrainz.org/api/v1", NEAR = 4;
 const lim = (x) => Math.max(0, Math.min(1, x)), wait = (ms) => new Promise((r) => setTimeout(r, ms)), plain = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, " ").trim();
 // Aus „Wer - Lied (Official Video) [HD]“ wird { wer, titel }
 export function parts(titel, wer) {
@@ -41,7 +42,7 @@ export class Takt {
     }
     // Eine halbe Minute Hörprobe reicht für Tempo und Wucht, nur nicht für die genaue Stelle im Lied
     async sample(p) {
-        if (!this.decode) return null; const r = (await this.json(`${IT}?${new URLSearchParams({ term: `${p.wer} ${p.titel}`, media: "music", entity: "song", limit: "10", country: "DE" })}`)).results || [], a = plain(p.wer), t = plain(p.titel), hit = r.find((x) => /^https:\/\/[\w.-]+\.apple\.com\//.test(x.previewUrl || "") && plain(x.artistName).includes(a) && (plain(x.trackName).includes(t) || t.includes(plain(x.trackName)))); if (!hit) return null;
+        if (!this.decode) return null; const r = (await proben({ term: `${p.wer} ${p.titel}`, limit: 10 }, (u) => this.get(u, { referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout(15000) }))).results, a = plain(p.wer), t = plain(p.titel), hit = r.find((x) => /^https:\/\/[\w.-]+\.apple\.com\//.test(x.previewUrl || "") && plain(x.artistName).includes(a) && (plain(x.trackName).includes(t) || t.includes(plain(x.trackName)))); if (!hit) return null;
         const f = await this.get(hit.previewUrl, { referrerPolicy: "no-referrer", credentials: "omit", signal: AbortSignal.timeout(20000) }); if (!f.ok) return null; const x = await this.decode(await f.arrayBuffer()), ear = beatAnalyser(() => false, loudest(x)), w = [], g = []; let last = null;
         for (let i = 0; i + HOP <= x.length; i += HOP) { const m = ear(x.subarray(i, i + HOP)); if (m.loud) { w.push(m.w); g.push(m.g); if (m.p) last = m; } if (i % (HOP * 60) === 0) await wait(0); }
         const mid = (l) => l.reduce((n, y) => n + y, 0) / Math.max(1, l.length); return last && last.q > 14 ? { w: Math.round(mid(w)), g: Math.round(mid(g)), p: last.p, beats: null } : null;

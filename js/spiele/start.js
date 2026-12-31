@@ -1,4 +1,5 @@
 // Verbindet die Spiele mit der App: Stimmung, KI, Musik, Farben und der Stand auf diesem Gerät. Wird erst geladen, wenn du spielst.
+import { bekannt, proben } from "../hoerprobe.js";
 import { neuesSpiel } from "./kern.js";
 import { seite } from "./seite.js";
 import { photo as bildVon } from "../skizzen.js";
@@ -35,10 +36,7 @@ export async function starte(host, app) {
             catch (e) { if (!e.friendly) console.warn("[Spiele]", e.message); throw new Error(e.friendly ? e.message : "Die KI antwortet gerade nicht."); }
         },
         foto: (svg) => { try { return { img: bildVon(svg) }; } catch (e) { return null; } },
-        apple: async (suche) => {
-            const r = await fetch(`https://itunes.apple.com/search?${new URLSearchParams({ media: "music", entity: "song", country: "DE", ...suche })}`, { signal: AbortSignal.timeout(12000), referrerPolicy: "no-referrer", credentials: "omit" });
-            if (!r.ok) throw new Error(`Apple ${r.status}`); return r.json();
-        },
+        apple: (suche) => proben(suche), bekannt,
         klang: async (url) => {
             const r = await fetch(url, { signal: AbortSignal.timeout(20000), referrerPolicy: "no-referrer", credentials: "omit" }); if (!r.ok) throw new Error(`Ausschnitt ${r.status}`);
             const b = await r.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 9e6) throw new Error("Ausschnitt unbrauchbar"); return b;

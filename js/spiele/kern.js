@@ -1171,12 +1171,12 @@ export const METHODS = {
         let l = [];
         try {
             const j = await this.apple({ attribute: "artistTerm", limit: "40", term: wer });
-            l = (j.results || []).filter(r => /^https:\/\/[a-z0-9.-]+\.apple\.com\//.test(r.previewUrl || "")).map(r => ({ t: String(r.trackName || ""), a: String(r.artistName || ""), url: r.previewUrl, al: String(r.collectionName || "") }));
+            l = (j.results || []).filter(r => /^https:\/\/[a-z0-9.-]+\.apple\.com\//.test(r.previewUrl || "")).map(r => ({ t: String(r.trackName || ""), a: String(r.artistName || ""), url: r.previewUrl, al: String(r.collectionName || ""), s: Math.round((r.trackTimeMillis || 0) / 1000) }));
         } catch (e) { console.warn("[Spiele] Apple:", e.message); }
         const da = new Set();
         l = l.filter(r => {
             const k = n(r.t.replace(/\s*[([].*$/, "").replace(/ - .*$/, "")), kuenstler = n(r.a), w = n(wer);
-            if (!k || da.has(k) || !(kuenstler === w || kuenstler.startsWith(w)) || /(?:live|karaoke|acoustic|unplugged|interview|commentary|demo|intro|skit|tribute|a cappella|instrumental)(?![a-z])/i.test(`${r.t} ${r.al || ""}`)) return false;
+            if (!k || da.has(k) || !(kuenstler === w || kuenstler.startsWith(w)) || (r.s && r.s < 95) || /(?:live|karaoke|acoustic|unplugged|interview|commentary|demo|intro|skit|tribute|a cappella|instrumental)(?![a-z])/i.test(`${r.t} ${r.al || ""}`)) return false;
             da.add(k); r.t = r.t.replace(/\s*[([](?:feat|remaster|\d{4}|deluxe|album|radio|single)[^)\]]*[)\]]/gi, "").replace(/ - (?:\d{4} )?remaster.*$/i, "").trim().slice(0, 60); r.a = r.a.slice(0, 50); return true;
         }).slice(0, 18);
         if (l.length) m.set(wer, l);
@@ -1217,6 +1217,8 @@ export const METHODS = {
                 return;
             }
             const wer = this.spielMisch(z === "meine" ? this.taktEigene() : z === "alles" ? Object.values(this.TAKT_MUSIK).flatMap(x => x[1].split(",")) : this.TAKT_MUSIK[z][1].split(","));
+            // Zuerst Bands, die ohne die wacklige Suche zu bekommen sind
+            if (this.bekannt) wer.sort((a, b) => this.bekannt(b) - this.bekannt(a));
             for (let i = 0; i < Math.min(5, wer.length) && this.spielLebt(g); i++) try {
                 const l = await this.taktSuche(wer[i]); if (!l.length) { await new Promise(r => setTimeout(r, this.spielDenkMs === undefined ? 900 : 1)); continue; }
                 const x = this.spielFrisch(l, y => `${y.t}|${y.a}`); return fertig(x.t, x.a, await this.klang(x.url));

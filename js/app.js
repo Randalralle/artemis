@@ -28,6 +28,7 @@ import { Recalls } from "./rueckruf.js";
 import { result } from "./github.js";
 import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
 import { settings as helpSettings, lines } from "./areas.js";
+import { nachschlagen } from "./nachschlagen.js";
 import { Abgleich, sage } from "./abgleich.js";
 import { Will, will, RIGHTS } from "./will.js";
 import { Music, stored } from "./music.js";
@@ -51,7 +52,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.45.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.46.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -175,6 +176,7 @@ chat.tools = {
     look: async (kind, text, goal, when) => {
         if (kind === "termin") return book(text, when, goal);
         if (kind === "suche") return lookUp(text);
+        if (kind === "nachsehen") return { text: nachschlagen(state.data, helpCfg(), text, when) };
         if (kind === "sehen") { const was = eye.on; await eye.open(/vorn|selfie|mensch/i.test(text) ? "user" : eye.on ? eye.side : "environment"); const pic = eye.frame(); if (!was) setTimeout(() => eye.close(), 4000); return { text: "Das Bild der Kamera von jetzt.", pic }; }
         // Was es nachsieht, blendet es auf der Startseite auch gleich ein
         const value = kind === "nachrichten" ? await news(text) : kind === "abfahrten" ? await transit.departures(text) : await transit.plan(text, goal, when); if (kind !== "nachrichten") home.want = kind === "abfahrten" ? text : home.want;
@@ -391,7 +393,7 @@ async function spielt(was) {
 const regeln = new Regeln(state, {
     ort: () => (local.wetter ? { lat: local.wetter.lat, lon: local.wetter.lon } : null), stand: () => local.regeln || {}, merke: (s) => setLocal({ regeln: s }), save: () => save().then(taught),
     act: (k, t) => chat.tools.act(k, t), frei: idle, notiz: (t) => toast(t), wetter: (o) => skyNow(o),
-    own: async (why) => { const m = await chat.own(why, ALL.filter((k) => !["beibringen", "sehen", "termin", "jobsuche", "zeichnen", "malen"].includes(k))); if (m) urge.done(m); return m; }
+    own: async (why) => { const m = await chat.own(why, ALL.filter((k) => !["beibringen", "sehen", "termin", "nachsehen", "jobsuche", "zeichnen", "malen"].includes(k))); if (m) urge.done(m); return m; }
 });
 function taught() {
     $("listTaught").replaceChildren(...(regeln.list.length ? regeln.list.toReversed().map((r) => {
