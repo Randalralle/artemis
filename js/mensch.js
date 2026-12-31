@@ -134,7 +134,7 @@ export function take(d, w, a, g) {
     if (fresh.length >= 12 && !/^null/i.test(fresh) && !cliche(fresh).length && !d.nagt.some((y) => alike(y.text, fresh))) { d.nagt.push({ id: id(), at: g.at, text: fresh, zuletzt: g.at, stand: [] }); g.nagtneu = fresh; }
     if (o) {
         const now = clean(a.pruefung_haltung, 300); g.geprueft = `${o.thema}: ${o.text}`.slice(0, 380);
-        if (["geaendert", "unsicher"].includes(a.pruefung) && now.length >= 10 && now !== o.text && !cliche(now).length) { Object.assign(o, { vorher: o.text, text: now, warum: clean(a.pruefung_grund, 260) }); g.umgestimmt = now; }
+        if (["geaendert", "unsicher"].includes(a.pruefung) && now.length >= 10 && now !== o.text && !cliche(now).length) { d.frueher.push({ id: id(), at: o.neu || o.at, text: o.text, thema: o.thema }); Object.assign(o, { vorher: o.text, text: now, warum: clean(a.pruefung_grund, 260) }); g.umgestimmt = now; }
         o.geprueft = o.neu = g.at;
         // Dieselbe Meinung nicht gleich ein zweites Mal ändern
         if (words(a.meinung_thema).join(" ") === words(o.thema).join(" ")) a.meinung_thema = a.meinung_text = "";

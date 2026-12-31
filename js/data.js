@@ -1,5 +1,6 @@
 // Form der Daten und das Zusammenführen von zwei Ständen (Handy, Google Drive, Sicherung, zweites Fenster)
 import { bauer } from "./bau.js";
+import { HOCH, striche } from "./pinsel.js";
 export const CALM = 75, KEEP = 3000;
 const TEXTS = { whoAmI: 1500, whatAmI: 800, myTask: 800 }, WORLD = { environment: 800, relationshipToHumans: 800 };
 const OLD_WHAT = "Ein KI-Wesen mit Gedächtnis, das auf einem kleinen Computer zu Hause wohnt und über eine Webseite spricht.";
@@ -44,7 +45,7 @@ export function normalize(raw) {
         version: 3, seele: soul, ...inner, denken: thinking(r.denken), gestalt: form(r.gestalt), tagesform: dayform(r.tagesform), wahl: choice(r.wahl), angebot: time(r.angebot), stand: time(r.stand), weg: gone, geleert: time(r.geleert),
         erinnerungen: items(r.erinnerungen, (o, i) => ({ id: i, at: time(o.at), ...(o.neu ? { neu: time(o.neu) } : {}), text: clean(o.text, 300) })),
         gespraech: items(r.gespraech, (o, i) => {
-            const e = { id: i, at: time(o.at), who: o.who === "du" ? "du" : "es", text: o.text.slice(0, 12000) }; if (o.neu) e.neu = time(o.neu); if (picture(o.zeichen)) e.zeichen = o.zeichen;
+            const e = { id: i, at: time(o.at), who: o.who === "du" ? "du" : "es", text: o.text.slice(0, 12000) }; if (o.neu) e.neu = time(o.neu); if (picture(o.zeichen)) e.zeichen = o.zeichen; if (/^[\w-]{1,40}$/.test(o.werk)) e.werk = o.werk;
             if (Array.isArray(o.learned) && o.learned.length) e.learned = o.learned.slice(0, 3).map((t) => clean(t, 300));
             if (Number.isInteger(o.forgot) && o.forgot > 0) e.forgot = o.forgot;
             const q = (Array.isArray(o.quellen) ? o.quellen : []).filter((x) => x && /^https:\/\/[^\s]{4,900}$/.test(x.u) && clean(x.t, 80)).slice(0, 6).map((x) => ({ t: clean(x.t, 80), u: x.u }));
@@ -63,15 +64,15 @@ export function normalize(raw) {
 }
 
 // ---- Innenleben: Gedanken, Träume, Gelerntes, Meinungen, Vorhaben
-const CAP = { gedanken: 200, traeume: 100, gelernt: 1200, meinungen: 40, nagt: 24, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, einkaeufe: 150, bedarf: 400, menues: 80, vorrat: 200, belege: 300, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10, agenten: 20, eigene: 300, bausteine: 120, lehren: 60, ideen: 12, noten: 500, lieder: 60, gehoert: 800, regeln: 60 };
+const CAP = { gedanken: 800, traeume: 100, gelernt: 1200, meinungen: 40, nagt: 24, vorhaben: 40, launen: 60, zeichen: 130, ichzeichen: 12, momente: 400, fragen: 40, vermutungen: 100, monate: 120, sprueche: 300, neugier: 60, wetterlog: 45, geschmack: 200, todos: 300, einkauf: 200, einkaeufe: 150, bedarf: 400, menues: 80, vorrat: 200, belege: 300, stellen: 120, ausfluege: 80, werte: 1500, tagebuch: 700, sitzung: 300, plaene: 80, profile: 10, agenten: 20, eigene: 300, bausteine: 120, lehren: 60, ideen: 12, noten: 500, lieder: 60, gehoert: 800, regeln: 60, erlebt: 90, faeden: 40, frueher: 200, werke: 60 };
 const num = (x, max) => { const n = Number(x); return Number.isFinite(n) ? Math.max(-max, Math.min(max, Math.round(n * 100) / 100)) : 0; }, day = (x) => (typeof x === "string" && /^20\d\d-\d\d-\d\d$/.test(x) && Number.isFinite(Date.parse(x)) ? x : ""), web = (x) => (typeof x === "string" && /^https:\/\/[^\s]{4,900}$/.test(x) ? x : ""), long = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
 export const JOBSTAND = ["gemerkt", "beworben", "gespräch", "zusage", "absage"], AGENTS = ["job", "angebot", "event", "frei"], AREAS = ["alltag", "freizeit", "job", "gesund", "seele"];
-export const DREAMS = ["neutral", "verrueckt", "ernst", "realistisch", "assoziativ", "seele"], TOPICS = ["Wetter", "Nachrichten", "Musik", "Anderes"], TASTES = ["symbole", "stile", "muster", "musik"];
+export const DREAMS = ["neutral", "verrueckt", "ernst", "realistisch", "assoziativ", "seele"], TOPICS = ["Wetter", "Nachrichten", "Musik", "Anderes"], TASTES = ["symbole", "stile", "muster", "musik", "spiele"], THREADS = ["mittel", "aus", "wenig", "stark"];
 export const picture = (x) => typeof x === "string" && /^(?:[a-z]{2,30}|eigen_[0-9a-f]{8,20})$/.test(x);
 const shapes = bauer(null), parts = (l) => shapes.bauPlan(Array.isArray(l) ? l : [], 24), word = (x) => (typeof x === "string" && /^[a-z]{2,20}$/.test(x) ? x : "");
 const count = (x, min, max) => Math.max(min, Math.min(max, Math.round(x) || min)), sign = (o, e) => { if (picture(o.bild)) e.bild = o.bild; };
 const INNER = {
-    gedanken: (o, e) => { e.text = clean(o.text, 900); if (o.zu) e.zu = clean(o.zu, 300); sign(o, e); if (e.bild && o.sinn) e.sinn = clean(o.sinn, 160); if (o.ausbild === true) e.ausbild = true; if (o.privat === true) e.privat = true; if (o.moment) e.moment = clean(o.moment, 80); if (o.frage) e.frage = clean(o.frage, 200);
+    gedanken: (o, e) => { e.text = clean(o.text, 900); if (o.zu) e.zu = clean(o.zu, 300); sign(o, e); if (e.bild && o.sinn) e.sinn = clean(o.sinn, 160); if (o.ausbild === true) e.ausbild = true; if (o.privat === true) e.privat = true; if (clean(o.faden, 60)) e.faden = clean(o.faden, 60); if (o.moment) e.moment = clean(o.moment, 80); if (o.frage) e.frage = clean(o.frage, 200);
         // Menschlicher denken: Blickwinkel, was es nicht losließ und welche Meinung es geprüft hat
         if (word(o.winkel)) e.winkel = o.winkel; if (o.unfertig === true) e.unfertig = true; for (const [k, n] of [["nagt", 200], ["nagtneu", 200], ["geprueft", 380], ["umgestimmt", 300]]) if (clean(o[k], n)) e[k] = clean(o[k], n); if (["geklaert", "verblasst"].includes(o.nagtende)) e.nagtende = o.nagtende; },
     traeume: (o, e) => { if (word(o.blick)) e.blick = o.blick; e.text = clean(o.text, 1800); e.titel = clean(o.titel, 80); if (o.deutung) e.deutung = clean(o.deutung, 1500); if (o.sicht) e.sicht = clean(o.sicht, 600); if (DREAMS.indexOf(o.art) > 0) { e.art = o.art; if (o.artwarum) e.artwarum = clean(o.artwarum, 160); } },
@@ -127,6 +128,17 @@ const INNER = {
     lehren: (o, e) => { e.text = clean(o.text, 180); },
     ideen: (o, e) => { e.text = clean(o.text, 240); e.art = word(o.art) || "gedanke"; e.ziel = /^[\w-]{1,40}$/.test(o.ziel) ? o.ziel : ""; },
     noten: (o, e) => { e.text = "note"; e.paare = (Array.isArray(o.paare) ? o.paare : []).filter((x) => /^[a-z]{3,10}\+[a-z]{3,10}$/.test(x)).slice(0, 60); e.note = Math.max(0, num(o.note, 10)); e.punkte = Math.max(0, num(o.punkte, 1)); },
+    // Vom Spielen: nur was Artemis gesehen oder gehört hat. traum: der Traum, in dem es vorkam
+    erlebt: (o, e) => { e.text = clean(o.text, 400); e.art = word(o.art) || "moment"; e.was = (Array.isArray(o.was) ? o.was : []).map((x) => clean(x, 60)).filter(Boolean).slice(0, 2); for (const [k, n] of [["satz", 200], ["t", 120], ["a", 80], ["statt", 120], ["instr", 40], ["ort", 120], ["titel", 60], ["traum", 80]]) if (clean(o[k], n)) e[k] = clean(o[k], n); if (word(o.spiel)) e.spiel = o.spiel; },
+    // Rote Fäden: Themen, an denen es über Wochen festhält
+    faeden: (o, e) => { e.text = clean(o.text, 60); e.feld = clean(o.feld, 60); e.zuletzt = time(o.zuletzt || o.at); e.schritte = (Array.isArray(o.schritte) ? o.schritte : []).filter((x) => x && clean(x.text, 220)).slice(-30).map((x) => ({ at: time(x.at), text: clean(x.text, 220) })); if (["losgelassen", "verblasst"].includes(o.ende)) { e.ende = o.ende; e.fertig = time(o.fertig); } },
+    // Meinungen, die es einmal hatte
+    frueher: (o, e) => { e.text = clean(o.text, 300); e.thema = clean(o.thema, 60) || "Ohne Namen"; },
+    // Eigene Bilder als Pinselstriche. text ist der Titel, kette der Weg der Gedanken dorthin
+    werke: (o, e) => {
+        e.text = clean(o.text, 60); for (const [k, n] of [["satz", 220], ["entdeckt", 320], ["frage", 220]]) e[k] = clean(o[k], n); e.kette = (Array.isArray(o.kette) ? o.kette : []).map((x) => clean(x, 70)).filter(Boolean).slice(0, 8); e.format = Object.hasOwn(HOCH, o.format) ? o.format : "quadrat"; e.striche = striche(o.striche); e.herz = o.herz === true; if (o.gefreut === true) e.gefreut = true;
+        e.aus = (Array.isArray(o.aus) ? o.aus : []).filter((x) => x && word(x.art)).slice(0, 5).map((x) => ({ art: x.art, id: /^[\w-]{1,60}$/.test(x.id) ? x.id : "", kurz: clean(x.kurz, 100) })); e.von = o.von === "du" ? "du" : "selbst"; if (clean(o.traum, 80)) e.traum = clean(o.traum, 80); if (clean(o.faden, 60)) e.faden = clean(o.faden, 60);
+    },
     // Suchagenten samt Treffern. kennt: Kennungen von allem, was schon gezeigt wurde
     agenten: (o, e) => { e.text = clean(o.text, 60); e.art = AGENTS.includes(o.art) ? o.art : "frei"; for (const [k, n] of [["was", 200], ["wo", 80], ["extra", 500], ["stand", 300]]) e[k] = clean(o[k], n); e.km = count(o.km, 1, 200); e.takt = ["hand", "tag", "woche", "github"].includes(o.takt) ? o.takt : "hand"; e.an = o.an === true; e.zuletzt = time(o.zuletzt); e.kennt = [...new Set((Array.isArray(o.kennt) ? o.kennt : []).filter((x) => /^[a-z0-9]{1,12}$/.test(x)))].slice(-1500); e.zeit = ["voll", "teil", "mini"].includes(o.zeit) ? o.zeit : "egal"; e.leih = o.leih !== false; e.nicht = clean(o.nicht, 200); e.heim = ["nein", "nur"].includes(o.heim) ? o.heim : "egal"; e.oft = /^(?:t[12348]|wt|w1)$/.test(o.oft) ? o.oft : "t2"; e.uhr = /^([01]\d|2[0-3]):[0-5]\d$/.test(o.uhr) ? o.uhr : "06:00"; e.profil = o.profil === true; e.worte = clean(o.worte, 300); e.pstand = clean(o.pstand, 12);
         e.treffer = (Array.isArray(o.treffer) ? o.treffer : []).filter((x) => x && clean(x.t, 160) && web(x.u) && /^[a-z0-9]{1,12}$/.test(x.id)).slice(0, 60).map((x) => ({ id: x.id, t: clean(x.t, 160), wer: clean(x.wer, 100), ort: clean(x.ort, 100), preis: clean(x.preis, 80), info: clean(x.info, 500), u: x.u, at: time(x.at), ...(clean(x.von, 60) ? { von: clean(x.von, 60) } : {}), ...(day(x.am) ? { am: x.am } : {}), ...(Number.isFinite(x.km) ? { km: count(x.km, 0, 2000) } : {}), ...(Number.isFinite(x.note) ? { note: count(x.note, 0, 100) } : {}), ...(clean(x.rat, 300) ? { rat: clean(x.rat, 300) } : {}), ...(x.liste === true ? { liste: true } : {}), ...(x.frisch === true ? { frisch: true } : {}) })); },
@@ -145,14 +157,17 @@ export const entry = (list, o) => { const e = { id: o.id, at: o.at }; if (o.neu)
 export const LISTS = ["erinnerungen", "gespraech", ...Object.keys(INNER)];
 export const STYLES = ["normal", "laune", "zufall", "verrueckt", "witzig", "philosophisch", "poetisch", "staunend", "mystisch", "frech", "wissenschaftlich", "traeumerisch", "seele"], SHAPES = ["selbst", "zufall", "wechsel", "baum", "sternbild", "blume", "galaxie", "kristall", "ringe", "zellen", "dna", "atom"];
 // Was sich beim eigenen Leben einzeln abschalten lässt. zeigen: gemeinsame Momente auch im Seelenbild, steht anfangs auf aus.
-export const LIFE = ["mensch", "zeichen", "neugier", "momente", "frage", "vermutung", "tagesform", "geschmack", "monat", "spruch", "klang", "hoeren", "lied", "liedzeigen"], FORMS_OF_DAY = ["wach", "verspielt", "nachdenklich", "still"];
+export const LIFE = ["mensch", "zeichen", "neugier", "momente", "frage", "vermutung", "tagesform", "geschmack", "monat", "spruch", "klang", "hoeren", "lied", "liedzeigen", "spielen"], FORMS_OF_DAY = ["wach", "verspielt", "nachdenklich", "still"];
 const clock = (x, or) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x) ? x : or), yes = (x) => x !== false;
 // std: Stunden zwischen zwei eigenen Symbolen, 0 nur auf Wunsch, -1 nach Laune
 export const SKETCH = { std: [-1, 0, 1, 2, 3, 6, 12, 24, 72, 168], platz: [30, 50, 100, 200, 300], ruhe: [0, 10, 30, 60, 120], frei: [0, 7, 15, 35, 100], antwort: ["passend", "nie", "gern"], mut: ["ausgewogen", "schlicht", "wild", "laune"] };
 const sketching = (raw) => { const o = obj(raw), pick = (k, or) => (SKETCH[k].includes(o[k]) ? o[k] : or); return { an: yes(o.an), std: pick("std", 24), platz: pick("platz", 100), ruhe: pick("ruhe", 10), frei: pick("frei", 15), antwort: pick("antwort", "passend"), mut: pick("mut", "ausgewogen"), praegt: yes(o.praegt), traum: yes(o.traum), bewegung: yes(o.bewegung), wachsen: yes(o.wachsen) }; };
+// std: Stunden zwischen zwei eigenen Bildern, 0 nur auf Wunsch. Je Bild sind es zwei Anfragen
+export const PAINT = { std: [24, 0, 6, 12, 48, 72, 168], frei: ["frei", "nah", "wild"] };
+const painting = (raw) => { const o = obj(raw), pick = (k) => (PAINT[k].includes(o[k]) ? o[k] : PAINT[k][0]); return { an: yes(o.an), std: pick("std"), frei: pick("frei"), zeigen: yes(o.zeigen) }; };
 function thinking(raw) {
     const o = obj(raw);
-    return { an: yes(o.an), proTag: Math.max(1, Math.min(48, Math.round(o.proTag) || 4)), von: clock(o.von, "09:00"), bis: clock(o.bis, "21:00"), traeume: yes(o.traeume), lernen: yes(o.lernen), meinungen: yes(o.meinungen), vorhaben: yes(o.vorhaben), denkart: STYLES.includes(o.denkart) ? o.denkart : "normal", gestalt: SHAPES.includes(o.gestalt) ? o.gestalt : "selbst", traumart: DREAMS.includes(o.traumart) ? o.traumart : "neutral", ...Object.fromEntries(LIFE.map((k) => [k, yes(o[k])])), zeigen: o.zeigen === true, erfinden: sketching(o.erfinden), at: time(o.at) };
+    return { an: yes(o.an), proTag: Math.max(1, Math.min(48, Math.round(o.proTag) || 4)), von: clock(o.von, "09:00"), bis: clock(o.bis, "21:00"), traeume: yes(o.traeume), lernen: yes(o.lernen), meinungen: yes(o.meinungen), vorhaben: yes(o.vorhaben), denkart: STYLES.includes(o.denkart) ? o.denkart : "normal", gestalt: SHAPES.includes(o.gestalt) ? o.gestalt : "selbst", traumart: DREAMS.includes(o.traumart) ? o.traumart : "neutral", ...Object.fromEntries(LIFE.map((k) => [k, yes(o[k])])), zeigen: o.zeigen === true, erfinden: sketching(o.erfinden), malen: painting(o.malen), faden: THREADS.includes(o.faden) ? o.faden : "mittel", at: time(o.at) };
 }
 const form = (raw) => { const o = obj(raw); return { name: SHAPES.indexOf(o.name) > 2 ? o.name : "baum", warum: clean(o.warum, 200), at: time(o.at) }; };
 

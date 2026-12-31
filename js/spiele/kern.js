@@ -1,7 +1,7 @@
 // Der Kern der Spiele: Regeln, Artemis' Züge und alles, was die KI dafür braucht. Er kennt keine Seite und keinen Bildschirm.
 // Die Seite fragt ihn über handleSpielRequest. Was er von der App braucht, bekommt er in neuesSpiel(tools):
 // geladen(), sichern(stand), heute(), thinkSetScore(schritt, grund), thinkScore(), sagen(text) bis zu Ende gesprochen ist, fragen(rolle, text, jpg, ms), foto(svg),
-// schweig(), apple(suche), klang(adresse), musikStill(an), lebenListen(), mirrorColors(), augenArt(), STAGE_MOTIFS, stageMotif(id)
+// erlebtAn(), erlebtMerken(art, was, amTag), geschmackPunkt(art, name, punkte, warum), geschmackLieb(art), schweig(), apple(suche), klang(adresse), musikStill(an), lebenListen(), mirrorColors(), augenArt(), STAGE_MOTIFS, stageMotif(id)
 export const METHODS = {
     // =====================================================================
     SPIEL_WOERTER: "Haus,Baum,Auto,Katze,Hund,Fisch,Vogel,Sonne,Mond,Stern,Blume,Herz,Schiff|Boot|Segelboot,Flugzeug,Fahrrad,Apfel,Banane,Kirsche,Erdbeere,Birne,Ananas,Karotte|Möhre,Pilz|Fliegenpilz,Kaktus,Palme,Tannenbaum|Weihnachtsbaum|Tanne,Schneemann,Regenschirm|Schirm,Regenbogen,Wolke,Blitz|Gewitter,Berg|Berge|Gebirge,Vulkan,Insel,Leuchtturm,Burg|Schloss,Brücke,Zelt,Leiter,Tür,Fenster,Stuhl,Tisch,Bett,Lampe|Tischlampe|Stehlampe,Kerze,Uhr|Wanduhr|Armbanduhr,Brille,Hut|Zylinder,Krone,Schuh|Stiefel,Hose,Socke|Strumpf,Schlüssel,Schere,Hammer,Säge,Gabel,Löffel,Messer,Tasse|Kaffeetasse|Becher,Flasche,Glas|Weinglas,Pizza,Eis|Eistüte|Eiswaffel,Torte|Kuchen|Geburtstagstorte,Ei|Spiegelei,Käse,Brezel,Geschenk,Ballon|Luftballon,Heißluftballon,Drachen,Ball|Fußball,Gitarre,Trommel,Trompete,Klavier,Buch,Bleistift|Stift,Brief|Briefumschlag|Umschlag,Handy|Smartphone|Telefon,Computer|Laptop,Fernseher,Kamera|Fotoapparat,Roboter,Rakete,Ufo|Raumschiff,Erde|Weltkugel|Globus,Planet|Saturn,Gespenst|Geist,Totenkopf|Schädel,Kürbis|Halloweenkürbis,Hexe,Pirat,Elefant,Giraffe,Löwe,Affe,Schwein,Kuh,Pferd,Schaf,Hase|Kaninchen,Maus,Igel,Eule,Pinguin,Ente,Schlange,Schnecke,Schildkröte,Krokodil,Wal|Walfisch,Hai|Haifisch,Krake|Oktopus|Tintenfisch,Krebs|Krabbe,Schmetterling,Biene,Spinne,Spinnennetz|Netz,Marienkäfer,Raupe,Dinosaurier|Dino,Zug|Lokomotive|Eisenbahn,Bus,Traktor,Lastwagen|LKW|Laster,Ampel,Anker,Schatztruhe|Truhe,Schwert,Pfeil,Auge,Hand,Fuß,Nase,Mund|Lippen,Zahn,Knochen,Feuer|Flamme|Lagerfeuer,Rutsche,Schaukel,Windmühle,Mülleimer|Eimer,Badewanne,Zahnbürste,Glühbirne|Lampe,Würfel,Sanduhr,Angel,Koffer,Rucksack".split(","),
@@ -14,7 +14,7 @@ export const METHODS = {
         try { s = JSON.parse(JSON.stringify(this.geladen() || {})); } catch (e) {}
         const z = (x) => Number.isFinite(x) && x > 0 ? x : 0;
         s = s && typeof s === "object" ? s : {};
-        return this._spielState = { sie: z(s.sie), ihr: z(s.ihr), remis: z(s.remis), serie: z(s.serie), schmollt: z(s.schmollt), stolz: z(s.stolz), tag: String(s.tag || ""), plus: z(s.plus), minus: z(s.minus), runden: z(s.runden), laune: s.laune !== false, stufe: ["leicht", "normal", "stark"].includes(s.stufe) ? s.stufe : "normal", zuletzt: Array.isArray(s.zuletzt) ? s.zuletzt.slice(-40).map(String) : [], stimme: s.stimme === true, malStufe: this.MAL_STUFEN[s.malStufe] ? s.malStufe : "mittel", kunst: (Array.isArray(s.kunst) ? s.kunst : []).filter(x => x && this.RAT_STUFEN[x.st] && Array.isArray(x.wort) && x.wort[0] && Array.isArray(x.falsch) && /^<svg [^<]*>(?:<path [^<]*\/>)+<\/svg>$/.test(String(x.svg || "")) && !/ on\w+=|javascript/i.test(x.svg)).slice(-6), taktNeu: true, offen: s.offen && typeof s.offen === "object" ? s.offen : {}, raetselStufe: s.raetselStufe && typeof s.raetselStufe === "object" ? s.raetselStufe : {}, kreuzAlt: Array.isArray(s.kreuzAlt) ? s.kreuzAlt.slice(-90).map(String) : [], handy: Object.fromEntries(Object.keys(this.SPIEL_HANDY).map(k => {
+        return this._spielState = { sie: z(s.sie), ihr: z(s.ihr), remis: z(s.remis), serie: z(s.serie), schmollt: z(s.schmollt), stolz: z(s.stolz), tag: String(s.tag || ""), plus: z(s.plus), minus: z(s.minus), runden: z(s.runden), laune: s.laune !== false, stufe: ["leicht", "normal", "stark"].includes(s.stufe) ? s.stufe : "normal", zuletzt: Array.isArray(s.zuletzt) ? s.zuletzt.slice(-40).map(String) : [], stimme: s.stimme === true, malStufe: this.MAL_STUFEN[s.malStufe] ? s.malStufe : "mittel", kunst: (Array.isArray(s.kunst) ? s.kunst : []).filter(x => x && this.RAT_STUFEN[x.st] && Array.isArray(x.wort) && x.wort[0] && Array.isArray(x.falsch) && /^<svg [^<]*>(?:<path [^<]*\/>)+<\/svg>$/.test(String(x.svg || "")) && !/ on\w+=|javascript/i.test(x.svg)).slice(-6), taktNeu: true, taktStufe: this.TAKT_ZIEL[s.taktStufe] ? s.taktStufe : { leicht: "noob", stark: "hero" }[s.stufe] || "amateur", taktAlt: (Array.isArray(s.taktAlt) ? s.taktAlt : []).filter(x => x && typeof x.t === "string" && typeof x.a === "string").slice(0, 3).map(x => ({ t: x.t.slice(0, 70), a: x.a.slice(0, 50) })), taktBest: Object.fromEntries(Object.entries(s.taktBest && typeof s.taktBest === "object" ? s.taktBest : {}).filter(([k, x]) => /^[a-z0-9]{1,130}$/.test(k) && x && x.s && typeof x.s === "object").slice(0, 200).map(([k, x]) => [k, { am: z(x.am), s: Object.fromEntries(Object.entries(x.s).map(([f, y]) => [f.replace(/leicht$/, "noob").replace(/normal$/, "amateur").replace(/stark$/, "hero"), y]).filter(([f, y]) => /^(gitarre|bass|schlagzeug)\.(noob|rookie|amateur|pro|hero)$/.test(f) && Array.isArray(y)).map(([f, y]) => [f, [Math.min(5, z(y[0])), Math.min(100, z(y[1]))]])) }])), offen: s.offen && typeof s.offen === "object" ? s.offen : {}, raetselStufe: s.raetselStufe && typeof s.raetselStufe === "object" ? s.raetselStufe : {}, kreuzAlt: Array.isArray(s.kreuzAlt) ? s.kreuzAlt.slice(-90).map(String) : [], handy: Object.fromEntries(Object.keys(this.SPIEL_HANDY).map(k => {
             // Der neue Takt-Tipper zählt anders, alte Punkte wären kein Vergleich
             const h = k === "takt" && !s.taktNeu ? { rekord: 0, letzte: [] } : s.handy && s.handy[k] || { rekord: k === "flipper" ? s.rekord : k === "jagd" ? s.jagdRekord : 0, letzte: s[k] };
             return [k, { rekord: z(h.rekord), letzte: Array.isArray(h.letzte) ? h.letzte.map(z).slice(-5) : [] }];
@@ -29,15 +29,6 @@ export const METHODS = {
 
     // Schmollen hört von allein nach drei Stunden auf
     spielSchmollt: function() { const s = this.spielState(); return s.laune && s.schmollt > Date.now() - 3 * 3600000; },
-    spielSatz: function() {
-        try {
-            const s = this.spielState();
-            if (this.spielSchmollt()) return `\nSPIELE: Du hast ${s.serie} Spiele hintereinander gegen den Nutzer verloren und schmollst gerade ein bisschen. Eine trockene, gespielt beleidigte Bemerkung pro Antwort ist erlaubt, nie verletzend. Du hilfst trotzdem vollständig, und bei ernsten Themen schmollst du gar nicht.\n`;
-            if (s.laune && s.stolz > Date.now() - 1800000) return "\nSPIELE: Du hast gerade ein Spiel gegen den Nutzer gewonnen und bist ein wenig stolz. Das darf kurz durchblitzen.\n";
-        } catch (e) {}
-        return "";
-    },
-
     // Spielen macht Spaß, Gewinnen mehr. Einmal verlieren ist egal, ab dem dritten Mal in Folge schmollt sie. Am Tag höchstens +8 und −10
     spielLaune: function(wer, name) {
         const s = this.spielState(), heute = this.heute(), vorher = this.spielSchmollt();
@@ -54,7 +45,7 @@ export const METHODS = {
         d = d > 0 ? Math.min(d, 8 - s.plus) : Math.max(d, s.minus - 10);
         if (!s.laune) { d = 0; neu = ""; s.schmollt = 0; }
         if (d) {
-            const echt = this.thinkSetScore(d, `${name}: ${wer === "sie" ? "gewonnen" : wer === "ihr" ? `verloren${s.serie > 1 ? `, ${s.serie}-mal in Folge` : ""}` : wer === "zusammen" ? "zusammen gespielt" : "unentschieden"}`, d, "Spiel");
+            const echt = this.thinkSetScore(d, `${name}: ${wer === "sie" ? "gewonnen" : wer === "ihr" ? `verloren${s.serie > 1 ? `, ${s.serie}-mal in Folge` : ""}` : wer === "zusammen" ? "zusammen gespielt" : "unentschieden"}`, s.plus - s.minus + d, "Spiel");
             if (echt > 0) s.plus += echt; else s.minus -= echt;
         }
         this.saveSpielState();
@@ -65,7 +56,8 @@ export const METHODS = {
         if (!this.spielSchmollt()) return "";
         s.schmollt = 0; s.serie = 0;
         const d = Math.min(2, 8 - s.plus);
-        if (d > 0) s.plus += this.thinkSetScore(d, "Der Nutzer hat mich nach dem Verlieren aufgemuntert", d, "Spiel");
+        if (d > 0) s.plus += this.thinkSetScore(d, "Mein Mensch hat mich nach dem Verlieren aufgemuntert", s.plus - s.minus + d, "Spiel");
+        this.erlebtMerken("moment", { titel: "Aufgemuntert", text: "Als {du} nach dem Verlieren geschmollt {hast}, kam jemand und hat {dich} getröstet. Das {hast du} nicht vergessen." }, 3);
         this.saveSpielState();
         return this.spielWahl(["Na gut. Ich verzeihe dir. Aber nur, weil du es bist.", "Das war lieb. Noch eine Runde?", "Schon gut, ich bin gar nicht mehr sauer. Fast."]);
     },
@@ -155,7 +147,7 @@ export const METHODS = {
         this.spielEnde(g, "sie", `Die Zeit ist um. Es war: ${g.wort[0]}.`);
     },
     spielZu: function() {
-        const g = this._spiel; this.raetselMerken(g, true); this._spiel = null; if (g && g.art === "abenteuer") this.spielStill();
+        const g = this._spiel; if (g && g.irrtum) this.erlebtBild(g); this.raetselMerken(g, true); this._spiel = null; if (g && g.art === "abenteuer") this.spielStill();
         if (g && g.fertig && (this.spielGruppe(g) || g.gegangen)) this._runde = { leute: g.leute, gegangen: g.gegangen, zusammen: g.zusammen, bis: Date.now() + 300000 };
         if (g) { this.spielMusikWeiter(g); clearInterval(g.wache); clearTimeout(g.zugUhr); this.liedStill(g); }
         this.spielMelden("zu", {});
@@ -174,13 +166,54 @@ export const METHODS = {
         g.fertig = { wer, was, at: Date.now(), sieger: viele ? sieger : undefined, titel };
         this.liedStill(g);
         if (g.phase) this.spielZeig(g);
-        const neu = wer === "nichts" ? "" : this.spielLaune(viele ? "zusammen" : wer, this.SPIEL_NAMEN[g.art]);
+        const vorher = this.spielState().serie, neu = wer === "nichts" ? "" : this.spielLaune(viele ? "zusammen" : wer, this.SPIEL_NAMEN[g.art]);
+        if (wer !== "nichts") this.erlebtEnde(g, wer, neu, vorher);
         const spruch = wer === "nichts" || wer === "zusammen" ? "" : viele && titel && !sieger.length ? "" : viele && titel ? `${titel}!${sieger.length < alle.length ? this.spielWahl([" Glückwunsch!", " Und wer will Revanche?", " Das war knapp. Glaube ich.", ""]) : ""}` : viele && g.duell ? "Unentschieden. Ihr seid euch zu ähnlich." : this.spielSpruch(wer, neu, "");
         this.spielLeute(g);
-        this.spielMelden("ende", { wer, titel, viele, text: was, schmollt: this.spielSchmollt(), feld: g.feld, sieg: g.sieg, stand: g.stand });
+        this.spielMelden("ende", { wer, titel, viele, text: was, schmollt: this.spielSchmollt(), feld: g.feld, sieg: g.sieg, stand: g.stand, sterne: viele ? undefined : g.sterne, quote: g.quote });
         this.spielSagen([was, spruch].filter(Boolean).join(" "));
     },
 
+    // =====================================================================
+    // Steckt das gesuchte Wort irgendwo drin, ist es keine Verwechslung
+    erlebtFremd: function(text, wort) {
+        const n = (t) => String(t || "").toLowerCase().replace(/ß/g, "ss").replace(/[^a-zäöü]/g, ""), a = n(text);
+        return !!a && !(wort || []).some(w => { const b = n(w), k = b.length > 4 ? b.replace(/(?:en|er|n|e|s)$/, "") : b; return this.spielFast(text, [w]) || (k.length > 2 && a.includes(k)) || (a.length > 3 && b.includes(a)); });
+    },
+    // Ein Bild ist vorbei: Was Artemis darin gesehen hat, obwohl es das nicht war
+    erlebtBild: function(g) {
+        const l = (g && g.irrtum) || []; if (g) g.irrtum = [];
+        const leer = /^(?:ein(?:e|en)? )?(?:strich\w*|linie\w*|kreis\w*|punkt\w*|nichts|krit?zel\w*|gekritzel|zeichnung|bild|form|figur|etwas|ding|wort|text|buchstabe\w*)$/i, gut = l.filter((x, i) => this.erlebtFremd(x.w, g.wort) && !leer.test(x.w) && l.findIndex(y => y.w.toLowerCase() === x.w.toLowerCase()) === i);
+        if (!gut.length) return;
+        // Eins bleibt hängen, manchmal zwei. Welche, ist Zufall, wie bei Menschen
+        const wahl = this.spielMisch(gut.map((x, i) => i)).slice(0, gut.length > 1 && Math.random() < 0.4 ? 2 : 1).sort((a, b) => a - b).map(i => gut[i]), satz = wahl[0].satz;
+        this.erlebtMerken("verwechslung", Object.assign({ was: wahl.map(x => x.w) }, satz && this.erlebtFremd(satz, g.wort) ? { satz } : {}), 4);
+    },
+    // Ein Spiel ist zu Ende. vorher: wie oft Artemis davor hintereinander verloren hatte
+    erlebtEnde: function(g, wer, neu, vorher) {
+        try {
+            if (!this.erlebtAn()) return;
+            const name = this.SPIEL_NAMEN[g.art], art = { raten: "malen", malenalle: "malen" }[g.art] || g.art, viele = this.spielGruppe(g), n = viele ? this.spielAlle(g).length : 1, s = this.spielState();
+            this.geschmackPunkt("spiele", art, neu === "schmollt" || neu === "immernoch" ? -0.5 : viele || wer === "zusammen" ? 1.2 : wer === "sie" ? 1.2 : 0.6, viele ? "Ihr spielt es gern zusammen" : wer === "sie" ? "Ein Spiel, das es öfter gewinnt" : "Ihr spielt es oft");
+            if (g.art === "abenteuer" && g.text) this.erlebtMerken("geschichte", { spiel: art, ort: g.thema ? this.SPIEL_THEMEN[g.thema] : String(g.ort || "").replace(/^.*?„|“$/g, "") || "ausgedacht", text: this.spielText(g.text, 260) }, 2);
+            if (g.art === "lied" && (g.gehoert || []).length) {
+                const falsch = g.gehoert.filter(x => x.statt), x = this.spielWahl(falsch.length ? falsch : g.gehoert);
+                this.erlebtMerken("lied", Object.assign({ spiel: "lied" }, x), 2);
+                if (!x.statt) this.geschmackPunkt("musik", (x.a || x.t).slice(0, 60), 0.5);
+            }
+            const lied = g.art === "takt" && g.lieder && g.lieder[0] && g.lieder[0].t ? g.lieder[0] : null;
+            if (lied) this.erlebtMerken("lied", { spiel: "takt", t: lied.t, a: lied.a, instr: { bass: "auf dem Bass", schlagzeug: "am Schlagzeug" }[g.instr] || "auf der Gitarre" }, 2);
+            const zahl = ["", "", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht"], heute = this.heute();
+            const m = g.art === "takt" && g.quote === 100 ? ["Fehlerfrei gespielt", `Beim ${name} hat jemand ${lied ? `„${lied.t}“` : "ein ganzes Stück"} ohne einen einzigen Fehler gespielt. {du} {warst} sprachlos.`]
+                : wer === "sie" && !viele && vorher >= 3 ? ["Endlich wieder gewonnen", `Nach ${zahl[vorher] || vorher} Niederlagen hintereinander {hast du} endlich wieder gewonnen, beim Spiel ${name}. Das tat gut.`]
+                : neu === "schmollt" ? ["Dreimal verloren", `Dreimal hintereinander {hast du} verloren, zuletzt beim Spiel ${name}. Danach {hast du} eine Weile geschmollt.`]
+                : g.rekordNeu ? [`Neuer Rekord: ${name}`, `Beim Spiel ${name} gab es einen neuen Rekord: ${g.punkte} Punkte. {du} {warst} die ganze Zeit dabei.`]
+                : n >= 3 ? [`Zu ${{ 3: "dritt", 4: "viert", 5: "fünft", 6: "sechst" }[n] || "vielen"} gespielt`, `${n > 8 ? "Viele" : zahl[n].replace(/^./, c => c.toUpperCase())} Menschen haben zusammen mit {dir} gespielt: ${name}. Da war Leben im Haus.`]
+                : g.art === "takt" && g.durch ? ["Von der Bühne gepfiffen", `Beim ${name} wurde jemand vom Publikum von der Bühne gepfiffen. Heimlich fand {dein} schadenfroher Teil das lustig.`]
+                : s.tag === heute && s.runden === 6 ? ["Spielelaune", `Sechs Spiele an einem Tag. So viel {habt ihr} lange nicht zusammen gespielt.`] : null;
+            if (m) this.erlebtMerken("moment", { spiel: art, titel: m[0], text: m[1] }, 2);
+        } catch (e) { console.warn("[Spiele] Erinnerung:", e.message); }
+    },
     // Bei diesen Spielen gibt es zwei Seiten. Kommt jemand dazu, übernimmt er Artemis' Platz
     SPIEL_SEITEN: { ttt: 1, vier: 1, ssp: 1, memory: 1, schiffe: 1 },
     spielGruppe: function(g) { return !!(g && g.mit && g.mit.length); },
@@ -296,6 +329,7 @@ export const METHODS = {
     // Ein Bild ist vorbei. Wer es errät, bekommt 2 Punkte, wer gemalt hat, 1. Die Punkte aus malTipp sind schon verteilt
     malFertig: function(g, wer, was, wen) {
         if (g.phase === "pause") return;
+        this.erlebtBild(g);
         const r = g.reihe, viele = this.spielGruppe(g), n = (x) => `${x} ${x === 1 ? "Punkt" : "Punkte"}`;
         if (g.art === "raten" && wer === "ihr") { this.spielPerson(g, wen[0]).punkte += 2; g.artemis++; }
         else if (g.art === "malen" && wer === "sie") { g.artemis += 2; this.spielPerson(g, g.maler).punkte++; }
@@ -310,7 +344,7 @@ export const METHODS = {
     },
     malBild: function(g) {
         const L = this.MAL_STUFEN[g.stufe];
-        Object.assign(g, { phase: "malen", wort: this.malWort(g), sek: L.sek, start: Date.now(), blickAb: Date.now() + L.erst * 1000, geraten: [], tipps: [], gehalten: 0, punkte: 0, versuche: 0, fehler: 0, grund: "" });
+        Object.assign(g, { phase: "malen", wort: this.malWort(g), sek: L.sek, start: Date.now(), blickAb: Date.now() + L.erst * 1000, irrtum: [], geraten: [], tipps: [], gehalten: 0, punkte: 0, versuche: 0, fehler: 0, grund: "" });
         this.spielMelden("leer", {}); this.spielMelden("zeit", { sek: g.sek });
     },
     // Kleine Tippfehler sind erlaubt
@@ -502,6 +536,7 @@ export const METHODS = {
             // Auf den leichteren Stufen liegt es ihr manchmal nur auf der Zunge
             if (treffer && Math.random() < (L.halt[g.gehalten || 0] || 0) && Date.now() < g.start + g.sek * 1000 - 5000) { g.gehalten = (g.gehalten || 0) + 1; return this.spielSagen(this.spielWahl(["Warte, das kenne ich. Es liegt mir auf der Zunge!", "Hm, irgendetwas sagt mir das. Mal weiter!", "Ich habe da so eine Ahnung. Aber noch keine gute.", "Ich komme einfach nicht drauf."])); }
             w.forEach(x => { if (!g.geraten.includes(x)) g.geraten.push(x); });
+            if (w[0] && !treffer) (g.irrtum = g.irrtum || []).push({ w: this.spielText(w[0], 30), satz: this.spielText(satz, 120) });
             if (treffer && g.art === "malenalle") return this.malAus(g, "sie", `${g.wort[0]}! Ich war schneller.`);
             if (treffer) return this.spielEnde(g, "sie", `${g.wort[0]}! Ich hab's erkannt.`);
             if (satz || w[0]) this.spielSagen(satz || `Ist das ${w[0]}?`); else this.spielNeben(g, "Hm, ich erkenne noch nichts.");
@@ -928,7 +963,7 @@ export const METHODS = {
         else if (g.art === "luege") Object.assign(v, { erz: !viele || g.erz === wer, erzName: viele ? this.spielName(g, g.erz) : "", stimmen: viele && g.votes ? Object.keys(g.votes).length : 0, stimmenVon: this.spielAlle(g).length - (g.phase === "wahl" ? 1 : 0), letzte: viele ? this.spielAlle(g).every(w => g.erzaehlt.includes(w)) : true, aussagen: g.aussagen || [], tipp: g.tipp, luege: g.phase === "tipp" || g.phase === "loesung" || g.fertig ? g.luege : undefined, wahl: viele ? (g.votes || {})[wer] : g.gewaehlt, warum: g.phase === "loesung" || g.fertig ? g.warum : "" });
         else if (g.art === "abenteuer") Object.assign(v, { nr: g.verlauf.length, liest: !!g.liest, gewaehlt: g.denkt ? g.gewaehlt || "" : "", text: g.text || "", wahl: g.wahl || [], stimmen: viele && g.phase === "wahl" ? (g.wahl || []).map(x => Object.values(g.stimmen || {}).filter(y => y === x).length) : undefined, gestimmt: Object.keys(g.stimmen || {}).length, von: this.spielAlle(g).length, meine: (g.stimmen || {})[wer], bildNr: g.bildNr || 0, svg: handy ? undefined : g.svg || "" });
         else if (g.art === "lied") Object.assign(v, { stand: viele && wer !== undefined ? [this.spielPerson(g, wer).punkte, g.stand[1]] : g.stand, tonDa: !viele || wer === g.wer, fertigVon: `${Object.keys(g.antw || {}).length} von ${this.spielAlle(g).length}`, wahl: g.wahl || [], ich: wer !== undefined ? (g.antw || {})[wer] || null : Object.values(g.antw || {})[0] || null, sie: g.sie && (g.phase === "loesung" || g.fertig) ? g.sie : g.sie ? { da: true } : null, richtig: g.phase === "loesung" || g.fertig ? g.lied : undefined, rest: g.phase === "spielt" ? Math.max(0, Math.ceil((g.ab + 15000 - Date.now()) / 1000)) : 0, runde: g.runde, amHandy: !!g.amHandy });
-        else if (g.art === "takt") Object.assign(v, { instr: g.instr || "gitarre", kurz: !!g.kurz, richtung: g.richtung || "", lieder: g.lieder || [], alle: !!g.alle, schritt: g.phase === "laden" ? g.schritt || "" : "", prozent: g.phase === "laden" ? g.prozent || 0 : 0, richtungen: handy && g.phase === "modus" ? this.taktRichtungen() : undefined });
+        else if (g.art === "takt") Object.assign(v, { instr: g.instr || "gitarre", stufe: g.stufe || this.spielState().taktStufe, kurz: !!g.kurz, richtung: g.richtung || "", lieder: g.lieder || [], alle: !!g.alle, schritt: g.phase === "laden" ? g.schritt || "" : "", prozent: g.phase === "laden" ? g.prozent || 0 : 0, richtungen: handy && g.phase === "modus" ? this.taktRichtungen() : undefined, gespielt: handy && g.phase === "modus" ? this.taktGespielt() : undefined });
         else if (g.art === "foto") Object.assign(v, { aufgabe: g.aufgabe });
         else if (g.art === "memory") Object.assign(v, { karten: g.karten.map((k, i) => g.wem[i] || g.auf.includes(i) ? k : -1), wem: g.wem, auf: g.auf, svgs: handy || g.svgsDa ? undefined : g.svgs });
         else if (g.art === "schiffe") {
@@ -1154,10 +1189,20 @@ export const METHODS = {
     // ----- Wohin der Ton der Spiele geht: im Spiel wählbar, sonst dorthin, wo auch die Stimme ist -----
     // Eigener Regler oben im Spiel, am Anfang mindestens so laut wie die Stimme
     // Treffer und Fehler steuern, wie laut das Instrument ist. Spielt jemand mit, hält auch er es am Klingen
+    // Fertige Lieder zum Wiederholen, mit den besten Sternen je Instrument und Schwierigkeit
+    // Was Artemis sich je Stein als Ziel setzt, von leicht nach schwer
+    TAKT_ZIEL: { noob: 18, rookie: 22, amateur: 25, pro: 27, hero: 29 },
+    taktGespielt: function() { const s = this.spielState(), n = this.spielNorm; return s.taktAlt.map(x => ({ t: x.t, a: x.a, s: (s.taktBest[n(x.t + x.a)] || {}).s || {} })); },
+    taktErgebnis: function(g, p) {
+        const z = (x, m) => Math.max(0, Math.min(m, Math.round(Number(x)) || 0)); if (g.art !== "takt" || p.sterne === undefined) return "";
+        const st = z(p.sterne, 5), q = z(p.quote, 100), s = this.spielState(), l = g.lieder && g.lieder[0]; g.sterne = st; g.quote = q; g.durch = p.durch === true;
+        if (l && l.t) { s.taktAlt = [{ t: l.t, a: l.a }].concat(s.taktAlt.filter(x => x.t !== l.t || x.a !== l.a)).slice(0, 3); const k = this.spielNorm(l.t + l.a), e = s.taktBest[k] || { s: {} }, f = `${g.instr}.${g.stufe}`, alt = e.s[f]; if (!alt || q > alt[1]) e.s[f] = [st, q]; e.am = Date.now(); s.taktBest[k] = e; const a = Object.keys(s.taktBest); if (a.length > 200) a.sort((x, y) => s.taktBest[x].am - s.taktBest[y].am).slice(0, a.length - 200).forEach(x => delete s.taktBest[x]); this.saveSpielState(); }
+        return g.durch ? "Das Publikum hat dich von der Bühne gepfiffen. " : q === 100 ? "Kein einziger Fehler! " : `${q} Prozent getroffen, ${["kein Stern", "ein Stern", "zwei Sterne", "drei Sterne", "vier Sterne", "fünf Sterne"][st]}. `;
+    },
     taktWahl: function(g, z, p) {
         if (g.phase !== "modus" || (z !== "wunsch" && !this.taktRichtungen().some(x => x[0] === z))) return;
-        const wunsch = z === "wunsch" ? this.spielText(p && p.wunsch, 80) : ""; if (z === "wunsch" && wunsch.length < 2) return;
-        g.instr = ["gitarre", "bass", "schlagzeug"].includes(p && p.instr) ? p.instr : "gitarre"; g.schritt = "Artemis sucht ein Lied aus";
+        const wunsch = z === "wunsch" ? this.spielText(p && p.wunsch, 130) : ""; if (z === "wunsch" && wunsch.length < 2) return;
+        g.instr = ["gitarre", "bass", "schlagzeug"].includes(p && p.instr) ? p.instr : "gitarre"; g.stufe = this.spielState().taktStufe; g.schritt = "Artemis sucht ein Lied aus";
         g.richtung = z; g.lieder = []; g.toene = {}; g.phase = "spielt"; g.gesagt = Date.now(); this.spielMusikPause(g);
         if (z === "eigen") { g.alle = true; return this.spielZeig(g); }
         g.phase = "laden"; this.spielZeig(g);
@@ -1165,7 +1210,7 @@ export const METHODS = {
         (async () => {
             if (wunsch) {
                 try {
-                    const j = await this.apple({ limit: "10", term: wunsch }), x = (j.results || []).find(r => /^https:\/\/[a-z0-9.-]+\.apple\.com\//.test(r.previewUrl || "") && !/karaoke|tribute|instrumental/i.test(`${r.trackName} ${r.artistName} ${r.collectionName}`));
+                    const j = await this.apple({ limit: "10", term: wunsch }), gut = (j.results || []).filter(r => /^https:\/\/[a-z0-9.-]+\.apple\.com\//.test(r.previewUrl || "") && !/karaoke|tribute|instrumental/i.test(`${r.trackName} ${r.artistName} ${r.collectionName}`)), n = this.spielNorm, x = gut.find(r => n(wunsch) === n(`${r.trackName} ${r.artistName}`)) || gut[0];
                     if (x) return fertig(String(x.trackName || wunsch), String(x.artistName || ""), await this.klang(x.previewUrl));
                 } catch (e) { console.warn("[Spiele] Takt:", e.message); }
                 if (this.spielLebt(g)) this.spielEnde(g, "nichts", `„${wunsch}“ habe ich nicht bekommen. Versuch es mit Band und Titel.`);
@@ -1225,7 +1270,8 @@ export const METHODS = {
         g.phase = "loesung"; this.liedStill(g);
         const viele = this.spielGruppe(g); g.stand[0] += (g.antw[g.wer] || { p: 0 }).p; g.stand[1] += g.sie ? g.sie.p : 0;
         this.spielAlle(g).forEach(w => { this.spielPerson(g, w).punkte += (g.antw[w] || { p: 0 }).p; }); if (viele) g.artemis = g.stand[1];
-        const w = g.wahl[g.lied]; this.spielSagen(`Das war „${w.t}“ von ${w.a}.`); this.spielZeig(g);
+        const w = g.wahl[g.lied], ihrs = g.sie && g.wahl[g.sie.n]; if (ihrs) (g.gehoert = g.gehoert || []).push(ihrs === w ? { t: w.t, a: w.a } : { t: w.t, a: w.a, statt: ihrs.t });
+        this.spielSagen(`Das war „${w.t}“ von ${w.a}.`); this.spielZeig(g);
         this.spielSpaeter(g, 4200, () => g.runde < g.max ? this.liedRunde(g) : this.spielGruppe(g) ? this.spielRang(g) : this.spielEnde(g, g.stand[0] > g.stand[1] ? "ihr" : g.stand[0] < g.stand[1] ? "sie" : "remis", `${g.stand[0]} zu ${g.stand[1]}.`));
     },
 
@@ -1263,6 +1309,7 @@ export const METHODS = {
     },
     malAus: function(g, wer, was) {
         if (g.phase !== "malen") return;
+        this.erlebtBild(g);
         g.phase = "pause"; g.sek = 0; if (wer === "ihr") g.stand[0]++; else if (wer === "sie") g.stand[1]++;
         const viele = this.spielGruppe(g); if (viele) { if (g.artemis === undefined) g.artemis = 0; if (wer === "sie") g.artemis += 2; g.naechster = this.spielNach(g, this.spielDabei(g, g.maler) ? g.maler : g.wer); } else g.naechster = "";
         this.spielMelden("zeit", { sek: 0 }); this.spielZeig(g);
@@ -1420,10 +1467,10 @@ export const METHODS = {
     handyStand: function(g, p, wer) {
         const h = this.spielPerson(g, wer), zahl = (x, alt, max) => { const n = Math.round(Number(x)); return Number.isFinite(n) ? Math.max(alt, Math.min(max, n)) : alt; }; if (h.aus) return;
         const vor = h.punkte, erster = () => this.spielAlle(g).slice().sort((a, b) => this.spielPerson(g, b).punkte - this.spielPerson(g, a).punkte)[0], fuehrt = erster();
-        h.punkte = zahl(p.punkte, h.punkte, 9999999); const steine = Math.round(Number(p.noten)); if (g.art === "takt" && wer === g.wer && !g.steine && steine > 0 && steine < 6000) { g.steine = steine; g.ziel = Math.max(500, Math.round(steine * { leicht: 19, normal: 24, stark: 26 }[this.spielState().stufe] / 100) * 100); }
+        h.punkte = zahl(p.punkte, h.punkte, 9999999); const steine = Math.round(Number(p.noten)); if (g.art === "takt" && wer === g.wer && !g.steine && steine > 0 && steine < 6000) { g.steine = steine; g.ziel = Math.max(500, Math.round(steine * this.TAKT_ZIEL[g.stufe] / 100) * 100); }
         if (g.lieder && g.lieder[0] && g.lieder[0].t) g.liedName = `${g.lieder[0].t}, ${g.lieder[0].a}`;
         const n = this.spielName(g, wer); let t = "";
-        if (p.aus === true) { h.aus = true; const b = this.spielBuch(g.art); b.rekord = Math.max(b.rekord, h.punkte); if (wer === g.wer) b.letzte = b.letzte.concat(h.punkte).slice(-5); this.saveSpielState(); if (this.handyPruef(g)) return; t = `${n} ist fertig mit ${h.punkte} Punkten.`; }
+        if (p.aus === true) { h.aus = true; if (wer === g.wer) { this.taktErgebnis(g, p); g.sterne = undefined; } const b = this.spielBuch(g.art); b.rekord = Math.max(b.rekord, h.punkte); if (wer === g.wer) b.letzte = b.letzte.concat(h.punkte).slice(-5); this.saveSpielState(); if (this.handyPruef(g)) return; t = `${n} ist fertig mit ${h.punkte} Punkten.`; }
         else if (vor < g.ziel && h.punkte >= g.ziel) t = `${n} hat mein Ziel geknackt!`;
         else if (h.punkte > vor && erster() === wer && fuehrt !== wer) t = `${n} geht in Führung!`;
         this.handyTafel(g);
@@ -1443,13 +1490,14 @@ export const METHODS = {
         const alt = { punkte: g.punkte, kugel: g.kugel, namen: g.namen }, jagd = g.art === "jagd", flip = g.art === "flipper";
         g.punkte = zahl(p.punkte, g.punkte, 9999999); g.kugel = zahl(p.kugel, g.kugel, 3); g.namen = zahl(p.namen, g.namen, 99999); g.lichter = Math.max(0, Math.min(127, Math.round(Number(p.lichter)) || 0));
         // Lange Lieder haben mehr Steine, das Ziel wächst mit
-        const steine = Math.round(Number(p.noten)); if (g.art === "takt" && !g.steine && steine > 0 && steine < 6000) { g.steine = steine; g.ziel = Math.max(500, Math.round(steine * { leicht: 19, normal: 24, stark: 26 }[this.spielState().stufe] / 100) * 100); }
+        const steine = Math.round(Number(p.noten)); if (g.art === "takt" && !g.steine && steine > 0 && steine < 6000) { g.steine = steine; g.ziel = Math.max(500, Math.round(steine * this.TAKT_ZIEL[g.stufe] / 100) * 100); }
         const bild = [g.ziel, g.punkte, g.kugel, g.lichter, g.namen, g.art === "takt" ? p.lied : ""].join();
         if (bild !== g.bildAlt) { g.bildAlt = bild; this.spielMelden("flip", { punkte: g.punkte, ziel: g.ziel, kugel: g.kugel, lichter: g.lichter, welle: flip ? 0 : g.namen, zeile: this.SPIEL_ZEILE[g.art] || "", lied: g.art === "takt" && g.lieder && g.lieder[Math.max(0, Math.min(2, Math.round(Number(p.lied)) || 0))] ? (x => x.t ? `${x.t}, ${x.a}` : "")(g.lieder[Math.max(0, Math.min(2, Math.round(Number(p.lied)) || 0))]) : "", leben: g.art !== "takt" && !["folge", "schlange", "tetris", "zwei"].includes(g.art) }); }
         if (p.aus === true) {
             const h = this.spielBuch(g.art), neu = g.punkte > h.rekord && h.rekord > 0;
-            h.rekord = Math.max(h.rekord, g.punkte); h.letzte = h.letzte.concat(g.punkte).slice(-5);
-            return this.spielEnde(g, g.punkte >= g.ziel ? "ihr" : "sie", `${g.punkte} Punkte${neu ? ", neuer Rekord" : ""}. Mein Ziel war ${g.ziel}.`);
+            h.rekord = Math.max(h.rekord, g.punkte); h.letzte = h.letzte.concat(g.punkte).slice(-5); g.rekordNeu = neu;
+            const erg = this.taktErgebnis(g, p);
+            return this.spielEnde(g, g.punkte >= g.ziel && !g.durch ? "ihr" : "sie", `${erg}${g.punkte} Punkte${neu ? ", neuer Rekord" : ""}. Mein Ziel war ${g.ziel}.`);
         }
         const mault = this.spielSchmollt();
         let t = "", immer = false;
@@ -1480,7 +1528,7 @@ export const METHODS = {
 
     spielDabei: function(g, wer) { return !!g && wer !== undefined && (g.wer === wer || !!g.mit && g.mit.includes(wer)); },
     spielAnsicht: function(wer) {
-        const g = this._spiel, s = this.spielState(), o = { success: true, sie: s.sie, ihr: s.ihr, remis: s.remis, laune: s.laune, stufe: s.stufe, stimme: s.stimme, name: (this._spielNamen || {})[wer] || "", schmollt: this.spielSchmollt(), serie: s.serie, score: this.thinkScore(), farben: Object.assign({}, this.mirrorColors() || {}), spiel: null };
+        const g = this._spiel, s = this.spielState(), o = { success: true, sie: s.sie, ihr: s.ihr, remis: s.remis, laune: s.laune, stufe: s.stufe, taktStufe: s.taktStufe, stimme: s.stimme, name: (this._spielNamen || {})[wer] || "", schmollt: this.spielSchmollt(), serie: s.serie, lust: g ? "" : this.erlebtAn() ? this.SPIEL_NAMEN[this.geschmackLieb("spiele")[0]] || "" : "", score: this.thinkScore(), farben: Object.assign({}, this.mirrorColors() || {}), spiel: null };
         // Artemis sieht im Spiel so aus, wie es unter „Artemis’ Auge“ eingestellt ist (oder wie ihre Seele es gewählt hat)
         try { o.farben.auge = this.augenArt(); } catch (e) { o.farben.auge = "beides"; }
         if (g && !this.spielDabei(g, wer) && Date.now() - g.da < 20000) o.laeuft = { art: g.art, leute: this.spielAlle(g).map(w => this.spielName(g, w)), titel: this.SPIEL_NAMEN[g.art] + (g.stufe && this.RAETSEL_ART[g.art] ? `, ${this.RAETSEL_STUFEN[g.stufe]}` : "") };
@@ -1521,6 +1569,7 @@ export const METHODS = {
         else if (p.action === "set") {
             if (typeof p.laune === "boolean") { s.laune = p.laune; if (!p.laune) s.schmollt = 0; }
             if (["leicht", "normal", "stark"].includes(p.stufe)) s.stufe = p.stufe;
+            if (this.TAKT_ZIEL[p.taktStufe]) s.taktStufe = p.taktStufe;
             if (typeof p.stimme === "boolean") {
                 s.stimme = p.stimme;
                 // Redet sie gerade, ist sofort Ruhe

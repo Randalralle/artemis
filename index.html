@@ -83,7 +83,9 @@
     <details open><summary>Gedanken</summary><div id="listThoughts"></div></details>
     <details><summary>Träume</summary><div id="listDreams"></div></details>
     <details><summary>Gelernt</summary><div id="listLearned"></div></details>
-    <details><summary>Meinungen</summary><div id="listOpinions"></div></details>
+    <details><summary>Meinungen</summary><div id="listOpinions"></div><details><summary>Frühere Meinungen</summary><div id="listFormer"></div></details></details>
+    <details><summary>Rote Fäden</summary><p class="hint">Themen, die immer wiederkehren und zu ihm gehören. Ab und zu denkt es einen davon einen Schritt weiter, dazwischen soll es sich mit anderem beschäftigen.</p><div id="listThreads"></div></details>
+    <details><summary>Vom Spielen</summary><p class="hint">Was beim Spielen hängen blieb. Artemis merkt sich nur, was es selbst gesehen oder gehört hat, keine Namen und keine Zeichnungen von euch.</p><div id="listPlayed"></div></details>
     <details><summary>Vorhaben</summary><div id="listGoals"></div></details>
     <details><summary>Was es nicht loslässt</summary><p class="hint">Etwas Kleines, an dem es ein paar Tage grübelt, bis es sich klärt oder verblasst.</p><div id="listNags"></div></details>
     <details><summary>Große Frage</summary><p class="hint">Eine Frage, die es über Wochen begleitet. Gedanken hinterlassen Spuren, bis es eine Antwort findet oder sie loslässt.</p><div id="listQuestions"></div></details>
@@ -94,6 +96,16 @@
     <details><summary>Sprüche</summary><p class="hint">Sätze, die bleiben sollen. Sag im Gespräch „Merk dir den Spruch“ oder schreib hier selbst einen auf. Sie erscheinen ab und zu im Seelenbild.</p>
       <form id="sayForm"><label>Spruch<textarea name="text" rows="2" maxlength="260"></textarea></label><label>Von wem?<input name="von" maxlength="60" placeholder="leer: von dir" autocomplete="off"></label><div class="row"><button type="submit">Aufschreiben</button><button type="button" id="sayStop" hidden>Abbrechen</button></div></form><div id="listSayings"></div></details>
     <details><summary>Vermutungen</summary><p class="hint">Es legt sich fest und sieht später am Wetter, an Schlagzeilen und an deiner Musik nach, ob es richtig lag.</p><p class="hint" id="guessSum"></p><div id="listGuesses"></div></details>
+    <details id="art"><summary>Gemälde</summary><p class="hint">Freie Bilder statt Symbole: Artemis lässt seine Gedanken wandern und malt, wo es ankommt. Danach sieht es sein Bild an, als wäre es fremd, und entdeckt etwas darin.</p>
+      <form id="artWish" class="row"><input id="artWant" maxlength="160" placeholder="Wovon? Leer: ganz frei" aria-label="Wovon soll es ein Bild malen?"><button type="submit">Malen</button></form>
+      <p class="hint" id="artEmpty">Noch kein Bild. Tippe auf „Malen“ oder lass es von selbst kommen.</p><div id="artGrid" class="tiles"></div><button type="button" id="artMore" hidden>Ältere zeigen</button>
+      <details><summary>Malen einstellen</summary><form id="artForm">
+        <label class="switch">Eigene Bilder malen<input type="checkbox" name="an"></label>
+        <label>Wie oft von selbst<select name="std"></select></label><p class="hint" id="artCost"></p>
+        <label>Wie weit die Gedanken wandern<select name="frei"></select></label>
+        <label class="switch">Auch im Vollbild zeigen<input type="checkbox" name="zeigen"></label>
+        <p class="hint">In der Mappe ist Platz für 40 Bilder. Danach macht das älteste ohne Herz Platz.</p>
+      </form></details></details>
     <details id="book"><summary>Skizzenbuch</summary><p class="hint">Symbole, die Artemis selbst erfindet: aus Gedanken, Träumen und Gesprächen. Es sieht sich jedes Bild an, lernt daraus und entwickelt seine Lieblinge weiter.</p>
       <form id="wishForm" class="row"><input id="wish" maxlength="160" placeholder="Ein Symbol für …" aria-label="Wofür soll es ein Symbol erfinden?"><button type="submit">Erfinden</button></form>
       <div class="row"><button type="button" id="bookMood">Werde kreativ</button><button type="button" id="bookFree">Freies Experiment</button></div>
@@ -140,6 +152,7 @@
         <label class="switch">Eigene Vorhaben<input type="checkbox" name="vorhaben"></label>
         <div id="lifeList"></div>
         <label class="switch"><span>Momente im Vollbild zeigen<small>Sonst bleiben gemeinsame Momente in diesem Buch und im Gespräch</small></span><input type="checkbox" name="zeigen"></label>
+        <label>Rote Fäden weiterdenken<select name="faden"></select></label>
         <label>Gestalt des Seelenbilds<select name="gestalt"></select></label>
         <div id="shapes"></div>
         <p class="hint">Das iPhone hält Apps im Hintergrund an. Artemis denkt deshalb, solange es offen ist, und holt höchstens drei Gedanken und den Traum der Nacht nacheinander nach. Schreibst oder sprichst du, unterbricht es sich sofort.</p>
@@ -362,6 +375,7 @@
     <button class="main" type="submit" id="accessGo">Erlauben</button>
     <button type="button" id="accessNo">Später</button>
   </form></dialog>
+  <dialog id="artSheet" aria-labelledby="artTitle"><h2 id="artTitle"></h2><div id="artBody"></div><button type="button" id="artClose">Schließen</button></dialog>
   <dialog id="bookSheet" aria-labelledby="sheetTitle"><h2 id="sheetTitle"></h2><div id="sheetBody"></div><button type="button" id="sheetClose">Schließen</button></dialog>
   <dialog id="safe" aria-labelledby="safeTitle"><form id="safeForm">
     <h2 id="safeTitle"></h2><p class="hint" id="safeText"></p>

@@ -3,6 +3,8 @@ import { Auge, eyeCfg } from "./auge.js";
 import { clean } from "./data.js";
 import { CLOCKS, clockSvg, tick } from "./clocks.js";
 import { growWorld } from "./grow.js";
+import { entsteht, gemalt } from "./pinsel.js";
+import { erzaehlen } from "./malen.js";
 import { likes, own, sayingBy, scenes } from "./life.js";
 import { hues, lean } from "./lied.js";
 import { PATTERNS, TONES, fitting, mixed, pattern } from "./patterns.js";
@@ -33,7 +35,7 @@ export function stageCfg(o) {
     };
 }
 // Welche Art als Nächstes kommt. Gedanken zählen doppelt, Musik dreifach, dieselbe Art kommt nicht zweimal nacheinander.
-export function kinds(c, has) { const l = [...(c.uhr === 0 ? ["uhr"] : []), ...(has.zeichen ? ["zeichen"] : []), ...(c.wachsen ? ["wachsen"] : []), ...(c.gedanken && has.gedanke ? ["gedanke", "gedanke"] : []), ...(c.leben && has.leben ? ["leben"] : []), ...(has.ich ? ["ich"] : []), ...(c.musikbild && has.musik ? ["musik", "musik", "musik"] : [])]; return l.length ? l : ["uhr"]; }
+export function kinds(c, has) { const l = [...(c.uhr === 0 ? ["uhr"] : []), ...(has.zeichen ? ["zeichen"] : []), ...(c.wachsen ? ["wachsen"] : []), ...(c.gedanken && has.gedanke ? ["gedanke", "gedanke"] : []), ...(c.leben && has.leben ? ["leben"] : []), ...(has.ich ? ["ich"] : []), ...(has.werk ? ["werk"] : []), ...(c.musikbild && has.musik ? ["musik", "musik", "musik"] : [])]; return l.length ? l : ["uhr"]; }
 export const seconds = (c, kind) => (["gedanke", "spruch", "leben"].includes(kind) ? c.gedankeSek : kind === "uhr" && c.uhr > 0 ? Math.min(c.uhrSek, c.uhr * 60 - 20) : c.wechsel);
 // Wie lange ein Bild bleibt, gezählt ab dem Moment, in dem es zu sehen ist. left: wann die Uhr fällig ist.
 // Texte bleiben immer ihre ganze Zeit, andere Bilder mindestens 45 Sekunden. Erst danach darf die Uhr dazwischen.
@@ -49,8 +51,8 @@ export class Stage {
     // tools: { $, el, mind, pictures, data(), cfg(), big(), low(), date(at), gone(key) Stunden seit dem letzten Mal, mark(key), song(), hear(z) was zu hören ist, ref(x) was gerade zu sehen ist, colors(), still(), weite() }
     constructor(tools) { Object.assign(this, tools, { kind: "", seen: new Map(), last: "", art: "", clockAt: 0, newest: "", form: {}, scale: 1, used: [] }); this.eye = new Auge({ $: this.$, el: this.el, still: this.still, cfg: () => this.cfg().auge, colors: this.tones, mood: this.gaze, doing: this.doing, hear: this.hear, plays: () => Boolean((this.song() || {}).playing) }); }
     get on() { return !this.$("stage").hidden; }
-    open(want = "") { this.clockAt = Date.now(); this.kind = this.art = ""; this.pictures.load().catch((e) => console.error(e)); clearInterval(this.beat); this.beat = setInterval(() => this.clock(), 1000); this.was = this.playing; this.show(want || (this.playing ? "musik" : this.cfg().gedanken && this.thought() ? "gedanke" : ""), true, { gewollt: Boolean(want) }); }
-    close() { this.ref(null); clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.fade); clearInterval(this.code); this.eye.close(); if (this.pulse) this.pulse.stop(); this.pulse = null; this.$("stageBack").replaceChildren(); this.$("stageIn").replaceChildren(); }
+    open(want = "", what = {}) { this.clockAt = Date.now(); this.kind = this.art = ""; this.pictures.load().catch((e) => console.error(e)); clearInterval(this.beat); this.beat = setInterval(() => this.clock(), 1000); this.was = this.playing; this.show(want || (this.playing ? "musik" : this.cfg().gedanken && this.thought() ? "gedanke" : ""), true, { ...what, gewollt: Boolean(want) }); }
+    close() { this.ref(null); clearInterval(this.beat); clearTimeout(this.timer); clearTimeout(this.fade); clearTimeout(this.malt); clearInterval(this.code); this.eye.close(); if (this.pulse) this.pulse.stop(); this.pulse = null; this.$("stageBack").replaceChildren(); this.$("stageIn").replaceChildren(); }
     get playing() { const s = this.song(); return Boolean(s && s.playing && this.cfg().musikbild); }
     likes(art) { return likes(this.data(), art).map((e) => e.text); }
     // Neue zuerst, danach der am längsten nicht gezeigte
@@ -61,30 +63,35 @@ export class Stage {
     }
     // Ein Spruch aus der Hälfte, die am längsten nicht dran war
     saying(c) { const l = this.data().sprueche; if (!this.data().denken.spruch || !c.spruchMin || !l.length) return null; const by = [...l].sort((a, b) => this.gone("s-" + b.id) - this.gone("s-" + a.id)); return any(by.slice(0, Math.max(1, Math.ceil(by.length / 2)))); }
+    // Ein eigenes Bild: das am längsten nicht gezeigte, Neues und Lieblinge etwas öfter
+    work(want) { const d = this.data(), m = d.denken.malen, l = d.werke; if (want) return l.find((w) => w.id === want) || l.at(-1) || null; if (!m.an || !m.zeigen || !this.big()) return null; const free = l.filter((w) => this.gone("w-" + w.id) > 3), pot = free.flatMap((w) => Array((w.herz ? 2 : 1) * (Date.now() - Date.parse(w.at) < 3 * 86400000 ? 3 : 1)).fill(w)); return pot.length ? any(pot) : null; }
     // Jedes Muster kommt einmal dran, bevor sich eines wiederholt. Ab und zu drängelt sich ein Liebling vor.
     turnOf(list) { const l = list.filter((x) => x !== this.art), love = l.filter((x) => this.likes("muster").includes(x)); if (love.length && Math.random() < 0.35) return any(love); let rest = l.filter((x) => !this.used.includes(x)); if (!rest.length) { this.used = []; rest = l; } const x = any(rest.length ? rest : list); this.used.push(x); return x; }
     backdrop(c, kind, want) {
         const tone = this.tone ? this.tone() : "", x = this.pictures.lib ? this.pictures.occasion : {}, list = c.muster.length ? c.muster : fitting(x, this.low()), art = want || (kind === "musik" ? "leer" : "") || (kind === "uhr" && c.uhrMuster) || this.turnOf(lean(tone, [...new Set(list)])), box = this.$("stageBack");
         if (kind !== "musik") this.art = art; box.dataset.art = art; box.replaceChildren(...(c.farben === "aus" ? [] : pattern(art, Math.random() * 2e9, hues(tone) || mixed(TONES).slice(0, 3))));
     }
-    // want: "uhr", "zeichen", "wachsen", "gedanke", "musik", "spruch", "leben", "ich" oder leer. what: { muster, stil, uhr } zeigt etwas Bestimmtes.
+    // want: "uhr", "zeichen", "wachsen", "gedanke", "musik", "spruch", "leben", "ich", "werk" oder leer. what: { muster, stil, uhr, werk } zeigt etwas Bestimmtes.
     show(want = "", first = false, what = {}) {
         if (!this.on) return;
-        clearTimeout(this.timer); clearTimeout(this.fade); this.fixed = first ? this.fixed : "";
+        clearTimeout(this.timer); clearTimeout(this.fade); clearTimeout(this.malt); this.fixed = first ? this.fixed : "";
         const c = this.cfg(), d = this.data(), s = this.$("stage"), lib = this.pictures.lib, th = this.thought(), sign = Boolean((this.big() || this.fixed) && lib && (this.fixed || this.pictures.next())), due = c.uhr > 0 && Date.now() - this.clockAt >= c.uhr * 60000, say = this.saying(c), life = c.leben ? scenes(d, this.gone) : [], me = own(d), z = Boolean(me && lib && c.zeichenMin >= 0 && this.gone("ich") * 60 >= c.zeichenMin);
-        const now = want || (due ? "uhr" : say && this.gone("spruch") * 60 >= c.spruchMin * this.scale ? "spruch" : one(kinds(c, { zeichen: sign, gedanke: th, leben: life.length, ich: z, musik: this.playing }), this.kind)), can = { zeichen: sign, gedanke: th, spruch: say, leben: life.length, ich: z, musik: this.playing };
+        const werk = this.work(want === "werk" ? what.werk || "neu" : ""), now = want || (due ? "uhr" : say && this.gone("spruch") * 60 >= c.spruchMin * this.scale ? "spruch" : one(kinds(c, { zeichen: sign, gedanke: th, leben: life.length, ich: z, werk, musik: this.playing }), this.kind)), can = { zeichen: sign, gedanke: th, spruch: say, leben: life.length, ich: z, werk, musik: this.playing };
         const kind = now in can && !can[now] ? (c.wachsen ? "wachsen" : "uhr") : now, scene = kind === "leben" ? any(life) : null;
         this.kind = kind; if (kind === "uhr") this.clockAt = Date.now(); if (kind === "ich") this.mark("ich"); if (scene) this.mark(scene.key, scene.auch); if (kind === "spruch") { this.mark("spruch", "s-" + say.id); this.scale = 0.6 + Math.random() * 0.8; }
-        s.dataset.farben = c.farben; const place = ["wachsen", "musik"].includes(kind) ? "mitte" : one(["mitte", "oben", "unten"], this.place), draw = () => {
-            this.place = place; s.dataset.bild = kind; s.dataset.ort = place; if (this.pulse) this.pulse.stop(); this.pulse = null; this.backdrop(c, kind, what.muster); const box = this.$("stageIn"); box.replaceChildren(...this.scene(c, kind, { th, say, scene, me, what })); box.classList.remove("weg"); if (this.pulse) this.pulse.start(); this.clock(); this.decode(c); this.ref(this.about(kind, { th, say, scene, me }));
+        const neu = kind === "werk" && !this.still() && (want === "werk" || !(this.gone("w-" + werk.id) < 1e5)); if (kind === "werk") this.mark("w-" + werk.id); s.dataset.farben = c.farben; const place = ["wachsen", "musik", "werk"].includes(kind) ? "mitte" : one(["mitte", "oben", "unten"], this.place), draw = () => {
+            this.place = place; s.dataset.bild = kind; s.dataset.ort = place; if (this.pulse) this.pulse.stop(); this.pulse = null; this.backdrop(c, kind, what.muster); const box = this.$("stageIn"); box.replaceChildren(...this.scene(c, kind, { th, say, scene, me, what, werk })); box.classList.remove("weg"); if (this.pulse) this.pulse.start(); this.clock(); this.decode(c); this.ref(this.about(kind, { th, say, scene, me, werk }));
         };
         if (kind === "gedanke") this.seen.set(th[0], Date.now()); this.newest = (showable(d).at(-1) || {}).id || "";
-        const words = kind === "gedanke" ? short(clean(th[1], 4000)) : kind === "spruch" ? `„${say.text}“` : kind === "leben" ? `${scene.titel}\n${short(scene.text)}` : kind === "ich" ? me.text : kind === "uhr" ? new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+        const words = kind === "gedanke" ? short(clean(th[1], 4000)) : kind === "spruch" ? `„${say.text}“` : kind === "leben" ? `${scene.titel}\n${short(scene.text)}` : kind === "ich" ? me.text : kind === "werk" ? `${werk.text}\n${werk.satz}` : kind === "uhr" ? new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
         const later = this.eye.turn({ first, want: first ? what.gewollt : want, kind, quick: what.flott, draw, words }); if (later === null) { if (first) draw(); else { this.$("stageIn").classList.add("weg"); this.fade = setTimeout(draw, 700); } }
+        // Es entsteht erst, wenn das Bild wirklich zu sehen ist. Der Titel kommt danach
+        if (neu) this.malt = setTimeout(() => { const b = this.$("stageWerk"), t = this.$("stageText"); if (!b) return; const n = entsteht(b, werk); if (t && t.animate) t.animate([{ opacity: 0 }, { opacity: 1 }], { delay: n * 1000, duration: 1400, fill: "backwards" }); }, later || (later === null && !first ? 701 : 0));
         const born = later || 0; this.timer = setTimeout(() => this.show(), born + stays(c, kind, c.uhr > 0 && kind !== "uhr" ? this.clockAt + c.uhr * 60000 - Date.now() - born : Infinity));
     }
     // Worauf sich eine Rückfrage beziehen kann, solange dieses Bild steht
-    about(kind, { th, say, scene, me }) {
+    about(kind, { th, say, scene, me, werk }) {
+        if (kind === "werk") return { art: "werk", id: werk.id, text: erzaehlen(werk) };
         if (kind === "gedanke") return { art: /^Geträumt/.test(th[2]) ? "traum" : /^Gelernt/.test(th[2]) ? "gelernt" : "gedanke", id: th[0], text: clean(th[1], 900), bild: th[3] };
         if (kind === "spruch") return { art: "spruch", id: say.id, text: say.text }; if (kind === "leben") return { art: "leben", id: scene.key, text: scene.text, bild: scene.bild, ...scene.bezug };
         return kind === "ich" ? { art: "ich", id: "ich", text: me.text, bild: me.bild } : kind === "zeichen" && this.drawn ? { art: "bild", id: this.drawn, text: "", bild: this.drawn } : null;
@@ -97,7 +104,7 @@ export class Stage {
     // Ein Stil aus den erlaubten, möglichst ein anderer als zuletzt
     style(key, list, want) { const s = want && list.includes(want) ? want : one(fond(list.length ? list : Object.keys(STILE), this.likes("stile")), this.form[key]); this.form[key] = s; return s; }
     sign(id, stil) { const b = this.el("div"), lib = this.pictures.lib; b.setAttribute("aria-hidden", "true"); if (lib) b.innerHTML = lib.moving(id, any(lib.enters(stil)), stil); const up = b.querySelector(".gm-auf"); if (up) setTimeout(() => { up.className = "gm-auf"; const st = up.querySelector(".st"); if (st) st.className = st.className.replace(/ gm-\w+/, ""); }, 4200); return b; }
-    scene(c, kind, { th, say, scene, me, what }) {
+    scene(c, kind, { th, say, scene, me, what, werk }) {
         const { el } = this, box = (id, ...kids) => { const b = el("div"); b.id = id; b.append(...kids); return b; }, small = (id) => { const b = this.sign(id, this.style("stile", c.stile)); b.className = "klein"; return b; }, lib = this.pictures.lib && this.big(); this.drawn = "";
         if (kind === "uhr") {
             const face = what.uhr || one(c.uhren.length ? c.uhren : Object.keys(FACES), this.form.uhr), day = () => el("small", "", new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })); this.form.uhr = face;
@@ -109,6 +116,7 @@ export class Stage {
         if (kind === "leben") return [...(scene.bild && lib ? [small(scene.bild)] : []), box("stageText", el("small", "oben", scene.titel), el("p", "", short(scene.text)))];
         if (kind === "ich") { const b = this.sign(me.bild, this.style("stile", c.stile, what.stil)); b.id = "stageSign"; return [b, box("stageText", el("small", "oben", "Das bin ich"), el("p", "", me.text))]; }
         if (kind === "zeichen") { const b = this.sign(this.pictures.now, this.style("stile", c.stile, what.stil)); b.id = "stageSign"; b.dataset.stil = this.form.stile; b.dataset.motif = this.drawn = this.pictures.now; return [b]; }
+        if (kind === "werk") { const b = box("stageWerk"); b.dataset.format = werk.format; b.setAttribute("role", "img"); b.setAttribute("aria-label", `Gemaltes Bild „${werk.text}“`); b.innerHTML = gemalt(werk); return [b, box("stageText", el("p", "", werk.text), ...(werk.satz ? [el("small", "", werk.satz)] : []))]; }
         if (kind === "musik") return this.music();
         const b = box("stageGrow"), l = this.data().gelernt.at(-1); b.dataset.stil = this.style("wuchsStile", c.wuchsStile, what.stil); b.innerHTML = growWorld(...this.mind.growth(), b.dataset.stil); return l ? [b, el("small", "", `Zuletzt gelernt: ${l.thema}`)] : [b];
     }

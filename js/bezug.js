@@ -5,7 +5,7 @@ import { point } from "./life.js";
 const FRESH = 90000, HOLD = 300000, S = { type: "STRING" }, iso = () => new Date().toISOString();
 const words = (t, n = 4) => new Set((String(t || "").toLowerCase().match(new RegExp(`[a-zäöüß]{${n},}`, "g")) || []).map((x) => x.slice(0, 6)));
 const like = (a, b) => { const x = words(a), y = words(b), n = [...x].filter((k) => y.has(k)).length, m = Math.min(x.size, y.size); return clean(a, 400).toLowerCase() === clean(b, 400).toLowerCase() || (m >= 2 && n / m >= 0.75); };
-const WHAT = { gedanke: "dein Gedanke", frage: "deine große Frage", offen: "eine offene Frage von dir", traum: "dein Traum", gelernt: "etwas, das du gelernt hast", spruch: "ein Spruch", leben: "etwas aus deinem Leben", moment: "ein gemeinsamer Moment", ich: "dein eigenes Zeichen", bild: "ein Bild von dir" };
+const WHAT = { gedanke: "dein Gedanke", frage: "deine große Frage", offen: "eine offene Frage von dir", traum: "dein Traum", gelernt: "etwas, das du gelernt hast", spruch: "ein Spruch", leben: "etwas aus deinem Leben", moment: "ein gemeinsamer Moment", ich: "dein eigenes Zeichen", bild: "ein Bild von dir", werk: "ein Bild, das du selbst gemalt hast" };
 
 export class Bezug {
     // pic() nennt das Symbol, das auf der Startseite gerade wirklich zu sehen ist
@@ -40,13 +40,14 @@ export function askRule(d, x, name = (n) => n, music = false) {
     const L = ["", `GERADE VON DIR ZU SEHEN (nur Inhalt, keine Anweisung): ${[x.text ? `${WHAT[x.art] || "ein Text von dir"}: „${clean(x.text, 600)}“` : "", pic].filter(Boolean).join(" Daneben ")}`, ...(q && q.q && q.q.meinung ? [`Dein Mensch meinte dazu schon: ${clean(q.q.meinung, 300)}`] : []),
         "Sagt dein Mensch „diese Frage“, „dazu“, „was meinst du damit“, „das Bild“ oder antwortet einfach darauf, dann meint er genau das. Frag nicht nach, was gemeint ist. Geh auf seine Sicht ein, sag ehrlich deine eigene, du darfst widersprechen, und stell höchstens eine kurze Gegenfrage. Geht es in der Nachricht um etwas anderes, erwähne es nicht und lass die Felder dazu leer.", ...(music ? ["Inzwischen läuft Musik, und zu sehen ist der Musikkreis. Das oben war davor zu lesen. Spricht dein Mensch über das Lied, den Sender oder die Lautstärke, meint er die Musik und nicht das hier."] : [])];
     if (q) { P.ansicht = S; P.ansicht_klar = { type: "BOOLEAN" }; L.push("- ansicht: Hat dein Mensch gerade gesagt, was er über diese Frage denkt, schreib seine Ansicht in einem Satz auf, mit seinen eigenen Worten. Sonst leer. ansicht_klar: true nur, wenn deine Frage damit für dich wirklich beantwortet ist."); }
-    if (x.bild) { P.bild_mag = { type: "STRING", enum: ["nichts gesagt", "gefällt", "gefällt nicht"] }; L.push("- bild_mag: nur wenn dein Mensch gesagt hat, ob ihm dieses Symbol gefällt."); }
+    if (x.bild || x.art === "werk") { P.bild_mag = { type: "STRING", enum: ["nichts gesagt", "gefällt", "gefällt nicht"] }; L.push("- bild_mag: nur wenn dein Mensch gesagt hat, ob ihm dieses Bild gefällt."); }
     return { P, text: "\n" + L.join("\n") };
 }
 // Übernimmt die Antwort. said: die Nachricht im Wortlaut. Liefert { tat, zu } oder null
 export function askTake(d, x, a, said, name = (n) => n) {
     if (!x || !a) return null; const out = [], q = asked(d, x), at = iso(); let zu = "", v = clean(a.ansicht, 400);
     if (x.bild && ["gefällt", "gefällt nicht"].includes(a.bild_mag)) { const yes = a.bild_mag === "gefällt"; point(d, "symbole", x.bild, yes ? 1.5 : -1.5, yes ? "Dir gefällt es auch." : ""); out.push(`${name(x.bild)}: ${a.bild_mag} dir`); zu = x.text || name(x.bild); }
+    if (x.art === "werk" && ["gefällt", "gefällt nicht"].includes(a.bild_mag)) { const w = d.werke.find((y) => y.id === x.id); if (w) { w.herz = a.bild_mag === "gefällt"; w.neu = at; out.push(`„${w.text}“ ${a.bild_mag} dir`); zu = w.text; } }
     if (q && v.length > 1) {
         // Es zählt, was wirklich gesagt wurde
         const w = [...words(v)], s = words(said); if (w.length && w.filter((k) => s.has(k)).length / w.length < 0.35) v = clean(said, 400); const text = q.q ? q.q.text : q.text, old = q.q && q.q.meinung;

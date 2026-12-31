@@ -2,6 +2,8 @@
 import { neuesSpiel } from "./kern.js";
 import { seite } from "./seite.js";
 import { photo as bildVon } from "../skizzen.js";
+import { an as erinnert, merken } from "../erlebt.js";
+import { likes, point } from "../life.js";
 const S = { type: "STRING" }, B = { type: "BOOLEAN" }, I = { type: "INTEGER" }, N = { type: "NUMBER" }, L = { type: "ARRAY", items: S };
 const FELD = { plan: S, wort: S, falsch: L, note: N, satz: S, woerter: L, text: S, rat: B, antwort: S, erraten: B, nr: I, aussagen: L, luege: I, erklaerung: S, wahl: L, bild: S, passt: B,
     formen: { type: "ARRAY", items: { type: "OBJECT", properties: { d: S, farbe: S, art: S, dick: N }, required: ["d", "farbe", "art"] } } };
@@ -20,6 +22,9 @@ export async function starte(host, app) {
         geladen: () => merk.stand, sichern: (s) => { merk.stand = s; return sichere(); }, heute: () => new Date().toLocaleDateString("sv-SE"),
         STAGE_MOTIFS: lib.MOTIFS, stageMotif: (k) => lib.motif(k), mirrorColors: app.malfarben, augenArt: app.augenArt,
         lebenListen: () => ({ eigene: app.daten().eigene, gehoert: app.daten().gehoert.map((x) => ({ t: x.text, a: x.wer, r: x.radio })) }),
+        // Was hängen bleibt, gehört zum Innenleben und nicht zum Stand der Spiele
+        erlebtAn: () => erinnert(app.daten()), erlebtMerken: (art, was, amTag) => { if (merken(app.daten(), art, was, amTag)) app.save().catch((e) => console.error(e)); },
+        geschmackPunkt: (art, name, n, warum) => point(app.daten(), art, name, n, warum), geschmackLieb: (art) => likes(app.daten(), art).map((x) => x.text),
         thinkScore: () => app.soul.mood().score,
         // Gibt zurück, um wie viel sich die Zufriedenheit wirklich geändert hat
         thinkSetScore: (d, warum) => { const da = app.soul.shift(d, warum); if (da) app.save().catch((e) => console.error(e)); return da; },

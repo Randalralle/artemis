@@ -185,34 +185,63 @@ export function schlangeWelt(zufall) {
 }
 // Ein eigenes kleines Stück, falls kein Internet da ist
 export function taktStueck(stufe, zufall) {
-  const rnd = zufall || Math.random, BPM = 112, S8 = 30 / BPM, TAKTE = 30, bahnen = stufe === 'leicht' ? 3 : 4, v = { leicht: .6, normal: 1, stark: 1.5 }[stufe] || 1, noten = [], schlaege = [], akkorde = [[220, 261.6, 329.6, 440], [174.6, 220, 261.6, 349.2], [261.6, 329.6, 392, 523.3], [196, 246.9, 293.7, 392]]; let vor = 1;
+  const rnd = zufall || Math.random, BPM = 112, S8 = 30 / BPM, TAKTE = 30, nr = Math.max(0, ['noob', 'rookie', 'amateur', 'pro', 'hero'].indexOf(stufe)), bahnen = nr ? 4 : 3, v = [.6, .8, 1, 1.25, 1.5][nr], noten = [], schlaege = [], akkorde = [[220, 261.6, 329.6, 440], [174.6, 220, 261.6, 349.2], [261.6, 329.6, 392, 523.3], [196, 246.9, 293.7, 392]]; let vor = 1;
   for (let i = 0; i < TAKTE * 8 - 4; i++) { const t = Math.floor(i / 8), dicht = t < 4 ? 0 : (t < 12 ? .2 : t < 22 ? .35 : .45) * v, s = i % 8; if (s % 2 === 0) schlaege.push(i * S8); if (s % 4 === 0 || (s % 2 === 0 && rnd() < (t >= 2 ? .72 : .35) * v) || (s % 2 && rnd() < dicht)) { let b = Math.floor(rnd() * bahnen); if (b === vor && rnd() < .7) b = (b + 1 + Math.floor(rnd() * (bahnen - 1))) % bahnen; vor = b; noten.push({ t: i * S8, bahn: b, lang: 0, hz: akkorde[t % 4][b] * 2 }); } }
   return { noten, schlaege, dauer: TAKTE * 8 * S8, bahnen, bpm: BPM, S8, akkord: (t) => akkorde[Math.floor(Math.max(0, t) / (8 * S8)) % 4] };
 }
+// Aus guten Noten werden richtige Griffe: Akkorde auf den Betonungen und schnelle Läufe zum Rüberwischen
+export function taktFein(N, stufe, instr, bahnen) {
+  if (instr === 'schlagzeug') return N; const nr = ['noob', 'rookie', 'amateur', 'pro', 'hero'].indexOf(stufe), st = N.map((n) => n.st || 0).sort((a, b) => a - b), grenze = st[Math.floor(st.length * [1, 1, .9, .82, .74][nr])] || 0, luft = [1, 1, .3, .25, .2][nr], dazu = [];
+  if (nr > 1) N.forEach((n, i) => { const v = N[i - 1], x = N[i + 1]; if (n.wer < 3 || !((n.st || 0) >= grenze || n.lang > .9) || (v && n.t - v.t < luft) || (x && x.t - n.t < luft)) return; const q = n.lang ? 2 : 1, b = n.bahn + q < bahnen ? n.bahn + q : n.bahn - q; if (b < 0 || b >= bahnen) return; n.ak = 1; dazu.push({ ...n, bahn: b }); });
+  N.push(...dazu); N.sort((a, b) => a.t - b.t || a.bahn - b.bahn);
+  N.forEach((n, i) => { const v = N[i - 1]; if (v && !n.ak && !v.ak && !v.lang && n.wer >= 3 && n.t - v.t > .01 && n.t - v.t < .24 && v.bahn !== n.bahn) n.hop = 1; }); return N;
+}
+// Alle zwanzig Sekunden glänzt eine Reihe Steine als Sterne. Wer sie alle trifft, sammelt Sternenkraft
+export function taktSterne(N, ab) {
+  for (let k = 0; ; k++) { const von = 8 + k * 20; if (!N.length || von > N[N.length - 1].t) return; if (von < ab) continue; const l = N.filter((n) => n.t >= von && n.t < von + 7).slice(0, 12); for (const n of N) if (n.t >= von && n.t < von + 20) n.stern = 0; if (l.length < 4) continue; const e = l[l.length - 1].t; for (const n of N) if (n.t >= von && n.t <= e) n.stern = k + 1; }
+}
+// Bis zu fünf Sterne, je nachdem, wie viel getroffen wurde
+export const taktNote = (w) => { const n = w.treffer + w.weg, q = n ? w.treffer / n : 0; return { q, sterne: w.durch ? 0 : [.3, .55, .75, .88, .96].filter((g) => q >= g).length, voll: n > 0 && !w.weg && !w.durch, perfekt: w.treffer ? w.perfekt / w.treffer : 0 }; };
+// Fünf Stufen: von Stufe zu Stufe etwas mehr Töne, etwas schneller und etwas strenger. Nur Noob hat drei Bahnen
+export const TAKT_STUFEN = [['noob', 'Noob', 'Drei Bahnen, wenige Töne, viel Zeit.'], ['rookie', 'Rookie', 'Vier Bahnen, immer nur ein Ton.'], ['amateur', 'Amateur', 'Mehr Töne, ab und zu zwei zugleich.'], ['pro', 'Pro', 'Schneller, dichter und strenger.'], ['hero', 'Hero', 'Alles, was das Lied hergibt. Hier kann dich das Publikum auspfeifen.']];
 export function taktWelt(zufall, stufe) {
-  const st = stufe || 'normal', [weit, genau] = { leicht: [.21, .095], normal: [.17, .075], stark: [.13, .055] }[st];
-  const w = { stufe: st, punkte: 0, kugel: 1, von: 1, welle: 0, zeit: -2, aus: false, ev: [], noten: [], schlaege: [], bahnen: st === 'leicht' ? 3 : 4, dauer: 0, spielt: false, treffer: 0, perfekt: 0, weg: 0, beste: 0, abw: [], haelt: [] };
+  const st = TAKT_STUFEN.some((x) => x[0] === stufe) ? stufe : 'amateur', nr = TAKT_STUFEN.findIndex((x) => x[0] === st), weit = [.22, .19, .165, .145, .125][nr], genau = [.1, .085, .072, .06, .05][nr], minus = [.012, .018, .024, .029, .034][nr];
+  const w = { stufe: st, punkte: 0, kugel: 1, von: 1, welle: 0, zeit: -2, aus: false, ev: [], noten: [], schlaege: [], haupt: [], bahnen: nr ? 4 : 3, dauer: 0, spielt: false, treffer: 0, perfekt: 0, weg: 0, beste: 0, abw: [], haelt: [], kraft: 0, brennt: false, publikum: .55, verloren: {}, liegt: {}, durch: false, wackel: 0 };
   let schlag = 0, achtel = -5;
-  w.mal = () => Math.min(4, 1 + Math.floor(w.welle / 10));
-  w.setzen = (s) => { w.stueck = s; w.noten = s.noten.map((n) => ({ ...n })); w.schlaege = s.schlaege; w.dauer = s.dauer; w.bahnen = s.bahnen; w.zeit = -2.2; w.spielt = true; w.haelt = []; schlag = 0; achtel = -5; };
+  w.mal = () => Math.min(4, 1 + Math.floor(w.welle / 10)) * (w.brennt ? 2 : 1);
+  const haupt = (s) => s.schlaege.filter((t, i) => i % 4 === (s.eins || 0));
+  w.setzen = (s) => { w.stueck = s; w.noten = s.noten.map((n) => ({ ...n })); taktSterne(w.noten, -9); w.schlaege = s.schlaege; w.haupt = haupt(s); w.dauer = s.dauer; w.bahnen = s.bahnen; w.zeit = -2.2; w.spielt = true; w.haelt = []; schlag = 0; achtel = -5; };
   // Das ganze Lied ist jetzt gelesen: ab der Stelle g gelten die neuen Steine
-  w.nachlegen = (s, g) => { w.noten = w.noten.filter((n) => n.t < g).concat(s.noten.filter((n) => n.t >= g).map((n) => ({ ...n }))); w.schlaege = w.schlaege.filter((t) => t < g).concat(s.schlaege.filter((t) => t >= g)); w.dauer = s.dauer; };
+  w.nachlegen = (s, g) => { w.noten = w.noten.filter((n) => n.t < g).concat(s.noten.filter((n) => n.t >= g).map((n) => ({ ...n }))); taktSterne(w.noten, w.zeit + 1); w.schlaege = w.schlaege.filter((t) => t < g).concat(s.schlaege.filter((t) => t >= g)); w.haupt = w.haupt.filter((t) => t < g).concat(haupt(s).filter((t) => t >= g)); w.dauer = s.dauer; };
+  const stimmung = (x) => { w.publikum = Math.max(0, Math.min(1, w.publikum + x)); };
+  // Ist die Sternreihe zu Ende und kein Stein daneben, gibt es Sternenkraft
+  const reihe = (n) => { if (!n.stern || w.verloren[n.stern]) return; if (n.fertig < 0) { w.verloren[n.stern] = 1; return; } if (w.noten.some((q) => q.stern === n.stern && !q.fertig)) return; w.verloren[n.stern] = 2; const vor = w.kraft; w.kraft = Math.min(1, w.kraft + .25); w.ev.push({ art: 'sternreihe', bahn: n.bahn, bereit: vor < .5 && w.kraft >= .5 && !w.brennt }); };
+  const treffer = (n, d, finger) => {
+    const gut = Math.abs(d) < genau; n.fertig = gut ? 2 : 1; w.treffer++; w.welle++; w.beste = Math.max(w.beste, w.welle); if (gut) w.perfekt++; stimmung((gut ? .014 : .009) * (w.brennt ? 2 : 1));
+    const p = (gut ? 20 : 10) * w.mal(); w.punkte += p; if (n.lang) { n.bis = n.t; w.haelt.push(n); n.finger = finger; } w.ev.push({ art: 'treffer', bahn: n.bahn, gut, d, n: p, hz: n.hz, stern: n.stern && w.verloren[n.stern] !== 1, mal: w.welle % 10 === 0 && w.welle <= 30 ? w.mal() : 0, serie: w.welle === 50 || w.welle % 100 === 0 ? w.welle : 0 }); reihe(n);
+  };
+  const such = (b, f, t, hop) => { let n = null; for (const q of w.noten) { if (q.t > t + f) break; if (!q.fertig && q.bahn === b && t - q.t < f && (!hop || q.hop) && (!n || Math.abs(q.t - t) < Math.abs(n.t - t))) n = q; } return n; };
   // rand: wie weit links (-1) oder rechts (1) in der Bahn getippt wurde. Knapp daneben zählt für die Nachbarbahn
   w.tipp = (bahn, rand, spaet) => {
-    if (!w.spielt || w.aus) return; const t = w.zeit + (spaet || 0), such = (b, f) => w.noten.filter((q) => !q.fertig && q.bahn === b && Math.abs(q.t - t) < f).sort((p, q) => Math.abs(p.t - t) - Math.abs(q.t - t))[0];
-    let n = such(bahn, weit); if (!n && Math.abs(rand || 0) > .45) n = such(bahn + Math.sign(rand), weit * .75);
-    if (!n) { w.ev.push({ art: 'leer', bahn }); return; }
-    const d = t - n.t, gut = Math.abs(d) < genau; w.abw.push(d); n.fertig = gut ? 2 : 1; w.treffer++; w.welle++; w.beste = Math.max(w.beste, w.welle); if (gut) w.perfekt++;
-    const p = (gut ? 20 : 10) * w.mal(); w.punkte += p; if (n.lang) { n.bis = n.t; w.haelt.push(n); n.finger = bahn; } w.ev.push({ art: 'treffer', bahn: n.bahn, gut, n: p, hz: n.hz, mal: w.welle % 10 === 0 && w.welle <= 30 ? w.mal() : 0 });
+    if (!w.spielt || w.aus) return; const t = w.zeit + (spaet || 0); let n = such(bahn, weit, t); if (!n && Math.abs(rand || 0) > .45) n = such(bahn + Math.sign(rand), weit * .75, t);
+    if (!n) { if (st === 'hero') { w.welle = 0; stimmung(-.012); } w.ev.push({ art: 'leer', bahn }); return; }
+    w.abw.push(t - n.t); treffer(n, t - n.t, bahn);
   };
+  // Mit dem Finger in die Bahn gerutscht: gilt nur für leuchtende Steine und kostet nie etwas
+  w.wisch = (bahn, spaet) => { if (!w.spielt || w.aus) return false; const n = such(bahn, weit, w.zeit + (spaet || 0), true); if (!n) return false; if (n.t > w.zeit + genau) return false; treffer(n, 0, bahn); return true; };
+  w.kommtLauf = (bahn) => !!such(bahn, .3, w.zeit, true);
+  w.zuenden = () => { if (w.brennt || w.kraft < .5 || !w.spielt || w.aus) return false; w.brennt = true; w.ev.push({ art: 'brennt' }); return true; };
   w.los = (bahn) => { w.haelt = w.haelt.filter((n) => n.finger !== bahn || (n.ab = w.zeit, false)); };
   w.schritt = (dt) => {
     if (w.aus || !w.spielt) return; w.zeit += dt; const t = w.zeit;
-    for (const n of w.noten) if (!n.fertig && t - n.t > weit) { n.fertig = -1; w.weg++; w.welle = 0; w.ev.push({ art: 'daneben', bahn: n.bahn }); }
-    w.haelt = w.haelt.filter((n) => { const bis = Math.min(t, n.t + n.lang); while (bis - n.bis >= .1) { n.bis += .1; w.punkte += 2 * w.mal(); } if (t >= n.t + n.lang) { n.ab = t; w.ev.push({ art: 'gehalten', bahn: n.bahn }); return false; } return true; });
+    for (const n of w.noten) { if (n.t > t) break; if (n.fertig) continue; if (n.hop && w.liegt[n.bahn] && w.welle > 0 && t - n.t < weit) { treffer(n, 0, n.bahn); continue; } if (t - n.t > weit) { n.fertig = -1; w.weg++; w.welle = 0; stimmung(-minus); w.ev.push({ art: 'daneben', bahn: n.bahn }); reihe(n); } }
+    w.haelt = w.haelt.filter((n) => { const bis = Math.min(t, n.t + n.lang); while (bis - n.bis >= .1) { n.bis += .1; w.punkte += 2 * w.mal(); } if (n.stern && w.verloren[n.stern] !== 1 && w.wackel > .2) w.kraft = Math.min(1, w.kraft + dt * .05); if (t >= n.t + n.lang) { n.ab = t; w.ev.push({ art: 'gehalten', bahn: n.bahn }); return false; } return true; });
+    if (w.brennt) { w.kraft = Math.max(0, w.kraft - dt / 18); if (!w.kraft) { w.brennt = false; w.ev.push({ art: 'erloschen' }); } }
     while (schlag < w.schlaege.length && w.schlaege[schlag] <= t) { schlag++; w.ev.push({ art: 'schlag' }); }
     if (w.stueck.S8) { const a = Math.floor(t / w.stueck.S8); if (a > achtel) { achtel = a; if (a >= -4) w.ev.push({ art: 'takt', s: a, t }); } }
-    if (t > w.dauer + .3) { w.spielt = false; w.ev.push({ art: 'liedaus' }); }
+    // Nur auf „Hero“ pfeift das Publikum einen von der Bühne
+    if (st === 'hero' && !w.publikum && t > 15) { w.durch = true; w.spielt = false; w.ev.push({ art: 'liedaus' }); return; }
+    const letzte = w.noten.length ? w.noten[w.noten.length - 1] : null; if (t > w.dauer + .3 || (letzte && t > letzte.t + letzte.lang + 7)) { w.spielt = false; w.ev.push({ art: 'liedaus' }); }
   };
   if (zufall !== undefined) w.setzen(taktStueck(st, zufall));
   return w;
