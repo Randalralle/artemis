@@ -4,6 +4,7 @@ import { merge, normalize } from "../js/data.js";
 import { add, buy, edit, key, settings, store, today } from "../js/areas.js";
 import { amount, answer, book, compare, costs, due, early, empty, fill, finish, fits, habits, learned, note, offers, others, plan, reopen, shop, sorted, unsorted } from "../js/einkauf.js";
 import { cooked, decide, place, planned, takes, undo } from "../js/kochen.js";
+import { forecast, still, stock } from "../js/haushalt.js";
 const leer = () => normalize(null), P = (n, preis = 1, menge = "", more = {}) => ({ n, preis, menge, ...more }), bon = (d, tag, posten, text = "Rewe") => add(d, "belege", { text, am: today(tag), summe: posten.reduce((s, p) => s + p.preis, 0), posten });
 const one = (d, n) => habits(d).find((h) => key(h.n) === key(n)), auf = (d) => d.einkauf.map((e) => e.text);
 test("Mengen werden vergleichbar", () => {
@@ -83,4 +84,13 @@ test("Kochen: Zutaten gehen vom Vorrat ab und kommen auf Wunsch zurück", () => 
     undo(d, m.id); assert.deepEqual(d.vorrat.map((v) => [v.text, v.menge]).filter((v) => v[0] !== "Paprika").sort(), vor); assert.equal(d.menues.length, 0); assert.equal(merge(normalize(d), e).menues.length, 0);
     const f = leer(); decide(f, g, takes(f, g.zutaten), false); assert.deepEqual([f.vorrat.length, f.einkauf.length, f.menues.length], [0, 0, 1]);
     const z = leer(); store(z, [{ text: "Reis", menge: "1 kg" }]); assert.equal(takes(z, [{ n: "Reis", menge: "300 g" }, { n: "Reis", menge: "200 g" }])[0].rest, "500 g");
+});
+test("Überblick: was da ist, was zu Ende geht und wann eingekauft werden muss", () => {
+    const d = leer(); for (const t of [-21, -14, -7]) bon(d, t, [P("Milch")]); for (const t of [-22, -12, -2]) bon(d, t, [P("Honig")]); for (const t of [-13, -8, -3]) bon(d, t, [P("Brot")]); store(d, [{ text: "Reis", menge: "1 kg", am: today() }, { text: "Salat", am: today(-20) }]);
+    const s = Object.fromEntries(stock(d).map((x) => [x.n, x])); assert.ok(["frage", "leer"].includes(s.Milch.art)); assert.equal(s.Honig.art, "da"); assert.equal(s.Brot.art, "bald"); assert.equal(s.Reis.art, "da"); assert.equal(s.Reis.sicher, false); assert.equal(s.Salat.art, "frage");
+    const f = forecast(d); assert.deepEqual(f.tage.map(([t, l]) => [t, l.map((x) => x.n)]), [[today(), ["Milch"]], [today(2), ["Brot"]], [today(8), ["Honig"]]]); assert.deepEqual(f.woche.l.map((x) => x.text ?? x.n).length, 2);
+    // Geschätztes steht nie in der Prognose, „nicht vorschlagen“ auch nicht
+    note(d, "Honig", { takt: -1 }); assert.equal(forecast(d).tage.length, 2);
+    still(d, s.Salat.id); assert.notEqual(stock(d).find((x) => x.n === "Salat").art, "frage"); const m = stock(d).find((x) => x.n === "Milch"); if (m.id) { still(d, m.id); assert.notEqual(stock(d).find((x) => x.n === "Milch").art, "frage"); assert.equal(d.bedarf.find((x) => x.text === "Milch").frueh, 1); }
+    assert.deepEqual([stock(leer()).length, forecast(leer()).tage.length], [0, 0]); assert.deepEqual(normalize(structuredClone(d)), d);
 });

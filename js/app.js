@@ -19,6 +19,7 @@ import { Helpers } from "./helpers.js";
 import { Agents, SHOPS } from "./agenten.js";
 import { Shopping } from "./einkaufen.js";
 import { Kitchen } from "./kochen.js";
+import { Household } from "./haushalt.js";
 import { Recalls } from "./rueckruf.js";
 import { result } from "./github.js";
 import { MONTH, asText, counted, ready as netReady, tavily, used, validTavily } from "./tavily.js";
@@ -45,7 +46,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.41.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.42.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -231,7 +232,7 @@ helpers.recalls = new Recalls(helpers, {
     get: () => result(helpers.agents.repo, "rueckrufe.json"), load: loadRecalls, keep: saveRecalls, ago: (t) => ago(t),
     cfg: () => ({ land: "", weg: [], gesagt: [], ...local.rueckruf }), set: (x) => setLocal({ rueckruf: { ...local.rueckruf, ...x } })
 });
-helpers.kitchen = new Kitchen(helpers);
+helpers.kitchen = new Kitchen(helpers); helpers.house = new Household(helpers);
 helpers.shop = new Shopping(helpers, {
     // Google bekommt alle Artikel in einer Frage, Tavily je Artikel eine kurze
     offers: async (items, wo, laeden) => {

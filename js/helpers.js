@@ -9,7 +9,9 @@ const address = (x) => /^[\w.+-]+@[\w-]+(\.[\w-]+)*\.[a-z]{2,}$/i.test(x);
 // In der E-Mail beginnt das Anschreiben bei der Anrede, der Absender steht darunter
 export const inMail = (brief, contact = "") => { const l = brief.split("\n"), i = l.findIndex((x) => /^\s*(?:sehr geehrte|guten tag|hallo|liebe|dear|hello|moin)/i.test(x)), t = (i < 0 ? brief : l.slice(i).join("\n")).trim(); return contact && i > 0 ? `${t}\n\n${contact.trim()}` : t; };
 export const mailLink = (to, subject, text) => `mailto:${encodeURIComponent(to).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\r?\n/g, "\r\n"))}`;
-const TABS = { alltag: ["Aufgaben", "Einkauf", "Kochen", "Bons", "Rückrufe"], freizeit: ["Was ist los", "Gemerkt"], job: ["Suchen", "Bewerbungen", "Lebenslauf"], gesund: ["Werte", "Training", "Essen"], seele: ["Tagebuch", "Reden", "Übungen"] };
+const TABS = { alltag: ["Überblick", "Einkauf", "Kochen", "Bons", "Aufgaben", "Rückrufe"], freizeit: ["Was ist los", "Gemerkt"], job: ["Suchen", "Bewerbungen", "Lebenslauf"], gesund: ["Werte", "Training", "Essen"], seele: ["Tagebuch", "Reden", "Übungen"] };
+// Die vier wichtigsten Seiten im Alltag haben ein Bild
+const SIGNS = { "Überblick": "M4 11l8-7 8 7v9H4zM10 20v-6h4v6", Einkauf: "M3 4h2.500l2 11h10l2-8H6.500M9 20.500a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM16 20.500a1 1 0 1 0 0-2 1 1 0 0 0 0 2z", Kochen: "M5 10h14v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM2.500 12H5M19 12h2.500M9 7c0-1.500 1.500-1.500 1.500-3M13.500 7c0-1.500 1.500-1.500 1.500-3", Bons: "M6 3h12v18l-2-1.500-2 1.500-2-1.500-2 1.500-2-1.500L6 21zM9 8h6M9 12h6M9 16h3" };
 const ICONS = { alltag: "M5 5h14v15H5zM9 3h6v4H9zM8.5 13l2.5 2.5 4.5-5", freizeit: "M12 21s7-6.2 7-11.500A7 7 0 0 0 5 9.500C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", job: "M4 8h16v11H4zM9 8V5h6v3M4 13h16", gesund: "M12 20s-8-4.8-8-10.500A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.500C20 15.2 12 20 12 20zM7 12h3l1.5-3 2 5 1.5-2h2", agenten: "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21M8 10.500l2 2 3.500-4", seele: "M12 20c-5 0-8-3-8-6 3 0 5 1 8 6 3-5 5-6 8-6 0 3-3 6-8 6zM12 18c-3-4-3-9 0-13 3 4 3 9 0 13z" };
 const MOODS = ["", "schwer", "bedrückt", "geht so", "gut", "richtig gut"], LABEL = { gemerkt: "Gemerkt", beworben: "Beworben", "gespräch": "Gespräch", zusage: "Zusage", absage: "Absage" };
 const CALMING = [["Setz dich bequem hin und lass die Schultern sinken. Atme einmal tief ein und langsam wieder aus.", 6], ["Such dir mit den Augen fünf Dinge in deiner Nähe. Schau jedes in Ruhe an.", 20], ["Spür jetzt vier Dinge, die deinen Körper berühren. Den Boden, den Stuhl, den Stoff auf der Haut.", 18], ["Hör auf drei Geräusche. Vielleicht eins von draußen, eins aus dem Raum und deinen Atem.", 16], ["Achte auf zwei Dinge, die du riechen kannst. Oder denk an einen Duft, den du magst.", 12], ["Nimm eine Sache wahr, die du schmeckst.", 8], ["Atme noch einmal tief ein und langsam aus. Du bist hier, in diesem Moment.", 5]];
@@ -20,7 +22,7 @@ export class Helpers {
     // tools: { state, box, el, run, toast, save, brains, search, cfg(), keep(bereich, teil), name(), photo, camera, place(), events(), weather(), speak, hush, way(ziel), share, names, wake }
     constructor(tools) { Object.assign(this, tools, { area: "", tab: {}, work: {}, busy: {}, drafts: {}, detail: "", play: null }); }
     get d() { return this.state.data; }
-    go(area = "", tab) { this.halt(); this.area = AREAS.includes(area) || area === "agenten" ? area : ""; if (tab !== undefined && this.area) this.tab[this.area] = tab; this.detail = ""; this.draw(true); this.box.scrollTop = 0; }
+    go(area = "", tab) { this.halt(); this.area = AREAS.includes(area) || area === "agenten" ? area : ""; if (tab !== undefined && this.area) this.tab[this.area] = typeof tab === "string" ? Math.max(0, TABS[this.area].indexOf(tab)) : tab; this.work.laden = false; this.detail = ""; this.draw(true); this.box.scrollTop = 0; }
 
     // ---- Kleinteile
     btn(text, job, cls = "") { const b = this.el("button", cls, text); b.type = "button"; b.onclick = () => this.run(b, () => job(b)); return b; }
@@ -70,6 +72,8 @@ export class Helpers {
     // Zwei Knöpfe, ein Auftrag. Während der Auswahl bleibt alles bedienbar.
     look(name, texts, words, work, edge) { return ["", "live"].map((live, i) => { if (this.busy[name]) return i ? null : this.ask("", name, words, () => {}); return this.btn(texts[i], async () => { const p = await this.pics(live, edge); if (p.length) await this.job(name, words, () => work(p)); }, i ? "" : "main"); }); }
 
+    sign(d) { const i = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(i.namespaceURI, "path"); i.setAttribute("viewBox", "0 0 24 24"); i.setAttribute("aria-hidden", "true"); p.setAttribute("d", d); i.append(p); return i; }
+
     // ---- Zeichnen
     draw(force) {
         const on = document.activeElement; if (this.box.hidden || (!force && on && this.box.contains(on) && /^(INPUT|TEXTAREA|SELECT)$/.test(on.tagName))) return;
@@ -81,14 +85,14 @@ export class Helpers {
         return { alltag: () => [this.recalls.hits.length ? n(this.recalls.hits.length, "Rückruf", "Rückrufe") + " prüfen" : "", n(open(d).length, "Aufgabe", "Aufgaben") + (late ? `, ${late} fällig` : ""), `${d.einkauf.filter((x) => !x.ab).length} auf dem Einkaufszettel`].filter(Boolean).join(" · "), freizeit: () => (d.ausfluege.length ? n(d.ausfluege.length, "Ausflug", "Ausflüge") + " gemerkt" : "Was in deiner Nähe los ist"), job: () => (d.stellen.length ? `${n(d.stellen.length, "Stelle", "Stellen")}, ${d.stellen.filter((s) => s.stand === "beworben").length} beworben` : "Stellen finden und bewerben"), gesund: () => (w ? `${w.text}: ${valueText(w)}, ${niceDay(w.am)}` : "Werte, Training, Essen"), seele: () => (d.tagebuch.length ? `Zuletzt: ${MOODS[d.tagebuch.at(-1).wert]}` : "Tagebuch, Reden, Atmen, Meditation") }[k]();
     }
     start() {
-        const box = this.el("div", "helfer"); for (const k of [...AREAS, "agenten"]) { const b = this.btn("", () => this.go(k)), i = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS(i.namespaceURI, "path"), s = this.el("span"); i.setAttribute("viewBox", "0 0 24 24"); i.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[k]); i.append(p); s.append(this.el("b", "", NAMES[k] || "Agenten"), this.el("small", "", k === "agenten" ? this.agents.brief() : this.brief(k))); b.append(i, s); b.dataset.area = k; box.append(b); }
+        const box = this.el("div", "helfer"); for (const k of [...AREAS, "agenten"]) { const b = this.btn("", () => this.go(k)), i = this.sign(ICONS[k]), s = this.el("span"); s.append(this.el("b", "", NAMES[k] || "Agenten"), this.el("small", "", k === "agenten" ? this.agents.brief() : this.brief(k))); b.append(i, s); b.dataset.area = k; box.append(b); }
         return [this.el("h2", "", "Helfer"), this.hint(`Du kannst mir das meiste auch einfach sagen, zum Beispiel „Setz Milch auf den Einkaufszettel“.`), box];
     }
     page() {
         if (this.area === "agenten") { const head = this.el("div", "kopf"), back = this.btn("‹", () => { if (this.work.agEdit) this.work.agEdit = ""; else if (this.detail) this.detail = ""; else return this.go(); this.draw(true); }, "still"); back.setAttribute("aria-label", "Zurück"); head.append(back, this.el("h2", "", "Agenten")); return [head, ...this.agents.page()]; }
         const k = this.area, names = [...TABS[k], "Profil"], tab = Math.min(this.tab[k] || 0, names.length - 1), head = this.el("div", "kopf"), back = this.btn("‹", () => (this.detail ? ((this.detail = ""), this.draw(true)) : this.go()), "still"), tabs = this.el("div", "tabs"); back.setAttribute("aria-label", "Zurück"); head.append(back, this.el("h2", "", NAMES[k]));
-        names.forEach((n, i) => { const b = this.btn(n, () => { this.halt(); this.tab[k] = i; this.detail = ""; this.draw(true); }); b.setAttribute("aria-pressed", i === tab); tabs.append(b); });
-        return [head, tabs, ...(tab === names.length - 1 ? this.profil(k) : this[k === "job" ? "bewerben" : k](tab)), k === "seele" ? this.help() : null];
+        if (k === "alltag") tabs.classList.add("bilder"); names.forEach((n, i) => { const b = this.btn(n, () => { this.halt(); this.work.laden = false; this.tab[k] = i; this.detail = ""; this.draw(true); }); b.setAttribute("aria-pressed", i === tab); if (k === "alltag" && SIGNS[n]) { b.className = "bild"; b.prepend(this.sign(SIGNS[n])); } tabs.append(b); });
+        return [head, k === "alltag" && this.work.laden && tab === 1 ? null : tabs, ...(tab === names.length - 1 ? this.profil(k) : this[k === "job" ? "bewerben" : k](tab)), k === "seele" ? this.help() : null];
     }
     profil(k) {
         const p = profile(this.d, k), f = this.el("form", "felder"), c = this.cfg()[k], have = this.brains.have, save = this.el("button", "main", "Profil speichern"); save.type = "submit";
@@ -103,7 +107,7 @@ export class Helpers {
     plan(art, ...more) { return this.d.plaene.filter((p) => p.art === art).toReversed().map((p) => this.fold(`${p.titel}, ${niceDay(p.at.slice(0, 10))}`, false, this.el("p", "pre", p.text), this.row(...more.map((m) => m(p)), this.btn("Kopieren", () => this.copy(p.text)), this.btn("Löschen", () => this.put(() => drop(this.d, "plaene", p.id)))))); }
 
     // ---- Alltag
-    alltag(tab) { return [tab < 4 ? this.recalls.alert(() => { this.tab.alltag = 4; this.draw(true); this.box.scrollTop = 0; }) : null, ...[this.todos, () => this.shop.list(), () => this.kitchen.page(), () => this.shop.bills(), () => this.recalls.page(niceDay, (id) => drop(this.d, "vorrat", id))][tab].call(this)]; }
+    alltag(tab) { return [tab < 5 && !this.work.laden ? this.recalls.alert(() => { this.tab.alltag = 5; this.draw(true); this.box.scrollTop = 0; }) : null, ...[() => this.house.page(), () => this.shop.list(), () => this.kitchen.page(), () => this.shop.bills(), this.todos, () => this.recalls.page(niceDay, (id) => drop(this.d, "vorrat", id))][tab].call(this)]; }
     todos() {
         const l = open(this.d), done = this.d.todos.filter((t) => t.fertig).toReversed(), one = (t) => { const c = this.check(t.text, t.fertig, () => this.put(() => edit(this.d, "todos", t.id, { fertig: !t.fertig })), t.am ? `${!t.fertig && t.am < today() ? "Überfällig, " : ""}${niceDay(t.am)}` : ""); if (!t.fertig && t.am && t.am < today()) c.classList.add("spaet"); c.append(this.x(`${t.text} löschen`, () => this.put(() => drop(this.d, "todos", t.id)))); return c; };
         return [this.line([this.field("todo", { label: "Aufgabe", place: "Was steht an?", max: 200 }), this.field("todoAm", { label: "Bis wann (freiwillig)", type: "date" })], "Dazu", () => { const text = this.val("todo"); if (!text) throw fail("Schreib erst, was ansteht."); return this.put(() => { add(this.d, "todos", { text: clean(text, 200), am: this.val("todoAm"), fertig: false }); this.clear("todo", "todoAm"); }); }),
@@ -128,7 +132,14 @@ export class Helpers {
     // ---- Job
     where(s) { return [s.firma, s.ort].filter(Boolean).join(", "); }
     keepJob(e) { const old = this.d.stellen.find((x) => x.text === e.text && x.firma === e.firma); return old || add(this.d, "stellen", { stand: "gemerkt", ...e }); }
-    bewerben(tab) { return [this.jobs, this.applications, this.cv][tab].call(this); }
+    // Sagt beim Bewerben, was als Nächstes dran ist
+    jobStep() {
+        const p = profile(this.d, "job"), l = this.d.stellen, card = (title, text, b, job) => { const c = this.el("div", "jetzt"); c.append(this.el("small", "", "Als Nächstes"), this.el("h3", "", title), this.el("p", "", text), this.row(this.btn(b, job, "main"))); return c; }, show = (s) => () => { this.tab.job = 1; this.detail = s.id; this.draw(true); this.box.scrollTop = 0; };
+        if (!p.erfahrung && !p.koennen && !p.ausbildung) return card("Schritt 1: Lebenslauf einlesen", "Ein Foto oder PDF genügt. Daraus fülle ich dein Profil aus.", "Zum Profil", () => { this.tab.job = 3; this.draw(true); this.box.scrollTop = 0; });
+        const open = l.filter((s) => s.stand === "gemerkt"), a = open.find((s) => !s.brief), b = open.find((s) => s.brief); if (b) return card("Schritt 4: Bewerbung abschicken", `Das Anschreiben für „${b.text}“ ist fertig.`, "Ansehen und abschicken", show(b)); if (a) return card("Schritt 3: Anschreiben", `Für „${a.text}“${a.firma ? ` bei ${a.firma}` : ""} schreibe ich dir einen Entwurf.`, "Zur Stelle", show(a));
+        return l.length ? null : card("Schritt 2: Stelle finden", "Such unten nach Stellen oder füg eine Anzeige ein. Tippe bei einer guten auf „Merken“.", "Suchen", () => { const f = this.box.querySelector("[data-key=jWas]"); if (f) { f.scrollIntoView({ block: "center" }); f.focus(); } });
+    }
+    bewerben(tab) { return [tab === 0 ? this.jobStep() : null, ...[this.jobs, this.applications, this.cv][tab].call(this)]; }
     jobs() {
         const p = profile(this.d, "job"), r = this.work.jobs, was = this.val("jWas", p.ziel), wo = this.val("jWo", p.ort || this.place()), km = parseInt(p.umkreis, 10) || 30, f = this.el("div", "felder"); f.append(this.field("jWas", { label: "Was", value: p.ziel || "", place: "Beruf oder Tätigkeit", max: 200 }), this.field("jWo", { label: "Wo", value: p.ort || this.place() || "", max: 100 }));
         return [...this.agents.card(), this.el("h3", "", "Einmal suchen"), p.erfahrung || p.koennen ? null : this.hint("Füll zuerst dein Profil aus, dann kann ich beurteilen, was passt, und gute Anschreiben entwerfen."), f, this.row(this.ask("Stellen suchen", "jobs", "sucht Stellen …", async () => {
@@ -273,5 +284,5 @@ export class Helpers {
         const p = this.begin(); p.word = title; this.draw(true); try { for (const [t, s] of parts) { if (!p.on) return; p.text = t; this.draw(true); await this.say(t, "seele"); if (!p.on) return; await this.wait(p, s); } } catch (e) { if (!e.friendly) console.error(e); this.toast("Die Stimme ging gerade nicht."); } this.finish(p);
     }
     finish(p) { if (this.play !== p) return; this.halt(); this.toast("Schön, dass du dir die Zeit genommen hast."); this.draw(true); }
-    halt() { const p = this.play; if (!p) return; p.on = false; this.play = null; clearTimeout(p.timer); if (p.skip) p.skip(); this.hush(); this.wake(false); }
+    halt() { const p = this.play; if (!p) { if (this.lock) this.wake(false); return; } p.on = false; this.play = null; clearTimeout(p.timer); if (p.skip) p.skip(); this.hush(); this.wake(false); }
 }

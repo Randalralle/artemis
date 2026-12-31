@@ -1,9 +1,9 @@
 // Der Einkaufskreis: Kassenzettel → Rhythmus → Zettel → Einkauf → Vergleich → besserer Zettel. Alles hier rechnet das Gerät selbst, ohne KI.
 import { clean } from "./data.js";
-import { add, buy, drop, edit, group, key, store, today } from "./areas.js";
+import { add, buy, drop, edit, key, store, today } from "./areas.js";
 const arr = (x) => (Array.isArray(x) ? x.filter(Boolean) : []), cent = (n) => Math.round(n * 100) / 100;
 const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000), median = (l) => { const s = l.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const plus = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+export const plus = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
 export const extra = (n) => /pfand|leergut|tüte|tasche|rabatt|gutschein|coupon/i.test(n);
 export const nameOf = (p) => p.art || p.n;
 
@@ -29,8 +29,8 @@ export function habits(d, now = today()) {
     for (const b of purchases(d)) for (const p of b.posten) { const k = key(p.n); if (!k) continue; const e = m.get(k) || { n: p.n, zuletzt: "", tage: new Map(), preise: [], mengen: [] }, q = amount(p.menge), t = e.tage.get(b.am); if (b.am >= e.zuletzt) { e.n = p.n; e.zuletzt = b.am; } if (!t) e.tage.set(b.am, q); else if (t.u === q.u) t.n += q.n; if (p.menge) e.mengen.push([b.am, p.menge]); if (p.preis > 0) e.preise.push([b.am, p.preis, q.n, q.u]); m.set(k, e); }
     return [...m].filter(([, e]) => e.tage.size > 1).map(([k, e]) => {
         const t = [...e.tage].sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-9), gaps = t.slice(1).map((x, i) => Math.max(1, days(t[i][0], x[0]))), alle = Math.max(1, Math.round(median(gaps))), last = t.at(-1)[1], eq = t.every((x) => x[1].u === last.u), typical = eq ? median(t.map((x) => x[1].n)) : 1;
-        const w = known(d, e.n) || { frueh: 0, spaet: 0, takt: 0, ruhe: "" }, takt = w.takt > 0 ? w.takt : median(gaps.map((g, i) => (eq ? g / Math.max(0.5, Math.min(3, t[i][1].n / typical)) : g))) * Math.max(0.5, Math.min(2.5, 1.15 ** (w.frueh - w.spaet)));
-        const reicht = Math.max(1, takt * (eq && !(w.takt > 0) ? Math.max(0.5, Math.min(3, last.n / typical)) : 1)), seit = Math.max(0, days(e.zuletzt, now)), v = vorrat.get(k), her = v && v.am ? Math.min(seit, Math.max(0, days(v.am, now))) : seit, rest = Math.round(reicht - her), p = e.preise.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+        const w = known(d, e.n) || { frueh: 0, spaet: 0, takt: 0, ruhe: "", leer: "" }, takt = w.takt > 0 ? w.takt : median(gaps.map((g, i) => (eq ? g / Math.max(0.5, Math.min(3, t[i][1].n / typical)) : g))) * Math.max(0.5, Math.min(2.5, 1.15 ** (w.frueh - w.spaet)));
+        const reicht = Math.max(1, takt * (eq && !(w.takt > 0) ? Math.max(0.5, Math.min(3, last.n / typical)) : 1)), seit = Math.max(0, days(e.zuletzt, now)), v = vorrat.get(k), since = v && v.am ? Math.min(seit, Math.max(0, days(v.am, now))) : seit, q = v && /\d/.test(v.menge) && eq ? amount(v.menge) : null, open = q && q.u === last.u && q.n < last.n ? reicht * (1 - q.n / last.n) : 0, her = !v && w.leer && w.leer >= e.zuletzt ? reicht : Math.max(since, open), rest = Math.round(reicht - her), p = e.preise.sort((a, b) => (a[0] < b[0] ? -1 : 1));
         const l = e.mengen.sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 5).map((x) => x[1]), menge = l.slice().sort((a, b) => l.filter((x) => x === b).length - l.filter((x) => x === a).length)[0] || "";
         return { n: e.n, mal: e.tage.size, alle: w.takt > 0 ? w.takt : alle, seit, rest, reicht: Math.round(reicht), faellig: her >= reicht * 0.8, ruht: seit > Math.max(60, reicht * 4), nie: w.takt < 0, takt: w.takt, pause: w.ruhe > now, gelernt: w.frueh - w.spaet, menge: /^1(\s*(x|st|stk|stück)\.?)?$/i.test(menge) ? "" : menge, preis: p.length ? p.at(-1)[1] : 0, vorher: p.length > 1 && p.at(-1)[3] === p.at(-2)[3] ? cent(p.at(-2)[1] / p.at(-2)[2] * p.at(-1)[2]) : 0 };
     }).sort((a, b) => b.mal - a.mal || a.alle - b.alle);
@@ -53,8 +53,10 @@ export function fill(d, now = today()) {
 }
 // Ein Vorschlag war zu früh: erst einmal Ruhe geben und künftig später fragen
 export function early(d, i, now = today()) { const e = d.einkauf.find((x) => x.id === i); if (!e) return; if (e.von) { const h = habits(d, now).find((x) => key(x.n) === key(e.text)), w = known(d, e.text); note(d, e.text, { frueh: Math.min(6, ((w && w.frueh) || 0) + 1), ruhe: plus(now, Math.max(2, Math.round((h ? h.reicht : 7) * 0.3))) }); } drop(d, "einkauf", i); }
+// Noch da, obwohl es leer sein müsste: künftig später
+export function late(d, n) { const w = known(d, n); note(d, n, { frueh: Math.min(6, ((w && w.frueh) || 0) + 1) }); }
 // Etwas ist leer, bevor es dran war: künftig früher vorschlagen
-export function empty(d, i) { const v = d.vorrat.find((x) => x.id === i); if (!v) return; const h = habits(d).find((x) => key(x.n) === key(v.text)), w = known(d, v.text); if (h && h.rest > h.reicht * 0.25) note(d, v.text, { spaet: Math.min(6, ((w && w.spaet) || 0) + 1), ruhe: "" }); drop(d, "vorrat", i); buy(d, [{ text: v.text, menge: h ? h.menge : "" }]); }
+export function empty(d, i) { const v = d.vorrat.find((x) => x.id === i); if (!v) return; const h = habits(d).find((x) => key(x.n) === key(v.text)), w = known(d, v.text); note(d, v.text, { leer: today(), ruhe: "", ...(h && h.rest > h.reicht * 0.25 ? { spaet: Math.min(6, ((w && w.spaet) || 0) + 1) } : {}) }); drop(d, "vorrat", i); buy(d, [{ text: v.text, menge: h ? h.menge : "" }]); }
 
 // ---- Einkaufen und vergleichen
 const FILL = /^(?:\d.*|bio|ca|kg|g|ml|cl|l|stück|stk|st|x|packung|pack|fett|frisch\w*|die|der|das)$/i, words = (t) => clean(t, 80).toLowerCase().split(/[^a-zäöüß0-9,.%]+/).filter((w) => w && !FILL.test(w)).map(key).filter(Boolean);
@@ -64,14 +66,14 @@ const snap = (l) => l.map((e) => ({ n: e.text, menge: e.menge, ab: e.ab, von: e.
 // „Eingekauft“ ohne Kassenzettel: der Zettel wird gespeichert, Abgehaktes kommt in den Vorrat, Offenes bleibt stehen
 export function finish(d, am = today(), laden = "") {
     if (!d.einkauf.some((e) => e.ab)) return null; const t = add(d, "einkaeufe", { text: laden || "Einkauf", am, posten: snap(d.einkauf).map((x) => (d.vorrat.some((v) => key(v.text) === key(x.n)) ? { ...x, hatte: true } : x)), bons: [] });
-    store(d, d.einkauf.filter((e) => e.ab && group(e.text) !== "Haushalt und Drogerie").map((e) => ({ ...e, am }))); for (const e of d.einkauf.slice()) if (e.ab) { settle(d, e.text); drop(d, "einkauf", e.id); } return t;
+    store(d, d.einkauf.filter((e) => e.ab).map((e) => ({ ...e, am }))); for (const e of d.einkauf.slice()) if (e.ab) { settle(d, e.text); drop(d, "einkauf", e.id); } return t;
 }
 // „Eingekauft“ war zu früh getippt: Abgehaktes steht wieder im Wagen, frisch in den Vorrat Gelegtes kommt heraus
 export function reopen(d, i) {
     const t = d.einkaeufe.find((x) => x.id === i); if (!t || t.bons.length) return; for (const x of t.posten.filter((y) => y.ab)) { buy(d, [{ text: x.n, menge: x.menge }]); const e = d.einkauf.find((y) => key(y.text) === key(x.n)); if (e) edit(d, "einkauf", e.id, { ab: true, von: x.von }); const v = !x.hatte && d.vorrat.find((y) => key(y.text) === key(x.n) && y.am === t.am); if (v) drop(d, "vorrat", v.id); } drop(d, "einkaeufe", i);
 }
 // Gekauft: Die Korrektur steckt jetzt im echten Abstand und verblasst
-const settle = (d, n) => { const w = known(d, n); if (w && (w.frueh || w.spaet || w.ruhe)) note(d, n, { frueh: Math.floor(w.frueh / 2), spaet: Math.floor(w.spaet / 2), ruhe: "" }); };
+const settle = (d, n) => { const w = known(d, n); if (w && (w.frueh || w.spaet || w.ruhe || w.leer)) note(d, n, { frueh: Math.floor(w.frueh / 2), spaet: Math.floor(w.spaet / 2), ruhe: "", leer: "" }); };
 // Der Einkauf, zu dem ein Kassenzettel gehört: höchstens drei Tage entfernt und noch ohne Zettel. Ein zweiter Laden zählt dazu, wenn dort etwas Abgehaktes auftaucht.
 const tripFor = (d, am, posten) => d.einkaeufe.slice().sort((a, b) => (a.am < b.am ? 1 : a.am > b.am ? -1 : a.at < b.at ? 1 : -1)).find((t) => Math.abs(days(t.am, am)) <= 3 && (!t.bons.length || t.posten.some((x) => x.ab && !x.bon && !x.ja && posten.some((p) => belongs(p, x.n)))));
 const belongs = (p, n) => (p.zettel ? key(p.zettel) === key(n) : fits(nameOf(p), n) || fits(p.n, n));
@@ -83,7 +85,7 @@ export function book(d, b) {
     const got = b.posten.map((p) => { const x = !extra(p.n) && (posten.find((y) => !y.bon && belongs(p, y.n)) || posten.find((y) => belongs(p, y.n))); if (x && !x.bon) x.bon = p.n; const { zettel, ...rest } = p; return x ? { ...rest, zettel: x.n } : rest; });
     const beleg = add(d, "belege", { text: b.text, am: b.am, summe: b.summe, posten: got });
     if (t) t = edit(d, "einkaeufe", t.id, { posten, bons: [...t.bons, beleg.id], text: t.bons.length || t.text !== "Einkauf" ? t.text : b.text });
-    store(d, food.filter((p) => group(nameOf(p)) !== "Haushalt und Drogerie").map((p) => ({ text: nameOf(p), menge: p.menge, am: b.am }))); for (const p of food) settle(d, nameOf(p));
+    store(d, food.map((p) => ({ text: nameOf(p), menge: p.menge, am: b.am }))); for (const p of food) settle(d, nameOf(p));
     for (const e of list) if ((direct && e.ab) || food.some((p) => belongs(p, e.text))) drop(d, "einkauf", e.id);
     return { beleg, trip: t || null };
 }
