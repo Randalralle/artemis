@@ -13,12 +13,12 @@ export function schema(text) {
 }
 const fail = (m) => Object.assign(new Error(m), { friendly: true });
 
-// app: { ask, soul, save, get() Stand auf diesem Gerät, set(stand), daten(), pictures, player, sprich(text), schweig(), musik() läuft gerade Musik, palette, augenArt, ruhig, photo, schrift }
+// app: { ask, soul, save, get() Stand auf diesem Gerät, set(stand), daten(), pictures, player, sprich(text), schweig(), musik() läuft gerade Musik, palette, malfarben, augenFarben, titel, augenArt, ruhig, photo, schrift }
 export async function starte(host, app) {
     const lib = await app.pictures.load(), merk = { ...(app.get() || {}) }, sichere = () => app.set({ ...merk });
     const kern = neuesSpiel({
         geladen: () => merk.stand, sichern: (s) => { merk.stand = s; return sichere(); }, heute: () => new Date().toLocaleDateString("sv-SE"),
-        STAGE_MOTIFS: lib.MOTIFS, stageMotif: (k) => lib.motif(k), mirrorColors: app.palette, augenArt: app.augenArt,
+        STAGE_MOTIFS: lib.MOTIFS, stageMotif: (k) => lib.motif(k), mirrorColors: app.malfarben, augenArt: app.augenArt,
         lebenListen: () => ({ eigene: app.daten().eigene, gehoert: app.daten().gehoert.map((x) => ({ t: x.text, a: x.wer, r: x.radio })) }),
         thinkScore: () => app.soul.mood().score,
         // Gibt zurück, um wie viel sich die Zufriedenheit wirklich geändert hat
@@ -43,7 +43,7 @@ export async function starte(host, app) {
     const root = host.shadowRoot || host.attachShadow({ mode: "open" }), css = document.createElement("link"); css.rel = "stylesheet"; css.href = new URL("../../spiele.css", import.meta.url).href;
     // Erst zeigen, wenn das Aussehen da ist
     await new Promise((ok, no) => { css.onload = ok; css.onerror = () => no(fail("Die Spiele konnten nicht geladen werden. Bist du online?")); root.replaceChildren(css); });
-    const ui = seite(root, kern, { palette: app.palette, art: app.augenArt(), ruhig: app.ruhig, musik: app.musik, schrift: app.schrift, photo: app.photo, merk: merk.klein || {}, merke: (t) => { merk.klein = { ...merk.klein, ...t }; sichere(); } });
+    const ui = seite(root, kern, { palette: app.palette, malfarben: app.malfarben, augenFarben: app.augenFarben, titel: app.titel, art: app.augenArt(), ruhig: app.ruhig, musik: app.musik, schrift: app.schrift, photo: app.photo, merk: merk.klein || {}, merke: (t) => { merk.klein = { ...merk.klein, ...t }; sichere(); } });
     return { kern, ui, weg() { try { kern.spielZu(); } catch (e) { console.error(e); } ui.weg(); } };
 }
 // Welches Spiel gemeint ist, wenn du es sagst

@@ -100,11 +100,13 @@ export async function probe(cfg, model, kind, signal) {
 
 // opt.einzeln: nur das gewählte Modell fragen. So verbraucht eigenes Nachdenken nicht auch noch die Reserve fürs Gespräch.
 export async function askJson(cfg, system, contents, schema, opt = {}) {
+    // Ein PDF zu lesen dauert länger als eine kurze Frage. Den Dateinamen kennt Gemini nicht als Feld.
+    const pdf = contents.some((c) => c.parts.some((p) => p.inlineData && p.inlineData.mimeType === "application/pdf")); if (pdf) contents = contents.map((c) => ({ ...c, parts: c.parts.map((p) => (p.inlineData ? { inlineData: { mimeType: p.inlineData.mimeType, data: p.inlineData.data } } : p)) }));
     const list = opt.einzeln ? mine(cfg).slice(0, 1) : mine(cfg), go = (text, extra) => chain(cfg, list, { system_instruction: { parts: [{ text }] }, contents, generationConfig: { responseMimeType: "application/json", ...extra } }, (parts) => {
         const t = words(parts);
         if (!t) return null;
         try { return JSON.parse(t); } catch (e) { throw fail("Gemini hat unvollständig geantwortet.", 1); }
-    }, wait(cfg), opt.signal, span(cfg));
+    }, pdf ? Math.max(60000, wait(cfg)) : wait(cfg), opt.signal, pdf ? 150000 : span(cfg));
     try { return await go(system, { responseSchema: schema }); }
     // Manche Vorgaben sind Gemini zu verschachtelt. Dann steht die Form im Text statt in der Vorgabe.
     catch (e) { if (e.status !== 400) throw e; return go(`${system}\n\nAntworte mit genau einem JSON-Objekt in dieser Form: ${JSON.stringify(schema)}`, {}); }

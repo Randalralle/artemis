@@ -43,12 +43,14 @@ async function call(name, url, headers, body, ms = 90000) {
     throw fail(s >= 500 ? `${name} ist gerade überlastet. Versuch es gleich noch einmal.` : `${name} hat die Anfrage abgelehnt.`, s);
 }
 
+// ---- PDFs nehmen alle drei an, jede in ihrem eigenen Format
+const isPdf = (p) => Boolean(p.inlineData && p.inlineData.mimeType === "application/pdf");
 // ---- Claude
 const CLAUDE = "https://api.anthropic.com/v1", claudeHead = (key) => ({ "x-api-key": key, "anthropic-version": "2026-10-21", "anthropic-dangerous-direct-browser-access": "true" });
 const claude = {
     async models(key) { return ((await call("Claude", CLAUDE + "/models?limit=100", claudeHead(key), null, 15000)).data || []).filter((m) => { const s = m.capabilities && m.capabilities.structured_outputs; return isModel("claude", m.id) && (!s || s.supported); }).map((m) => m.id); },
     async ask({ key, model }, system, contents, schema) {
-        const messages = contents.map((c) => ({ role: c.role === "model" ? "assistant" : "user", content: c.parts.map((p) => (p.inlineData ? { type: "image", source: { type: "base64", media_type: p.inlineData.mimeType, data: p.inlineData.data } } : { type: "text", text: p.text })) }));
+        const messages = contents.map((c) => ({ role: c.role === "model" ? "assistant" : "user", content: c.parts.map((p) => (p.inlineData ? { type: isPdf(p) ? "document" : "image", source: { type: "base64", media_type: p.inlineData.mimeType, data: p.inlineData.data } } : { type: "text", text: p.text })) }));
         const body = { model, max_tokens: 16000, system, messages, output_config: { format: { type: "json_schema", schema: toSchema(schema) } } }, head = claudeHead(key);
         if (!/haiku-4|sonnet-4-5|opus-4-[015]/.test(model)) body.output_config.effort = "low";
         // Lehnt der Sicherheitsfilter ab, versucht es Anthropic selbst mit einem anderen Modell
@@ -66,7 +68,7 @@ const GPT = "https://api.openai.com/v1", gptHead = (key) => ({ authorization: "B
 const gpt = {
     async models(key) { return ((await call("ChatGPT", GPT + "/models", gptHead(key), null, 15000)).data || []).map((m) => String(m.id)).filter((n) => /^gpt-([5-9]|\d\d)/.test(n) && !/audio|realtime|image|search|codex|tts|transcribe|instruct|chat|pro|healthcare|-\d{4}-\d\d/.test(n)).sort((a, b) => b.localeCompare(a, "en", { numeric: true })); },
     async ask({ key, model }, system, contents, schema) {
-        const input = contents.map((c) => (c.role === "model" ? { role: "assistant", content: c.parts.map((p) => p.text).join("\n\n") } : { role: "user", content: c.parts.map((p) => (p.inlineData ? { type: "input_image", detail: "auto", image_url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } : { type: "input_text", text: p.text })) }));
+        const input = contents.map((c) => (c.role === "model" ? { role: "assistant", content: c.parts.map((p) => p.text).join("\n\n") } : { role: "user", content: c.parts.map((p) => (isPdf(p) ? { type: "input_file", filename: p.inlineData.name || "Dokument.pdf", file_data: `data:application/pdf;base64,${p.inlineData.data}` } : p.inlineData ? { type: "input_image", detail: "auto", image_url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } : { type: "input_text", text: p.text })) }));
         // store: false, damit OpenAI das Gespräch nicht zum späteren Abruf ablegt
         const r = await call("ChatGPT", GPT + "/responses", gptHead(key), { model, instructions: system, input, store: false, reasoning: { effort: "low" }, text: { format: { type: "json_schema", name: "antwort", strict: true, schema: toSchema(schema, true) } } });
         const parts = (r.output || []).filter((o) => o.type === "message").flatMap((o) => o.content || []), t = parts.filter((p) => p.type === "output_text").map((p) => p.text).join("");

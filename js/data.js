@@ -51,7 +51,7 @@ export function normalize(raw) {
             if (q.length) e.quellen = q;
             if (clean(o.zu, 220)) e.zu = clean(o.zu, 220);
             if (clean(o.tat, 160)) e.tat = clean(o.tat, 160);
-            if (Number.isInteger(o.foto) && o.foto > 0 && o.foto < 10) e.foto = o.foto;
+            if (Number.isInteger(o.foto) && o.foto > 0 && o.foto < 10) e.foto = o.foto; if (clean(o.pdf, 200)) e.pdf = clean(o.pdf, 200);
             if (clean(o.bild, 400)) e.bild = clean(o.bild, 400);
             if (o.selbst === true) e.selbst = true;
             if (clean(o.ki, 60)) e.ki = clean(o.ki, 60);

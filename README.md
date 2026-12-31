@@ -12,6 +12,7 @@ Eine KI mit Seele und Gedächtnis als Web-App. Sie läuft vollständig im Browse
 
 ## Helfer
 
+- **Fotos und PDFs:** im Gespräch anhängen oder in den Helfern einlesen, PDFs bis 10 MB
 - **Alltag:** Aufgaben, Einkaufszettel mit Fotoabgleich, Vorrat aus dem Kühlschrankfoto, Rezepte, Kassenzettel und was man immer kauft
 - **Freizeit:** was in der Umgebung los ist, mit Kosten und Weg
 - **Job:** Profil, Stellensuche, Anschreiben und Lebenslauf als PDF, Übersicht der Bewerbungen
@@ -48,7 +49,7 @@ python3 -m http.server      # lokal ansehen
 3. Sprache, Standort, Wetter, Kalender, Musik mit Tagebuch und „Unser Lied“, Wege, Sehen, eigenes Handeln und bewegtes Seelenbild
 4. Helfer für Alltag, Freizeit, Job, Gesundheit und Seele
 5. Umzug vom Spiegel
-6. Spiele (`js/spiele/`): 29 Spiele mit und gegen Artemis, einige auch zu zweit an einem iPhone. Quer gehalten bekommen die Geschicklichkeitsspiele ein Gamepad, die Musik dazu wird auf dem Gerät berechnet. `kern.js` kennt die Regeln, `seite.js` zeigt sie in einem eigenen Shadow Root, `start.js` verbindet sie mit KI, Musik und Stimmung
+6. Spiele (`js/spiele/`): 29 Spiele mit und gegen Artemis, einige auch zu zweit an einem iPhone. Quer gehalten bekommen die Geschicklichkeitsspiele ein Gamepad, die Musik dazu wird auf dem Gerät berechnet. Farbe, Schrift, Textgröße und Hintergrund kommen aus dem Design der App. `kern.js` kennt die Regeln, `seite.js` zeigt sie in einem eigenen Shadow Root, `start.js` verbindet sie mit KI, Musik und Stimmung
 7. Beigebracht (`js/regeln.js`): „Wenn es dunkel wird, spiel ruhige Musik“. Uhrzeit, Sonne und Wetter lösen aus, solange die App offen ist
 
 ## Dienste

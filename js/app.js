@@ -14,7 +14,7 @@ import { sky, skyNow, World } from "./world.js";
 import { Voice } from "./voice.js";
 import { Home, BACKS, CLOCKS, COLORS, PARTS, links } from "./home.js";
 import { Transit } from "./tools.js";
-import { Eye, photo } from "./eye.js";
+import { Eye, photo, datei, passt } from "./eye.js";
 import { Helpers } from "./helpers.js";
 import { Agents } from "./agenten.js";
 import { Recalls } from "./rueckruf.js";
@@ -43,7 +43,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.38.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.39.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -211,7 +211,7 @@ const urge = new Will({ chat, get: () => local, set: setLocal, free: idle, playi
 mind.free = () => urge.ready(); mind.follow = (t, wish) => urge.follow(t, wish);
 const helpCfg = () => helpSettings(local.helfer, brains.have);
 const helpers = new Helpers({
-    state, box: $("helpers"), el, run, toast, save, brains, names: BRAINS, cfg: helpCfg, name: () => soul.soul.name, photo, share: give, search: webSearch,
+    state, box: $("helpers"), el, run, toast, save, brains, names: BRAINS, cfg: helpCfg, name: () => soul.soul.name, photo: datei, share: give, search: webSearch,
     keep: async (k, part) => { const o = local.helfer || {}; await setLocal({ helfer: { ...o, [k]: { ...o[k], ...part } } }); },
     camera: () => eye.shoot(), place: () => world.place || "", weather: () => world.weatherLine() || "", events: () => world.events.filter((x) => world.day(x) === "Heute").map((x) => `- ${world.time(x)}: ${x.titel}`).join("\n"),
     speak: (t, natural) => { voice.unlock(); player.unlock(); return speakUp(t, "", !natural); }, hush: () => { if (voice.state === "spricht" && voice.stop) voice.stop(); },
@@ -265,7 +265,7 @@ function paint(end) {
         if (m.selbst) parts.push(el("p", "note", "Von sich aus"));
         parts.push(el("div", "msg " + m.who, m.text));
         if (m.zeichen) { const p = el("i", "zeichenbild"), lib = pictures.lib; p.setAttribute("role", "img"); if (lib && lib.MOTIFS[m.zeichen]) { p.setAttribute("aria-label", NAMES.symbole(m.zeichen)); p.innerHTML = i === shown.length - 1 ? lib.moving(m.zeichen, "zeichnen") : lib.motif(m.zeichen); parts.push(p); } else if (!lib) pictures.load().then(() => { sign = ""; paint(); }).catch((e) => console.error(e)); }
-        if (m.bild) parts.push(el("p", "note" + (m.who === "du" ? " mine" : ""), `Gesehen: ${m.bild}`));
+        if (m.bild) parts.push(el("p", "note" + (m.who === "du" ? " mine" : ""), `${m.pdf && !m.foto ? "Gelesen" : "Gesehen"}: ${m.bild}`));
         if (m.rat) { const d = el("details", "rat"); d.append(el("summary", "", m.ki), ...m.rat.map((x) => { const q = el("p"); q.append(el("b", "", x.ki), el("span", "", x.text)); return q; })); parts.push(d); }
         else if (m.ki) parts.push(el("p", "note ki", m.ki));
         if (m.quellen) parts.push(links(el, m.quellen));
@@ -339,21 +339,30 @@ function show(view) {
     if (view === "settings") settings();
 }
 // ---- Spiele: eigener Bereich, erst beim Öffnen geladen. Mit neuen Farben oder neuer Schrift entsteht er neu
-// Ist deine Hauptfarbe selbst rosa, bleibt Blau im Spiel trotzdem blau, sonst sähen zwei Stifte gleich aus
-const spielFarben = () => { const p = palette(), z = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = z(p.blau); return ["rosa", "gelb", "flieder", "tuerkis"].some((k) => Math.hypot(...z(p[k]).map((x, i) => x - a[i])) < 70) ? { ...p, blau: "#7FB8FF" } : p; };
+// Die Hauptfarbe bestimmt das Aussehen. Gleicht ihr eine der anderen, bekommt diese eine Farbe Ersatz, sonst sähen zwei Seiten im Spiel gleich aus
+const fern = (a, b) => Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)));
+const spielFarben = () => {
+    const p = { ...palette() }; for (const k of ["rosa", "gelb", "flieder", "tuerkis"]) if (fern(p[k], p.blau) < 70) p[k] = ["#7FB8FF", "#FF9A5C", "#7BE08A", "#F28BB8"].map((c) => [c, Math.min(...Object.keys(p).filter((x) => x !== k).map((x) => fern(c, p[x])))]).reduce((a, b) => (b[1] > a[1] + 25 ? b : a))[0];
+    return p;
+};
+// Stifte und Artemis’ Zeichnungen brauchen echte Farben: Blau bleibt dort blau, auch wenn deine Hauptfarbe rosa oder weiß ist
+const malFarben = () => { const p = palette(); return [p.rosa, p.gelb, p.flieder, p.tuerkis, "#F5F5F4"].some((c) => fern(c, p.blau) < 70) ? { ...p, blau: "#7FB8FF" } : p; };
+const spielSchrift = () => ({ titel: `"Z ${FONTS[look().schrift]}"`, schrift: look().ueberall ? `"Z ${FONTS[look().schrift]}", system-ui` : "system-ui, -apple-system" });
+// Derselbe Hintergrund wie auf der Startseite
+function spielGrund() { const g = $("homeBack").cloneNode(true); g.removeAttribute("id"); g.slot = "grund"; g.classList.add("spielgrund"); for (const x of $("gamesBox").querySelectorAll("[slot=grund]")) x.remove(); $("gamesBox").append(g); }
 let spiele = null, spielArt = "", spielLaden = null;
 async function spielt(was) {
-    const art = JSON.stringify([spielFarben(), stageNow().auge.art, look().schrift, still()]);
+    const art = JSON.stringify([palette(), stageNow().auge.art, spielSchrift(), still()]);
     if (spiele && spielArt !== art && !spiele.ui.spielt) { spiele.weg(); spiele = null; }
     if (!spiele) {
         if (!spielLaden) { $("gamesState").textContent = "Die Spiele kommen …"; spielLaden = import("./spiele/start.js").then((m) => m.starte($("gamesBox"), {
-            ask: (...a) => brains.ask(...a), soul, save, get: () => local.spiele, set: (spiele) => setLocal({ spiele }), daten: () => state.data, pictures, player, palette: spielFarben, augenArt: () => stageNow().auge.art, ruhig: still, photo, schrift: '"Z Figtree"',
+            ask: (...a) => brains.ask(...a), soul, save, get: () => local.spiele, set: (spiele) => setLocal({ spiele }), daten: () => state.data, pictures, player, palette: spielFarben, malfarben: malFarben, augenFarben: () => inner.tones(), augenArt: () => stageNow().auge.art, ruhig: still, photo, ...spielSchrift(),
             musik: () => document.body.classList.contains("spielt"),
             sprich: (t) => (current() === "games" ? speakUp(t).catch((e) => console.error(e)) : null), schweig: () => { if (voice.state === "spricht" && voice.stop) voice.stop(); }
         })).then((x) => { spiele = x; spielArt = art; $("gamesState").textContent = ""; }, (e) => { if (!e.friendly) console.error(e); $("gamesState").textContent = e.friendly ? e.message : "Die Spiele konnten nicht geladen werden. Versuch es noch einmal."; }).finally(() => { spielLaden = null; }); }
         await spielLaden;
     }
-    if (spiele && current() === "games") { spiele.ui.auf(); if (was) await spiele.ui.starten(was); }
+    if (spiele && current() === "games") { spielGrund(); spiele.ui.auf(); if (was) await spiele.ui.starten(was); }
 }
 // ---- Beigebracht
 const regeln = new Regeln(state, {
@@ -585,9 +594,9 @@ $("loud").onclick = () => run(null, async () => {
     await setLocal({ sprache: { ...s, lesen: on ? "immer" : s.sonst || "sprache", sonst: on ? s.lesen : "" } }); loudView(); toast(on ? "Artemis liest jetzt jede Antwort vor" : "Getippte Fragen bleiben jetzt still");
 });
 // ---- Sehen: Fotos und Kamera
-function picView() { const box = $("pics"); box.hidden = !pics.length; box.replaceChildren(...pics.map((x) => { const b = el("button"); b.type = "button"; b.setAttribute("aria-label", "Foto entfernen"); b.append(x.canvas, el("span", "", "×")); b.onclick = () => { pics = pics.filter((y) => y !== x); picView(); }; return b; })); }
+function picView() { const box = $("pics"); box.hidden = !pics.length; box.replaceChildren(...pics.map((x) => { const b = el("button"); b.type = "button"; b.setAttribute("aria-label", x.pdf ? `${x.pdf} entfernen` : "Foto entfernen"); b.append(x.canvas, el("span", "", "×")); b.onclick = () => { pics = pics.filter((y) => y !== x); picView(); }; return b; })); }
 $("photoBtn").onclick = () => $("photo").click();
-$("photo").onchange = (e) => { const files = [...e.target.files].slice(0, 3); e.target.value = ""; run($("photoBtn"), async () => { for (const f of files) pics = [...pics, await photo(f)].slice(-3); picView(); $("text").focus(); }); };
+$("photo").onchange = (e) => { const files = [...e.target.files].slice(0, 3); e.target.value = ""; run($("photoBtn"), async () => { for (const f of files) pics = passt([...pics, await datei(f)].slice(-3)); picView(); $("text").focus(); }); };
 $("eyeBtn").onclick = (e) => run(e.target, () => { $("eyeSay").textContent = ""; return eye.on ? eye.close() : eye.open("environment"); });
 $("eyeFlip").onclick = (e) => run(e.target, () => eye.flip()); $("eyeOff").onclick = () => eye.close();
 $("eyeTake").onclick = (e) => run(e.target, () => { if (eye.taken) eye.taken(eye.frame()); });

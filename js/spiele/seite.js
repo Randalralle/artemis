@@ -18,16 +18,16 @@ const HTML = `<main>
 <label class="schalter"><span>Artemis spricht beim Spielen<small>Mit der Stimme, die du unter „Mehr“ gewählt hast.</small></span><input type="checkbox" id="stimmeAn"></label>
 </main>
 <section id="spiel" hidden aria-label="Spiel">
-<div id="kopf"><b id="titel"></b><span id="uhr" role="timer"></span><button class="knopf" id="ton" hidden></button><button class="knopf" id="schluss">Beenden</button></div>
+<slot name="grund"></slot><div id="kopf"><b id="titel"></b><span id="uhr" role="timer"></span><button class="knopf" id="ton" hidden></button><button class="knopf" id="schluss">Beenden</button></div>
 <div id="leute" hidden></div><div id="seiten" class="wahl" role="group" aria-label="Wer gegen wen?" hidden><button data-duell="1">Gegeneinander</button><button data-duell="">Zusammen gegen Artemis</button></div><div id="auftrag"></div><div id="platz"></div><div id="rede"><div id="augeSpiel"></div><div id="satz" aria-live="polite"></div></div><div id="stifte" hidden></div>
 <div id="ende" hidden><h2></h2><p></p><p id="endeRekord" hidden></p><div><button class="knopf voll" id="nochmal">Noch einmal</button><button class="knopf" id="zurueck">Andere Spiele</button></div></div>
 </section>
 <div id="tonWahl" role="dialog" aria-modal="true" aria-labelledby="tonT" hidden><div><h2 id="tonT">Ton</h2><label class="schalter"><span>Ton im Spiel</span><input type="checkbox" id="tonGeht"></label><label class="schalter"><span>Musik im Spiel</span><input type="checkbox" id="tonMusik"></label><label class="schalter"><span>Artemis spricht<small>Aus: Die Kommentare stehen nur noch da.</small></span><input type="checkbox" id="tonSpricht"></label><button type="button" class="knopf voll" id="tonFertig">Weiterspielen</button></div></div>
 <div id="dabei" role="dialog" aria-modal="true" aria-labelledby="dabeiT" hidden><form><h2 id="dabeiT"></h2><label>Dein Name<input id="fName" maxlength="14" autocomplete="off" enterkeyhint="go" placeholder="Name eingeben"></label><label id="zweiZeile" hidden>Zweiter Name<input id="fZwei" maxlength="14" autocomplete="off" enterkeyhint="go" placeholder="Name eingeben"></label><button class="knopf voll gross" id="dabeiJa">Fertig</button><button type="button" class="knopf leiser" id="dabeiNein">Abbrechen</button></form></div>
 <div id="hinweis" role="status" hidden></div>`;
-// kern: das Spiel. tools: { palette() fünf Farben, art astral|beides|cyber, ruhig(), musik() läuft gerade Musik, schrift, photo(datei, kante), merk gemerkte Kleinigkeiten, merke(teil) }
+// kern: das Spiel. tools: { palette() fünf Farben, „blau“ ist darin die Hauptfarbe, malfarben() die echten Stiftfarben, augenFarben(), titel und schrift aus dem Design, art astral|beides|cyber, ruhig(), musik() läuft gerade Musik, photo(datei, kante), merk gemerkte Kleinigkeiten, merke(teil) }
 export function seite(W, kern, tools) {
-const F5 = tools.palette(), ART = tools.art, merk = { ...tools.merk }, merke = (t) => { Object.assign(merk, t); tools.merke(t); }, FAM = tools.schrift;
+const F5 = tools.palette(), ART = tools.art, merk = { ...tools.merk }, merke = (t) => { Object.assign(merk, t); tools.merke(t); }, FAM = tools.schrift, TITEL = tools.titel, STIFT = tools.malfarben();
 const $ = (s) => W.querySelector(s), esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const stop = new AbortController(), takte = [], jede = (f, ms) => { takte.push([f, ms]); }; let laeuft = false, uhren = [];
 const an = (wo, art, f, o) => wo.addEventListener(art, f, { ...o, signal: stop.signal }), ziel = (e) => e.composedPath()[0] || e.target, inKnopf = (e) => !!(ziel(e).closest && ziel(e).closest('button'));
@@ -46,13 +46,13 @@ const SPIELE = [
   ['memory', 'Memory', 'Mit Artemis’ Symbolen'], ['folge', 'Farbfolge', 'Merken und nachtippen'], ['schiffe', 'Schiffe versenken', 'Finde Artemis’ Flotte'], ['malenalle', 'Montagsmaler für alle', 'iPhone herumgeben, alle raten gegen Artemis'], ['foto', 'Fotojagd', 'Finde, was Artemis sucht'],
   ['sudoku', 'Sudoku', 'Von 4 × 4 bis Experte'], ['kreuz', 'Kreuzworträtsel', 'Für Kinder und Erwachsene'], ['suche', 'Wortsuche', 'Artemis sucht mit'], ['rechnen', 'Rechenkreuz', 'Rechnungen, die sich kreuzen'], ['zahlen', 'Zahlenfolgen', 'Welche Zahl fehlt?'],
   ['ssp', 'Schere, Stein, Papier', 'Wer zuerst drei Punkte hat', 'var(--ac)', '<path d="M6 4l9 12M18 4L9 16"/><circle cx="7.500" cy="18" r="2.500"/><circle cx="16.500" cy="18" r="2.500"/>']];
-const FARBEN = ['#F5F5F4', F5.blau, F5.rosa, F5.gelb, F5.tuerkis];
+const FARBEN = ['#F5F5F4', STIFT.blau, STIFT.rosa, STIFT.gelb, STIFT.tuerkis];
 const HAND = { schere: F5.rosa, stein: F5.flieder, papier: F5.tuerkis };
 // ----- Artemis’ Auge -----
 const SP = SPIEL_TEILE({ art: ART, ...F5 }), mix = SP.ton;
-{ const st = W.host.style; [['--ac', 'flieder'], ['--a', 'blau'], ['--b', 'rosa'], ['--c', 'gelb'], ['--d', 'tuerkis']].forEach((x) => st.setProperty(x[0], F5[x[1]])); [.95, .91, .87, .83, .8, .72].forEach((k, i) => st.setProperty('--n' + i, mix(F5.blau, -k))); [.7, .58, .42].forEach((k, i) => st.setProperty('--r' + i, mix(F5.blau, -k))); }
+{ const st = W.host.style; st.setProperty('--text1', FAM); st.setProperty('--titel1', TITEL); [['--ac', 'blau'], ['--a', 'blau'], ['--b', 'rosa'], ['--c', 'gelb'], ['--d', 'tuerkis']].forEach((x) => st.setProperty(x[0], F5[x[1]])); [.95, .91, .87, .83, .8, .72].forEach((k, i) => st.setProperty('--n' + i, mix(F5.blau, -k))); [.7, .58, .42].forEach((k, i) => st.setProperty('--r' + i, mix(F5.blau, -k))); }
 const augeCv = document.createElement('canvas'); augeCv.width = augeCv.height = 330; augeCv.className = 'auge'; augeCv.setAttribute('aria-hidden', 'true');
-const auge = motor(augeCv); auge.farben = Object.values(F5); auge.stufe = 0; auge.technik = { astral: 0, cyber: 2 }[ART] ?? 1;
+const auge = motor(augeCv); auge.farben = tools.augenFarben(); auge.stufe = 0; auge.technik = { astral: 0, cyber: 2 }[ART] ?? 1;
 const ruhig = tools.ruhig();
 const blick = (x, y, s) => { auge.blickZiel = [Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))]; auge.naechsterBlick = auge.uhr + (s || 1.5); };
 let augeZeit = 0, frohBis = 0;
@@ -1026,7 +1026,7 @@ const augeMalen = (c, x, y, r) => c.drawImage(augeCv, x - r * 1.5, y - r * 1.5, 
 
 // ----- Gemeinsames für die neuen Geschicklichkeitsspiele -----
 const rahmen = (f, k) => neon(f, (c) => { if (c.roundRect) c.roundRect(6, 6, 388, 708, 26); else c.rect(6, 6, 388, 708); }, k, 2.6);
-const satzMitte = (c, s, y, a, g) => { c.globalAlpha = Math.max(0, Math.min(1, a)); c.textAlign = 'center'; c.font = `500 ${g || 26}px ${FAM}`; c.lineWidth = 6; c.strokeStyle = 'rgba(3,4,11,.8)'; c.lineJoin = 'round'; c.strokeText(s, 200, y, 364); c.fillStyle = '#fff'; c.fillText(s, 200, y, 364); c.globalAlpha = 1; };
+const satzMitte = (c, s, y, a, g) => { c.globalAlpha = Math.max(0, Math.min(1, a)); c.textAlign = 'center'; c.font = `500 ${g || 26}px ${TITEL}`; c.lineWidth = 6; c.strokeStyle = 'rgba(3,4,11,.8)'; c.lineJoin = 'round'; c.strokeText(s, 200, y, 340); c.fillStyle = c.strokeStyle = '#fff'; c.fillText(s, 200, y, 340); c.lineWidth = .7; c.strokeText(s, 200, y, 340); c.globalAlpha = 1; };
 const FL = [F5.rosa, F5.flieder, F5.blau, F5.tuerkis, F5.gelb];
 // Kristall mit geschliffenen Facetten, einmal gezeichnet und dann nur noch kopiert
 const KRISTALL = {}; function kristall(f, hart) {

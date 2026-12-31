@@ -6,7 +6,7 @@ import { Chat } from "../js/chat.js";
 import { Mind } from "../js/mind.js";
 import { Will, will } from "../js/will.js";
 import { Transit, span } from "../js/tools.js";
-import { fit } from "../js/eye.js";
+import { fit, datei, passt } from "../js/eye.js";
 import { pack, unpack } from "../js/safe.js";
 const world = (replies) => { const state = { data: normalize(null) }, soul = new Soul(state), seen = [], did = []; const save = async () => { state.data = merge(state.data, normalize(structuredClone(state.data))); }, ask = async (s, c, f) => { seen.push(structuredClone({ s, c, f })); return replies[seen.length - 1]; }; const chat = new Chat(state, soul, ask, save); chat.tools = { design: "blau", changed() {}, look: async (...a) => { did.push(a); return a[0] === "sehen" ? { text: "Kamera", pic: { data: "QUJD" } } : { text: "Ergebnis" }; }, act: async (...a) => { did.push(a); return "Getan"; } }; return { state, soul, chat, seen, did, ask, save }; };
 test("Mehrere Schritte: nachsehen, handeln, antworten, nie endlos", async () => {
@@ -14,6 +14,12 @@ test("Mehrere Schritte: nachsehen, handeln, antworten, nie endlos", async () => 
     assert.deepEqual(w.did, [["verbindung", "hier", "Leipzig", "ab 2026-01-31T08:00"], ["musik", "Jazz"]]); assert.equal(w.chat.log.at(-1).text, "Fertig."); assert.equal(w.chat.log.at(-1).tat, "Getan"); assert.match(w.seen[2].c.at(-1).parts.at(-1).text, /ERLEDIGT: musik/);
     const same = { antwort: "x", aktion: "suche", aktion_text: "y" }; w = world([same, same, { antwort: "Schluss" }]); await w.chat.send("?"); assert.equal(w.did.length, 1); assert.equal(w.chat.log.at(-1).text, "Schluss"); assert.ok(!w.seen[2].f.properties.aktion);
     w = world([1, 2, 3, 4].map((i) => ({ antwort: "r" + i, aktion: "suche", aktion_text: "s" + i }))); await w.chat.send("?"); assert.equal(w.seen.length, 4); assert.equal(w.did.length, 3);
+});
+test("Ein PDF geht mit, gemerkt werden nur Name und Beschreibung", async () => {
+    const w = world([{ antwort: "Das ist eine Rechnung.", bild: "Eine Rechnung über 20 Euro." }, { antwort: "20 Euro." }]); await w.chat.send("Was ist das?", [{ data: "JVBERi0=", pdf: "Rechnung.pdf" }]);
+    assert.deepEqual(w.seen[0].c.at(-1).parts[1], { inlineData: { mimeType: "application/pdf", data: "JVBERi0=", name: "Rechnung.pdf" } }); assert.equal(w.chat.log[0].pdf, "Rechnung.pdf"); assert.ok(!w.chat.log[0].foto); assert.equal(w.chat.log[0].bild, "Eine Rechnung über 20 Euro."); assert.ok(!JSON.stringify(w.state.data).includes("JVBERi0"));
+    w.chat.pics.clear(); assert.match(w.chat.contents()[0].parts[0].text, /Dazu PDF „Rechnung\.pdf“: Eine Rechnung/);
+    const f = (name, type, text) => new File([text], name, { type }); await assert.rejects(datei(f("a.pdf", "application/pdf", "Hallo")), /kein lesbares PDF/); await assert.rejects(datei(f("b.pdf", "", new Uint8Array(10_000_001))), /zu groß/); assert.throws(() => passt([{ data: "a".repeat(2e7) }]), /zu groß/);
 });
 test("Sehen: Foto geht mit, Beschreibung bleibt, das Bild nicht", async () => {
     const w = world([{ antwort: "Ein Hund!", bild: "Ein brauner Hund im Gras." }, { antwort: "Braun." }]); await w.chat.send("", [{ data: "QUJD" }]);

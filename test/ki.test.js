@@ -24,6 +24,13 @@ test("Claude und ChatGPT bekommen Text, Verlauf und Bild in ihrem Format", async
     const [c, g] = seen; assert.equal(c.head["x-api-key"], CK); assert.deepEqual(c.body.messages.map((m) => m.role), ["user", "assistant", "user"]); assert.equal(c.body.messages[2].content[1].source.data, "QQ=="); assert.ok(!("temperature" in c.body));
     assert.equal(g.head.authorization, "Bearer " + GK); assert.equal(g.body.store, false); assert.equal(g.body.input[1].content, "b"); assert.equal(g.body.input[2].content[1].image_url, "data:image/jpeg;base64,QQ=="); assert.equal(b.state("claude").art, "gut");
 });
+test("Ein PDF bekommt jede KI in ihrem Format", async () => {
+    const talk = [{ role: "user", parts: [{ inlineData: { mimeType: "application/pdf", data: "JVBERi0=", name: "Brief.pdf" } }, { text: "c" }] }], b = make({ apiKey: KEY, kis: { claude: { key: CK }, gpt: { key: GK } } }), seen = net((u) => [says(u, { antwort: "ja" })]);
+    for (const k of ["claude", "gpt", "gemini"]) await b.one(k, "sys", talk, S); const [c, g, m] = seen;
+    assert.deepEqual(c.body.messages[0].content[0], { type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0=" } });
+    assert.deepEqual(g.body.input[0].content[0], { type: "input_file", filename: "Brief.pdf", file_data: "data:application/pdf;base64,JVBERi0=" });
+    assert.deepEqual(m.body.contents[0].parts[0], { inlineData: { mimeType: "application/pdf", data: "JVBERi0=" } });
+});
 test("Der Zustand zeigt, was nicht stimmt", async () => {
     const T = [{ role: "user", parts: [{ text: "a" }] }];
     for (const [d, st, art] of [[{ error: { type: "authentication_error" } }, 401, "schluessel"], [{ error: { type: "billing_error" } }, 402, "guthaben"], [{ error: { type: "rate_limit_error" } }, 429, "limit"], [{ error: {} }, 404, "modell"]]) { const b = make({ kis: { claude: { key: CK } } }); net(() => [d, st]); await assert.rejects(b.one("claude", "", T, S), { friendly: true }); assert.equal(b.state("claude").art, art); }
