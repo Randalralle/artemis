@@ -43,7 +43,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.38.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.38.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -326,7 +326,7 @@ function show(view) {
     $("app").classList.toggle("start", view === "home"); $("app").dataset.view = view;
     $("toast").classList.remove("on");
     for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== view;
-    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" || view === "memory" ? "inner" : view === "games" ? "home" : view));
+    for (const b of document.querySelectorAll("nav button")) b.toggleAttribute("aria-current", b.dataset.view === (view === "soul" || view === "memory" ? "inner" : view));
     place();
     brainView(); if (view === "chat") { sign = ""; paint(true); }
     if (view === "home") home.draw();
