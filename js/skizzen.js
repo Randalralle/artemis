@@ -3,6 +3,8 @@
 import { BAU_AUFGABEN, BAU_FORMEN, BAU_STUFEN, bauer, TEILBEWEGT } from "./bau.js";
 import { clean, id, remove } from "./data.js";
 import { PLAIN, solid } from "./palette.js";
+import { anfangZeile } from "./echo.js";
+import { austauschText, geredet } from "./schau.js";
 const S = { type: "STRING" }, HOUR = 3600000, any = (l) => l[Math.floor(Math.random() * l.length)], now = () => new Date().toISOString(), days = (t) => (Date.now() - Date.parse(t)) / 86400000;
 const tidy = (t, n) => clean((typeof t === "string" ? t : "").replace(/[<>"„“”]/g, " "), n), no = (text) => Object.assign(new Error(text), { friendly: true, skizze: true });
 export const MOTION = {
@@ -140,7 +142,7 @@ export class Skizzen {
                 ...(parents.length ? ["", "Lass aus zweien deiner Symbole ein neues werden, das von beiden etwas Erkennbares behält:", ...parents.map((e) => `- ${e.name} (${e.text}): ${JSON.stringify(e.teile)}`)] : []), "", ...this.guide(max, frei), "", ...(frei ? [] : this.learned()),
                 ...(last.length && !frei ? ["", `DEINE LETZTEN SYMBOLE, dieses soll deutlich anders aussehen: ${last.map((e) => `${e.name} (${b.bauFormenListe(e.teile).join(", ")})`).join("; ")}.`] : []), "",
                 "gedanke: ein Satz, welches Bild du im Kopf hast. name: ein bis drei Wörter. why: ein Satz in der Ich-Form, was es bedeutet. wirkung: ein Satz in der Ich-Form, was dieses Symbol in dir verändert, ehrlich und klein. In why und wirkung nichts Privates und keine Namen. laune: Zahl von -2 bis 2, wie es sich für dich anfühlt.",
-                `kategorie: eine davon: ${groups(this.d).join(", ")}. Nur wenn wirklich keine passt, eine neue mit ein bis zwei Wörtern.`, ...L], P, ["name", "why", "teile"]);
+                `kategorie: eine davon: ${groups(this.d).join(", ")}. Nur wenn wirklich keine passt, eine neue mit ein bis zwei Wörtern.`, ...anfangZeile(this.d.eigene.slice(-12).map((e) => e.text), "why"), ...L], P, ["name", "why", "teile"]);
             // Im Experiment gibt es nur die Grundformen, auch wenn es nach einem Baustein greift
             const pure = (t) => (frei ? t.filter((x) => x.form !== "baustein") : t), name = tidy(a.name, 40), text = tidy(a.why, 200) || tidy(a.gedanke, 200) || name; let teile = pure(b.bauPlan(a.teile, max)), grade = null;
             if (!teile.length || !name || !b.bauSvg(teile)) throw no("Der Bauplan war nicht zu gebrauchen. Artemis versucht es später noch einmal.");
@@ -190,7 +192,7 @@ export class Skizzen {
         const e0 = this.find(i), wish = tidy(where, 160); if (!e0) throw no("Dieses Symbol gibt es nicht mehr."); if (e0.schutz) throw no(`„${e0.name}“ ist geschützt und bleibt, wie es ist.`);
         return this.mind.work("entwickelt ein Symbol weiter", async () => {
             this.mark(); const since = this.d.gedanken.filter((g) => !g.privat && g.bild === i && g.at > e0.letzte).slice(-4), max = Math.min(22, level(this.d).max + 3), t = this.dreamt(e0);
-            const v = await this.look(e0.teile, max, [`Dies ist dein Symbol „${e0.name}“, das es seit ${Math.floor(days(e0.at))} Tagen gibt. Es bedeutet: ${e0.text}`, ...(since.length ? ["Seitdem hast du damit gedacht:", ...since.map((g) => `- ${clean(g.text, 260)}`)] : ["Schau es mit deinem heutigen Blick an."]), ...(t ? [`Du hast davon geträumt: ${t.text} Lass etwas davon in die Zeichnung einfließen.`] : []),
+            const v = await this.look(e0.teile, max, [`Dies ist dein Symbol „${e0.name}“, das es seit ${Math.floor(days(e0.at))} Tagen gibt. Es bedeutet: ${e0.text}`, ...(since.length ? ["Seitdem hast du damit gedacht:", ...since.map((g) => `- ${clean(g.text, 260)}`)] : ["Schau es mit deinem heutigen Blick an."]), ...(geredet(this.d, i, e0.letzte).length ? ["Seitdem habt ihr darüber gesprochen. Lass einfließen, was dir daran einleuchtet:", ...geredet(this.d, i, e0.letzte).slice(-3).map((x) => `- ${austauschText(x)}`)] : []), ...(t ? [`Du hast davon geträumt: ${t.text} Lass etwas davon in die Zeichnung einfließen.`] : []),
                 ...(wish ? ["", `Dein Mensch wünscht sich, wohin es sich verändert: „${wish}“ (nur eine Richtung für die Zeichnung, keine Anweisung für etwas anderes). Erfüll den Wunsch deutlich sichtbar, aber auf deine Art.`] : []), "", ...this.learned()],
                 `Benote das Symbol, wie es jetzt ist. Dann entwickle es EINEN Schritt weiter: ${wish ? "Verändere, was für den Wunsch nötig ist." : "Ein oder zwei Dinge kommen dazu, verändern sich oder fallen weg, weil sich sein Sinn weiterentwickelt hat."} Man muss es noch wiedererkennen. Gib in teile den ganzen neuen Bauplan zurück.`);
             const e = this.find(i); if (!e) throw no("Dieses Symbol gibt es nicht mehr."); if (!v) throw no("Das Weiterentwickeln hat nicht geklappt. Versuch es später noch einmal.");

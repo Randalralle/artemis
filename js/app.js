@@ -7,6 +7,9 @@ import { photo as sheetPhoto, Skizzen } from "./skizzen.js";
 import { erzaehlen, Maler } from "./malen.js";
 import { entsteht, foto as malFoto } from "./pinsel.js";
 import { SPIELE } from "./erlebt.js";
+import { ARTEN, finde, kurz } from "./schau.js";
+import { Wege } from "./wege.js";
+import { Witze } from "./witz.js";
 import { saveData, loadData, changeLocal, loadFinds, changeFinds, loadRecalls, saveRecalls, loadSaves, changeSaves } from "./store.js";
 import { Soul } from "./soul.js";
 import { ALL, Chat, transcribe } from "./chat.js";
@@ -52,7 +55,7 @@ import { askJson, plan as order, probe, resting, usual, watch, search, say, VOIC
 import { BRAINS, Brains, LIGHT, WORDS } from "./brains.js";
 import * as drive from "./drive.js";
 
-const VERSION = "0.47.1", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
+const VERSION = "0.48.0", $ = (id) => document.getElementById(id), HOME = location.origin + location.pathname.replace(/index\.html$/, "");
 const state = { data: normalize(null) };
 let local = {}, limit = 60, soulDirty = false, sign = "", syncing = null, again = false, syncTimer = 0, driveError = "";
 
@@ -75,6 +78,8 @@ const mind = new Mind(state, soul, (s, c, f) => brains.ask(s, c, f, { denkt: tru
 let back = new AbortController(); const musing = () => (chat.alone ? chat.doing || "in Gedanken" : mind.busy === "denkt nach" ? "in Gedanken" : mind.busy);
 const sketch = new Skizzen(mind, { tried: () => Number(local.skizzeAt) || 0, mark: () => { local.skizzeAt = Date.now(); setLocal({ skizzeAt: local.skizzeAt }).catch((e) => console.error(e)); }, sheet: (t, box) => { if (!pictures.lib) throw new Error("Sammlung fehlt"); return pictures.lib.sheetOf(t, box); }, photo: sheetPhoto });
 const maler = new Maler(mind, { stand: () => local.malen || {}, merke: (t) => { local.malen = { ...local.malen, ...t }; setLocal({ malen: local.malen }).catch((e) => console.error(e)); }, foto: malFoto });
+const wege = new Wege(mind, { stand: () => local.wege || {}, merke: (t) => { local.wege = { ...local.wege, ...t }; setLocal({ wege: local.wege }).catch((e) => console.error(e)); } }); mind.wege = wege;
+const witze = new Witze(mind, { stand: () => local.witze || {}, merke: (t) => { local.witze = { ...local.witze, ...t }; setLocal({ witze: local.witze }).catch((e) => console.error(e)); }, frei: () => brains.any }); mind.witze = chat.witze = witze;
 mind.paint = maler; mind.painted = (w) => { toast(`${soul.soul.name} hat ein Bild gemalt: ${w.text}`); inner.draw(); if (inner.stage.on && state.data.denken.malen.zeigen) inner.stage.show("werk", false, { werk: w.id }); };
 mind.sketch = sketch; mind.drew = (e) => { toast(`${soul.soul.name} hat ein Symbol gezeichnet: ${e.name}`); if (inner.stage.on && look().bild !== "aus") { pictures.pin(e.id); inner.stage.show("zeichen"); } };
 // Hält die Sammlung der Symbole auf dem Stand der Daten. Wahr, wenn sich etwas geändert hat.
@@ -83,7 +88,7 @@ const catalog = () => pictures.lib && pictures.mine(pictures.lib);
 mind.held = (t) => setLocal({ denkPause: t });
 // Was gerade von Artemis zu sehen ist, für Rückfragen
 const bezug = new Bezug(() => (home.on && !player.now && !$("homeSign").hidden && look().bild !== "aus" && (!home.blick.active || home.blick.phase === "bild") && !$("homeSign").classList.contains("zu") ? pictures.now : ""), () => Date.now(), () => Boolean(player.now)); chat.bezug = bezug;
-const inner = new Inner(state, mind, { pictures, sketch, paint: maler, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => { const g = gaze(soul.mood().score); return g === "ruhig" && lied.tone() === "treibend" ? "froh" : g; }, tone: () => lied.tone(), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, hear: (z) => ohr.read(z), colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, ref: (x) => bezug.show("voll", x), talkAbout: (t, x) => { show("chat"); if (x) bezug.hold(x); $("text").value = t; grow(); $("text").focus(); } });
+const inner = new Inner(state, mind, { pictures, sketch, paint: maler, witze, einsicht: () => (local.wege || {}).einsicht, toast: (t) => toast(t), tones: () => { const p = palette(); return [p.blau, p.tuerkis, p.gelb, p.flieder, p.rosa]; }, gaze: () => { const g = gaze(soul.mood().score); return g === "ruhig" && lied.tone() === "treibend" ? "froh" : g; }, tone: () => lied.tone(), doing: () => (voice.state === "spricht" ? "spricht" : voice.state ? "hoert" : chat.busy || mind.busy ? "denkt" : ""), big: () => look().bild !== "aus", low: () => soul.mood().score < 40, cfg: stageNow, names, gone, mark, still, song: () => player.info, hear: (z) => ohr.read(z), colors: tint, weite: () => WIDE[look().schrift] || 1, save, run, el, $, ref: (x) => bezug.show("voll", x), talkAbout: (t, x) => { show("chat"); if (x) bezug.hold(x); $("text").value = t; grow(); $("text").focus(); } });
 // Aussehen, Sprache, Wetter und Termine gehören zu diesem Gerät und gehen nicht nach Drive
 const TEMPO = { aus: 1, ruhig: 2.2, normal: 1, lebhaft: 0.5 };
 const SHOWN = { beide: "Startseite und Seelenbild", seelenbild: "Nur im Seelenbild", aus: "Aus" }, KINDS = ["himmel", "feste", "pflanzen", "tiere", "dinge", "geometrie", "buddhistisch", "nordisch", "slawisch", "mystik", "cyber", "film", "anime", "eigen"];
@@ -172,7 +177,7 @@ chat.tools = {
     label: (k, rat) => (rat ? `${rat.map((x) => x.ki).join(", ").replace(/, ([^,]+)$/, " und $1")} zusammen` : brains.have.length > 1 ? BRAINS[k] : ""),
     loud: () => Boolean(local.apiKey) && speech().stimme.startsWith("gemini:") && (speech().lesen === "immer" || (speech().lesen === "sprache" && spokenTurn)),
     design: [...Object.keys(COLORS), ...Object.keys(BACKS), ...Object.keys(CLOCKS), ...Object.keys(FONTS), ...Object.keys(SYMBOLS).map((k) => `zeichen ${k}`), ...Object.keys(STILE).map((k) => `zeichenstil ${k}`), ...Object.keys(PRESETS).map((k) => `vorlage ${k}`), ...Object.keys(LOOKS).map((k) => `look ${k}`)].join(", "),
-    after: (m) => { $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
+    after: (m) => { if (m.schau && current() !== "chat") show("chat"); $("eyeSay").textContent = eye.on ? m.text : ""; if (current() === "home") home.said(m.text); },
     look: async (kind, text, goal, when) => {
         if (kind === "termin") return book(text, when, goal);
         if (kind === "suche") return lookUp(text);
@@ -192,6 +197,7 @@ chat.tools = {
         }
         if (kind === "zeichnen") { await pictures.load(); const [e, t] = await sketch.order(text); if (e) { catalog(); chat.drawn = e.id; if (current() === "home") { home.shut(); pictures.pin(e.id); home.wish = e.id; home.draw(); } } return t; }
         if (kind === "malen") { const w = await maler.auftrag(text); chat.gemalt = w.id; setTimeout(() => bezug.hold({ art: "werk", id: w.id, text: erzaehlen(w) }), 0); return `Bild „${w.text}“${w.satz ? `: ${w.satz}` : ""}`; }
+        if (kind === "galerie") return chat.galerie(text);
         if (kind === "denken") { const t = lied.seed(text) || bezug.seed(text, NAMES.symbole); if (t.length < 3) throw fail("Sag mir, worüber ich nachdenken soll."); ponder(t); return "Denkt gleich in Ruhe darüber nach"; }
         if (kind === "spiel") { const { gemeint } = await import("./spiele/start.js"), k = gemeint(text); show("games"); await spielt(k); if (!spiele) throw fail("Die Spiele konnten gerade nicht geladen werden."); return k ? "Spiel geöffnet" : "Spiele geöffnet"; }
         if (kind === "beibringen") {
@@ -276,7 +282,7 @@ function paint(end) {
     $("orb").classList.toggle("think", busy);
     $("send").querySelector("[type=submit]").disabled = busy;
     remind();
-    const now = JSON.stringify([shown, chat.pics.size, all.length, busy, chat.error, brains.any, name, dates.open, dates.fresh.map((e) => e.id), dates.ready, drive.linked(local.drive)]);
+    const now = JSON.stringify([shown, chat.pics.size, all.length, busy, chat.error, brains.any, name, dates.open, dates.fresh.map((e) => e.id), dates.ready, drive.linked(local.drive), state.data.witze.map((w) => w.gut), shown.some((m) => m.schau) && Boolean(pictures.lib)]);
     if (now === sign) return down();
     sign = now;
     const parts = [];
@@ -289,6 +295,8 @@ function paint(end) {
         parts.push(el("div", "msg " + m.who, m.text));
         if (m.zeichen) { const p = el("i", "zeichenbild"), lib = pictures.lib; p.setAttribute("role", "img"); if (lib && lib.MOTIFS[m.zeichen]) { p.setAttribute("aria-label", NAMES.symbole(m.zeichen)); p.innerHTML = i === shown.length - 1 ? lib.moving(m.zeichen, "zeichnen") : lib.motif(m.zeichen); parts.push(p); } else if (!lib) pictures.load().then(() => { sign = ""; paint(); }).catch((e) => console.error(e)); }
         if (m.werk) { const w = state.data.werke.find((x) => x.id === m.werk); if (w) { const p = inner.art.pic(w, "bildnis imchat"); parts.push(p); if (i === shown.length - 1 && !still() && gesehen !== m.id) { gesehen = m.id; setTimeout(() => entsteht(p, w), 0); } } }
+        if (m.schau) parts.push(...schaubild(m, busy));
+        if (m.witz && i === shown.length - 1) { const w = state.data.witze.find((x) => x.id === m.witz); if (w && w.gut === undefined) { const d = el("div", "acts"); for (const [t, g] of [["Lustig", true], ["Nicht lustig", false]]) { const b = el("button", "", t); b.type = "button"; b.onclick = () => run(b, async () => { witze.note(w.id, g); await save(); paint(); }); d.append(b); } parts.push(d); } }
         if (m.bild) parts.push(el("p", "note" + (m.who === "du" ? " mine" : ""), `${m.pdf && !m.foto ? "Gelesen" : "Gesehen"}: ${m.bild}`));
         if (m.rat) { const d = el("details", "rat"); d.append(el("summary", "", m.ki), ...m.rat.map((x) => { const q = el("p"); q.append(el("b", "", x.ki), el("span", "", x.text)); return q; })); parts.push(d); }
         else if (m.ki) parts.push(el("p", "note ki", m.ki));
@@ -303,6 +311,15 @@ function paint(end) {
     if (!busy) parts.push(...bookings());
     log.replaceChildren(...parts);
     down();
+}
+// Seine eigenen Stücke im Gespräch: eine Übersicht mit Nummern oder eines groß
+function schaubild(m, busy) {
+    const s = m.schau, art = ARTEN[s.art][2], d = state.data, lib = pictures.lib; if (s.art === "symbole" && !lib) pictures.load().then(() => paint()).catch((e) => console.error(e));
+    const bild = (x, cls) => { if (art === "bild") return inner.art.pic(d.werke.find((w) => w.id === x.id), cls); const p = el("i", "zeichenbild"); if (lib && lib.MOTIFS[x.id]) p.innerHTML = lib.motif(x.id); p.setAttribute("aria-hidden", "true"); return p; };
+    const auf = (w) => () => { if (!chat.busy) talk(chat.tippe({ art: s.art, ...w })).then(() => answered(false)); }, da = s.ids.map((i, n) => [(s.ab || 0) + n + 1, finde(d, art, i)]).filter((x) => x[1]); if (!da.length) return [el("p", "note", "Das gibt es nicht mehr.")];
+    if (s.eins) return art === "bild" || art === "symbol" ? [bild(da[0][1], "bildnis imchat")] : art === "traum" ? [el("p", "note", da[0][1].text)] : [];
+    const box = el("div", art === "bild" || art === "symbol" ? "schau" : "schau zeilen"); for (const [n, x] of da) { const b = el("button"); b.type = "button"; b.disabled = busy; if (art === "bild" || art === "symbol") b.append(bild(x, "bildnis")); b.append(el("span", "", `${n}. ${x.name || kurz(x.text, 90)}`)); b.onclick = auf({ was: "auf", id: x.id }); box.append(b); }
+    const more = s.von > s.ids.length && m === chat.log.at(-1) ? [el("button", "", "Mehr zeigen")] : []; for (const b of more) { b.type = "button"; b.disabled = busy; b.onclick = auf({ was: "mehr" }); } return [box, ...more];
 }
 function talk(job) { paint(true); return run(null, async () => { try { await job; } finally { paint(true); } }); }
 
@@ -393,7 +410,7 @@ async function spielt(was) {
 const regeln = new Regeln(state, {
     ort: () => (local.wetter ? { lat: local.wetter.lat, lon: local.wetter.lon } : null), stand: () => local.regeln || {}, merke: (s) => setLocal({ regeln: s }), save: () => save().then(taught),
     act: (k, t) => chat.tools.act(k, t), frei: idle, notiz: (t) => toast(t), wetter: (o) => skyNow(o),
-    own: async (why) => { const m = await chat.own(why, ALL.filter((k) => !["beibringen", "sehen", "termin", "nachsehen", "jobsuche", "zeichnen", "malen"].includes(k))); if (m) urge.done(m); return m; }
+    own: async (why) => { const m = await chat.own(why, ALL.filter((k) => !["beibringen", "sehen", "termin", "nachsehen", "jobsuche", "zeichnen", "malen", "galerie"].includes(k))); if (m) urge.done(m); return m; }
 });
 function taught() {
     $("listTaught").replaceChildren(...(regeln.list.length ? regeln.list.toReversed().map((r) => {

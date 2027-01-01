@@ -4,11 +4,13 @@ import { clean, id } from "./data.js";
 import { SAYING, takeSaying } from "./life.js";
 import { askRule, askTake } from "./bezug.js";
 import { NACHSEHEN } from "./nachschlagen.js";
+import { auftrag, gezeigt, Schau, verstehe } from "./schau.js";
+import { ankamRegel, eben, witzWunsch } from "./witz.js";
 import { answerRule, answerTake } from "./skizzen.js";
 const CONTEXT = 24, CONTEXT_CHARS = 14000;
 const SCHEMA = { type: "OBJECT", properties: { antwort: { type: "STRING" }, merken: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, statt: { type: "STRING" } }, required: ["text"] } }, vergessen: { type: "ARRAY", items: { type: "STRING" } }, laune: { type: "INTEGER" }, laune_grund: { type: "STRING" } }, required: ["antwort"] };
 const TALK = "- gesprochen: dieselbe Antwort so, wie du sie laut sagst: kurze, gesprochene Sätze, Zahlen ausgeschrieben, gern mal ein „hm“ oder „na ja“. Drück Gefühl nur mit Worten und Satzzeichen aus, ohne Regieangaben oder Klammern. Nimm deutsche Wörter statt englischer, wo es geht.";
-const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin", "nachsehen"], DO = ["musik", "radio", "playlist", "musik_aus", "design", "zeigen", "liste", "helfer", "jobsuche", "zeichnen", "malen", "denken", "sichern", "spiel", "beibringen"], ROUNDS = 4;
+const LOOK = ["suche", "nachrichten", "abfahrten", "verbindung", "sehen", "termin", "nachsehen"], DO = ["musik", "radio", "playlist", "musik_aus", "design", "zeigen", "liste", "helfer", "jobsuche", "zeichnen", "malen", "denken", "sichern", "spiel", "beibringen", "galerie"], ROUNDS = 4;
 const withDeeds = (may, base) => ({ ...base, properties: { ...base.properties, aktion: { type: "STRING", enum: ["keine", ...may] }, aktion_text: { type: "STRING" }, aktion_ziel: { type: "STRING" }, aktion_zeit: { type: "STRING" }, weiter: { type: "BOOLEAN" } } });
 const SKILL = {
     nachsehen: NACHSEHEN,
@@ -23,6 +25,7 @@ const SKILL = {
     helfer: "die Seite eines Helfers öffnen. aktion_text = alltag (Aufgaben, Einkauf, Kochen, Kassenzettel), freizeit (Ausflüge mit Kosten), job (Stellen, Bewerbung, Lebenslauf), gesund (Werte, Training, Essen), seele (Tagebuch, Atmen, Meditation) oder agenten (suchen regelmäßig von selbst nach Jobs, Angeboten, Ausflügen).",
     zeichnen: "ein eigenes Symbol erfinden, nur wenn dein Mensch es möchte. aktion_text = „neu: Thema“, „kreativ“ (du suchst selbst aus), „experiment“ (ganz frei), „weiter: Name | Richtung“ (ein eigenes Symbol weiterentwickeln). Sagt dein Mensch, dass ihm ein eigenes Symbol gefällt oder nicht: „mag: Name“ oder „mag nicht: Name“. Es dauert etwa eine halbe Minute und erscheint dann von selbst.",
     malen: "selbst ein freies Bild malen oder dein letztes zeigen, nur wenn dein Mensch es möchte („mal mir etwas“, „mal deinen Traum“, „zeig mir dein letztes Bild“). aktion_text = worum es gehen soll, leer für ganz frei, „zeig“ für dein letztes Bild. Will er dagegen ein einfaches Symbol, nimm zeichnen. Es dauert etwa eine Minute.",
+    galerie: "deine eigenen, schon vorhandenen Symbole, Bilder, Gedanken oder Träume zeigen, wenn dein Mensch sie sehen will. aktion_text = symbole, bilder, gedanken oder traeume für die Übersicht, mit Stichwort „bilder: Meer“, eines davon „symbole: Name“ oder „traeume: letzter“. Zähl sie nicht selbst auf und such keine fremden Bilder.",
     denken: "nach dem Gespräch in Ruhe über etwas nachdenken, nur wenn dein Mensch dich darum bittet, etwa „denk mal über diese Frage nach“. aktion_text = worüber, als ganze Frage oder ganzer Satz.",
     spiel: "ein Spiel mit deinem Menschen öffnen, wenn er spielen möchte. aktion_text = Name: Montagsmaler, Wer bin ich, Lügendetektor, Abenteuer, Lied erraten, Takt-Tipper, Sudoku, Kreuzworträtsel, Wortsuche, Rechenkreuz, Zahlenfolgen, Memory, Schiffe versenken, Vier gewinnt, Tic-Tac-Toe, Schere Stein Papier, Farbfolge, Flipper, Sternenjagd, Kristallbrecher, Kometenschweif, Tetris, Pac-Man, Space Invaders, Pong, Frogger, 2048, Fotojagd oder leer für die Auswahl.",
     beibringen: "dir dauerhaft merken, was du wann tun sollst, nur wenn dein Mensch es dir beibringt („wenn …, dann …“, „jeden Abend um acht …“, „morgen um 7 …“). aktion_zeit = wann, in seinen Worten („jeden Abend um acht“, „es dunkel wird“, „es regnet“, „ich gute Nacht sage“). aktion_text = was du dann tust („spiel ruhige Musik“). Soll etwas nicht mehr gelten: aktion_text = „vergiss: worum es ging“. Uhrzeit, Sonne und Wetter lösen nur aus, solange die App offen ist. Als Wecker taugst du nicht, sag das dazu, wenn es darauf ankommt.",
@@ -44,7 +47,7 @@ export async function transcribe(ask, audio) {
 
 export class Chat {
     // ask(system, contents, schema, ctx) fragt die gewählte KI und trägt sie in ctx.ki ein, save() sichert state.data auf dem Gerät
-    constructor(state, soul, ask, save) { Object.assign(this, { state, soul, ask, save, busy: false, error: null, tools: null, bezug: null, lied: null, doing: "", pics: new Map() }); }
+    constructor(state, soul, ask, save) { Object.assign(this, { state, soul, ask, save, busy: false, error: null, tools: null, bezug: null, lied: null, doing: "", pics: new Map(), schau: new Schau(() => state.data), witze: null }); }
     get log() { return this.state.data.gespraech; }
 
     // Gemini erwartet abwechselnde Rollen und den Menschen zuerst
@@ -52,8 +55,8 @@ export class Chat {
         const out = [];
         let size = 0;
         for (const m of this.log.slice(-CONTEXT).reverse()) {
-            const text = (m.zu ? `[Zu dem, was von dir zu sehen war: „${m.zu}“]\n` : "") + m.text + (m.foto || m.pdf ? `\n[Dazu ${[m.foto ? (m.foto > 1 ? m.foto + " Fotos" : "ein Foto") : "", m.pdf ? `PDF „${m.pdf}“` : ""].filter(Boolean).join(" und ")}${m.bild ? `: ${m.bild}` : ""}]` : "");
-            size += text.length;
+            let text = (m.zu ? `[Zu dem, was von dir zu sehen war: „${m.zu}“]\n` : "") + m.text + (m.foto || m.pdf ? `\n[Dazu ${[m.foto ? (m.foto > 1 ? m.foto + " Fotos" : "ein Foto") : "", m.pdf ? `PDF „${m.pdf}“` : ""].filter(Boolean).join(" und ")}${m.bild ? `: ${m.bild}` : ""}]` : "");
+            if (m.schau) text = [text, gezeigt(this.state.data, m.schau)].filter(Boolean).join("\n"); size += text.length;
             if (size > CONTEXT_CHARS && out.length) break;
             const role = m.who === "du" ? "user" : "model";
             if (out.length && out[0].role === role) out[0].parts[0].text = `${text}\n\n${out[0].parts[0].text}`;
@@ -81,22 +84,39 @@ export class Chat {
         return this.answer();
     }
 
+    // Was ohne KI geht: seine Galerie und seine Witze. Liefert eine Aufgabe oder null
+    gleich(text) {
+        const d = this.state.data, last = this.log.findLast((m) => m.who === "es"), witz = this.witze && witzWunsch(text, Boolean(last && last.witz && (eben(d) || {}).id === last.witz)); if (witz) return () => this.witze.sag(witz);
+        const w = verstehe(d, text, this.schau.jetzt, Boolean(this.bezug && this.bezug.music())); return w ? async () => this.schau.zeige(w) : null;
+    }
+    async direkt(job, asked = null) {
+        if (this.busy) throw fail("Einen Moment, die letzte Antwort kommt noch."); this.first(); this.busy = true; this.error = null; this.spoken = "";
+        try {
+            if (this.tools) { this.doing = "überlegt"; this.tools.changed(); } const r = await job(); if (asked && !this.log.some((m) => m.id === asked.id)) return;
+            const msg = { id: id(), at: this.now(), who: "es", text: r.text, ...(r.schau ? { schau: r.schau } : {}), ...(r.witz ? { witz: r.witz } : {}) }; this.log.push(msg); if (this.bezug && r.bezug !== undefined) { if (r.bezug) this.bezug.hold(r.bezug); else this.bezug.drop(); } if (this.tools && this.tools.after) this.tools.after(msg);
+        } catch (e) { const t = e.friendly ? e.message : "Da ist etwas schiefgegangen."; if (!e.friendly) console.error(e); if (!asked) throw fail(t); this.error = { id: asked.id, text: t }; } finally { this.doing = ""; try { await this.save(); } finally { this.busy = false; } }
+    }
+    // Ein Stück aus der gezeigten Übersicht wurde angetippt
+    tippe(w) { return this.direkt(async () => this.schau.zeige(w)); }
+
     async answer() {
         if (this.busy) throw fail("Einen Moment, die letzte Antwort kommt noch.");
         const asked = this.log.at(-1);
         if (!asked || asked.who !== "du") return;
+        this.gezeigt = null;
+        { const job = asked.foto || asked.pdf ? null : this.gleich(asked.text); if (job) return this.direkt(job, asked); }
         // Nach jedem Speichern oder Abgleich kann der Eintrag ein neues Objekt sein
         const entry = () => this.log.find((m) => m.id === asked.id);
         this.first(); this.busy = true; this.error = null;
         try {
-            const name = (n) => (this.soul.names ? this.soul.names("symbole", n) : n), ref = this.bezug ? this.bezug.get() : null, seen0 = askRule(this.state.data, ref, name, Boolean(this.bezug && this.bezug.music())), song = this.lied ? await this.lied.rule() : { P: {}, text: "" }, draw = answerRule(this.state.data, this.soul.names || ((_, n) => n)), about = this.log.slice(-3).map((m) => m.text).join(" "), t = this.tools, talk = this.contents();
+            const name = (n) => (this.soul.names ? this.soul.names("symbole", n) : n), ref = this.bezug ? this.bezug.get() : null, seen0 = askRule(this.state.data, ref, name, Boolean(this.bezug && this.bezug.music())), song = this.lied ? await this.lied.rule() : { P: {}, text: "" }, funny = ankamRegel(this.state.data), draw = answerRule(this.state.data, this.soul.names || ((_, n) => n)), about = this.log.slice(-3).map((m) => m.text).join(" "), t = this.tools, talk = this.contents();
             // Für die natürliche Stimme schreibt es sich selbst die Betonung dazu
-            const loud = Boolean(t && t.loud && t.loud()), aloud = (s) => (loud ? { ...s, properties: { ...s.properties, gesprochen: { type: "STRING" } } } : s), ask = (skills) => this.soul.prompt(about, when(), skills) + (loud ? "\n" + TALK : "") + draw.text + seen0.text + song.text;
+            const loud = Boolean(t && t.loud && t.loud()), aloud = (s) => (loud ? { ...s, properties: { ...s.properties, gesprochen: { type: "STRING" } } } : s), ask = (skills) => this.soul.prompt(about, when(), skills) + (loud ? "\n" + TALK : "") + draw.text + seen0.text + song.text + funny.text;
             this.spoken = "";
             // Bilder der letzten Nachrichten bleiben im Blick, damit Nachfragen möglich sind
             const near = this.log.slice(-5).filter((m) => m.who === "du" && this.pics.has(m.id)).at(-1), pics = near ? this.pics.get(near.id) : [];
             if (pics.length) talk.at(-1).parts.push(...pics.map(anhang));
-            const ctx = {}, { a, found, deeds, seen, full } = await this.steps(ask, talk, t ? ALL.filter((k) => k !== "sehen" || !this.pics.has(asked.id)) : [], aloud, pics.length > 0, ctx, { ...draw.P, ...seen0.P, ...song.P });
+            const ctx = {}, { a, found, deeds, seen, full } = await this.steps(ask, talk, t ? ALL.filter((k) => k !== "sehen" || !this.pics.has(asked.id)) : [], aloud, pics.length > 0, ctx, { ...draw.P, ...seen0.P, ...song.P, ...funny.P });
             // Alle zusammen: Die anderen antworten auch, dann wird daraus eine Antwort. Bei reinen Taten lohnt das nicht.
             const rat = t && t.others && !deeds.length && a && a.antwort ? await this.council(ask, full, a, aloud, ctx) : null;
             const reply = a && typeof a.antwort === "string" ? a.antwort.trim().slice(0, 12000) : "", mine = entry();
@@ -104,7 +124,8 @@ export class Chat {
             // Wurde das Gespräch inzwischen gelöscht, bleibt es gelöscht
             if (!mine) return;
             if (loud) this.spoken = clean(a.gesprochen, 3000);
-            const msg = { id: id(), at: this.now(), who: "es", text: reply }, pic = this.drawn || answerTake(this.state.data, a, this.soul.names || ((_, n) => n)); this.drawn = ""; if (this.gemalt) msg.werk = this.gemalt; else if (pic) msg.zeichen = pic; this.gemalt = "";
+            const msg = { id: id(), at: this.now(), who: "es", text: reply }, pic = this.drawn || answerTake(this.state.data, a, this.soul.names || ((_, n) => n)); this.drawn = ""; if (this.gemalt) msg.werk = this.gemalt; else if (pic) msg.zeichen = pic; this.gemalt = ""; if (this.gezeigt) { msg.schau = this.gezeigt; this.gezeigt = null; }
+            if (this.witze && ["ja", "nein"].includes(a.witz_ankam)) { const z = eben(this.state.data); if (z) this.witze.note(z.id, a.witz_ankam === "ja"); }
             if (t && t.label) msg.ki = t.label(ctx.ki, rat); if (!msg.ki) delete msg.ki; if (rat) msg.rat = rat;
             if (found.length) msg.quellen = found;
             if (deeds.length) msg.tat = clean(deeds.join(" · "), 160);
@@ -188,6 +209,9 @@ export class Chat {
         } catch (e) { if (!e.friendly) console.error(e); return null; }
         finally { if (this.alone === me) { this.doing = ""; try { await this.save(); } finally { if (this.alone === me) this.alone = null; this.tools.changed(); } } }
     }
+
+    // Die KI will etwas aus der Galerie zeigen
+    galerie(text) { const w = auftrag(this.state.data, text, this.schau.jetzt); if (!w) throw fail("Das habe ich nicht gefunden."); const r = this.schau.zeige(w); if (!r.schau) return r.text; this.gezeigt = r.schau; if (r.bezug && this.bezug) setTimeout(() => this.bezug.hold(r.bezug), 0); return r.schau.eins ? r.text : `Gezeigt: ${r.schau.ids.length} von ${r.schau.von}`; }
 
     clear() { const last = this.log.at(-1); this.state.data.geleert = new Date(Math.max(Date.now(), last ? Date.parse(last.at) : 0)).toISOString(); this.state.data.gespraech = []; this.pics.clear(); return this.save(); }
 }

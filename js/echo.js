@@ -34,6 +34,18 @@ export function zeile(felder) {
 // Sätze mit Echo herausnehmen. Bleibt zu wenig, gilt der Ersatz
 export function ohne(text, felder, ersatz) { const t = clean(text, 4000); if (!trifft(t, felder)) return t; const n = (t.match(/[^.!?…]+[.!?…]*/g) || []).map((x) => x.trim()).filter((x) => x && !trifft(x, felder)).join(" "); return n.length >= 40 ? n : ersatz; }
 
+// Womit fängt es ständig an? „Der“ und „Ich“ sind noch kein Muster, „Es zeigt“ schon
+export function anfaenge(texte, grenze = 3) {
+    const n = new Map(); for (const t of texte.filter((x) => typeof x === "string" && x.trim()).slice(-12)) {
+        const da = []; for (const s of (t.match(/[^.!?…]+[.!?…]*/g) || []).slice(0, 4)) { const w = s.split(/[^A-Za-zÄÖÜäöüß]+/).filter(Boolean); if (!w.length) continue; const k = /^(?:der|die|das|den|dem|ein|eine|einen|einem|einer|es|ich|im|in|am|an|auf|mit|und|aber|wir|man|er|sie)$/i.test(w[0]) ? (w[1] ? `${w[0]} ${w[1]}` : "") : w[0]; if (k) da.push(k[0].toUpperCase() + k.slice(1)); }
+        // Der erste Satz zählt doppelt, innerhalb eines Textes zählt dasselbe sonst nur einmal
+        for (const k of new Set(da)) n.set(k, (n.get(k) || 0) + (k === da[0] && da.lastIndexOf(k) > 0 ? 2 : 1));
+    }
+    return [...n].filter((x) => x[1] >= grenze).sort((a, b) => b[1] - a[1]).slice(0, 4).map((x) => x[0]);
+}
+const FORMEN = ["mit einem Ding, das man anfassen kann", "mit einer kurzen Feststellung von höchstens sechs Wörtern", "mit einem Einwand gegen dich selbst", "mit einem Tätigkeitswort", "mit einer Vermutung, die du gleich prüfst", "mit dem Ergebnis, die Begründung kommt danach", "mit einer Frage"];
+export function anfangZeile(texte, feld, grenze) { const l = anfaenge(texte, grenze); return l.length ? [`SATZBAU: ${feld} beginnt bei dir ständig gleich. Kein Satz darin fängt diesmal an mit: ${l.map((x) => `„${x}“`).join(", ")}. Fang stattdessen ${any(FORMEN)} an.`] : []; }
+
 // ---- Rote Fäden: bis zu drei Themen, an denen es festhält und die es ab und zu einen Schritt weiterdenkt
 export const ABSTAND = { aus: 0, wenig: 10, mittel: 5, stark: 3 };
 const SCHRITTE = ["Frag dich, woher er eigentlich kommt und was du darin suchst.", "Sieh dir sein Gegenteil an: Was reizt dich daran?", "Verbinde ihn mit dem neuen Stoff, auch wenn es knirscht.", "Was hast du daran bisher falsch oder zu einfach gesehen?", "Stell ihn mitten in einen gewöhnlichen Alltag: Was wird dort aus ihm?", "Was hat sich an ihm verändert, seit er dich begleitet?"], S = { type: "STRING" };

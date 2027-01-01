@@ -1,4 +1,5 @@
 // Das Skizzenbuch auf der Seite „Innenleben“: ansehen, erfinden lassen, weiterentwickeln, einstellen
+import { besprochen, bezogen } from "./schau.js";
 import { experience, group, groups, level, MOTION, SOURCE } from "./skizzen.js";
 import { remove, SKETCH } from "./data.js";
 const day = (t) => new Date(t).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }), PACES = { ruhig: "Ruhig", mittel: "Mittel", lebhaft: "Lebhaft" };
@@ -52,9 +53,9 @@ export class Buch {
         const move = e.bewegung || { art: "stil", tempo: "mittel" }, form = el("form", "row"), wish = el("input"), go = el("button", "", "Weiterentwickeln"); wish.maxLength = 160; wish.placeholder = "Wohin? Leer: es entscheidet"; wish.setAttribute("aria-label", "Wohin soll es sich entwickeln?"); go.type = "submit"; go.disabled = e.schutz || Boolean(this.sketch.mind.busy); wish.disabled = e.schutz; form.append(wish, go);
         form.onsubmit = (x) => { x.preventDefault(); this.run(go, async () => { this.toast("Es zeichnet weiter. Das dauert etwa eine halbe Minute."); await this.sketch.grow(id, wish.value); this.draw(true); if ($("bookSheet").open) this.detail(id); }); };
         const acts = el("div", "acts"), t = e.traeume.at(-1), old = this.button("Löschen", async () => { if (!confirm(`„${e.name}“ löschen?`)) return; await this.sketch.drop(id); $("bookSheet").close(); });
-        acts.append(this.button(e.herz ? "♥ Gefällt mir" : "♡ Gefällt mir", () => this.sketch.love(id), e.herz), this.button(e.schutz ? "Geschützt" : "Schützen", () => this.sketch.guard(id), e.schutz), this.button("Im Vollbild", () => { $("bookSheet").close(); this.show(id); }), old);
+        acts.append(this.button(e.herz ? "♥ Gefällt mir" : "♡ Gefällt mir", () => this.sketch.love(id), e.herz), this.button(e.schutz ? "Geschützt" : "Schützen", () => this.sketch.guard(id), e.schutz), this.button("Im Vollbild", () => { $("bookSheet").close(); this.show(id); }), this.button("Darüber reden", () => { $("bookSheet").close(); this.talk(e); }), old);
         $("sheetTitle").textContent = e.name; $("sheetBody").replaceChildren(big, ...(e.stufen.length > 1 ? [steps, says] : []), el("p", "", e.text), ...(e.wirkung ? [el("p", "hint", `Was es verändert hat: ${e.wirkung}`)] : []), ...(t ? [el("p", "hint", `Davon geträumt (${t.titel}): ${t.text}`)] : []),
-            el("small", "", `Entstanden ${SOURCE[e.art] || ""} am ${day(e.at)}${e.anlass ? `: ${e.anlass}` : ""}${e.eltern ? `. Kind von ${e.eltern.join(" und ")}` : ""}${e.note !== null ? `. Eigene Note: ${String(e.note).replace(".", ",")} von 10` : ""}`), acts, form,
+            ...this.more("Ihr habt darüber gesprochen", besprochen(d, id)), ...this.more("Was es damit verbindet", bezogen(d, id)), el("small", "", `Entstanden ${SOURCE[e.art] || ""} am ${day(e.at)}${e.anlass ? `: ${e.anlass}` : ""}${e.eltern ? `. Kind von ${e.eltern.join(" und ")}` : ""}${e.note !== null ? `. Eigene Note: ${String(e.note).replace(".", ",")} von 10` : ""}`), acts, form,
             pick("Bewegung", [["stil", "Wie der Zeichenstil"], ...Object.entries(MOTION).map(([k, m]) => [k, m[0][0].toUpperCase() + m[0].slice(1)])], move.art, (v) => this.sketch.set(id, { bewegung: { ...move, art: v } })), ...(move.art === "stil" ? [] : [pick("Tempo der Bewegung", Object.entries(PACES), move.tempo, (v) => this.sketch.set(id, { bewegung: { ...move, tempo: v } }))]),
             pick("Gruppe", groups(d).map((k) => [k, k]), group(e), (v) => this.sketch.set(id, { kat: v })));
         if (!$("bookSheet").open) $("bookSheet").showModal();

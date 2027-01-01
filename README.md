@@ -48,6 +48,7 @@ python3 -m http.server      # lokal ansehen
 2. Denken, Grübeln und Umdenken, Träume, Lernen und Seelenbild
 3. Sprache, Standort, Wetter, Kalender, Musik mit Tagebuch und „Unser Lied“, Wege, Sehen, eigenes Handeln und bewegtes Seelenbild
    Eigene Gemälde (`js/malen.js`, `js/pinsel.js`, `js/galerie.js`): Artemis lässt Gedanken wandern, malt Pinselstriche als SVG-Pfade und sieht sein Bild danach an, zwei Anfragen je Bild. `js/echo.js` bremst Wiederholungen und führt rote Fäden, `js/erlebt.js` merkt sich Momente vom Spielen
+   `js/schau.js` zeigt eigene Symbole, Bilder, Gedanken und Träume auf Zuruf („Zeig mir deine Bilder“, „Nummer drei“) und merkt sich, was ihr darüber redet. `js/wege.js` verbindet Dinge aus verschiedenen Ecken und entwickelt Denkwerkzeuge, `js/witz.js` macht Witze aus Erlebtem, zwei Anfragen je Witz
 4. Helfer für Alltag, Freizeit, Job, Gesundheit und Seele. `js/abgleich.js` hält den Vorrat aktuell: Schrankfoto, leere Packungen, „die Milch ist leer“ und ein kurzer Check. `js/nachschlagen.js` beantwortet Fragen zu gespeicherten Daten, `js/hoerprobe.js` holt Hörproben von Apple ohne die Umleitung am iPhone
 5. Umzug vom Spiegel
 6. Spiele (`js/spiele/`): 29 Spiele mit und gegen Artemis, einige auch zu zweit an einem iPhone. Quer gehalten bekommen die Geschicklichkeitsspiele ein Gamepad, die Musik dazu wird auf dem Gerät berechnet. Farbe, Schrift, Textgröße und Hintergrund kommen aus dem Design der App. `kern.js` kennt die Regeln, `seite.js` zeigt sie in einem eigenen Shadow Root, `start.js` verbindet sie mit KI, Musik und Stimmung
